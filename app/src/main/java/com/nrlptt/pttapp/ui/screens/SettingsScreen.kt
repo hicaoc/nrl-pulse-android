@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -83,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.nrlptt.pttapp.R
 import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppThemeMode
 import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.DmrConfiguration
@@ -98,12 +101,15 @@ import com.nrlptt.pttapp.ui.components.spectrumStyleName
 import com.nrlptt.pttapp.ui.components.NrlCard
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlCard as NrlCardColor
+import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
 import com.nrlptt.pttapp.ui.theme.NrlOrange
 import com.nrlptt.pttapp.ui.theme.NrlPurple
 import com.nrlptt.pttapp.ui.theme.NrlRed
 import com.nrlptt.pttapp.ui.theme.NrlSecondary
 import com.nrlptt.pttapp.ui.theme.NrlTeal
+import com.nrlptt.pttapp.ui.theme.NrlText
 
 @Composable
 fun SettingsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (String) -> Unit) {
@@ -139,6 +145,50 @@ fun SettingsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (St
             SettingsRow(Icons.Rounded.PersonOff, NrlOrange, stringResource(R.string.s_34ee7f42354ead76), if (state.blockedCallsigns.isEmpty()) stringResource(R.string.s_a2b3b12edb751469) else stringResource(R.string.s_2351f9da3179ce30, state.blockedCallsigns.size)) { onOpen("blocked") }
         }
         SettingsSection(stringResource(R.string.s_b2d0ea723c82fec8)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(NrlPurple.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.DarkMode, null, tint = NrlPurple, modifier = Modifier.size(18.dp))
+                }
+                Text("外观主题", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NrlElevated)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    listOf(
+                        AppThemeMode.SYSTEM to "自动",
+                        AppThemeMode.LIGHT to "浅色",
+                        AppThemeMode.DARK to "深色",
+                    ).forEach { (mode, label) ->
+                        val selected = state.appThemeMode == mode
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (selected) NrlCardColor else Color.Transparent)
+                                .clickable { dispatch(AppAction.SetThemeMode(mode)) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) NrlText else NrlSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(start = 56.dp), color = com.nrlptt.pttapp.ui.theme.NrlDivider)
             SettingsRow(Icons.Rounded.Language, NrlPurple, stringResource(R.string.s_9f6fee1aba17a565), when (state.appLanguage) {
                 "chinese" -> stringResource(R.string.s_7f1f4d0f988c9d0d)
                 "english" -> java.util.Locale.ENGLISH.displayLanguage

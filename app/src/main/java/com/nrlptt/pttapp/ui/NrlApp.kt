@@ -99,10 +99,14 @@ import com.nrlptt.pttapp.ui.screens.VoiceScreen
 import com.nrlptt.pttapp.ui.screens.YaesuScreen
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlBorder
+import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
 import com.nrlptt.pttapp.ui.theme.NrlOrange
 import com.nrlptt.pttapp.ui.theme.NrlRed
 import com.nrlptt.pttapp.ui.theme.NrlSecondary
+import com.nrlptt.pttapp.ui.theme.NrlText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -349,14 +353,14 @@ private fun ServerPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDis
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFE6E6EC))
+                    .background(NrlElevated)
                     .padding(2.dp),
             ) {
                 Box(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (!customTab) Color.White else Color.Transparent)
+                        .background(if (!customTab) NrlCard else Color.Transparent)
                         .clickable { customTab = false }
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
@@ -365,14 +369,14 @@ private fun ServerPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDis
                         if (onlineServers.isEmpty()) stringResource(R.string.s_987e7ffdf6c241e6) else "${stringResource(R.string.s_987e7ffdf6c241e6)} (${onlineServers.size})",
                         fontSize = 13.sp,
                         fontWeight = if (!customTab) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (!customTab) Color(0xFF1C1C1E) else NrlSecondary,
+                        color = if (!customTab) NrlText else NrlSecondary,
                     )
                 }
                 Box(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (customTab) Color.White else Color.Transparent)
+                        .background(if (customTab) NrlCard else Color.Transparent)
                         .clickable { customTab = true }
                         .testTag("custom-server-tab")
                         .padding(vertical = 7.dp),
@@ -382,7 +386,7 @@ private fun ServerPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDis
                         if (customServers.isEmpty()) stringResource(R.string.s_bfe3d5bf31f686a7) else "${stringResource(R.string.s_bfe3d5bf31f686a7)} (${customServers.size})",
                         fontSize = 13.sp,
                         fontWeight = if (customTab) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (customTab) Color(0xFF1C1C1E) else NrlSecondary,
+                        color = if (customTab) NrlText else NrlSecondary,
                     )
                 }
             }
@@ -420,8 +424,8 @@ private fun ServerPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDis
                         Modifier
                             .fillMaxWidth()
                             .clip(shape)
-                            .background(Color.White)
-                            .border(if (isSelected) 1.5.dp else 0.5.dp, if (isSelected) NrlBlue else Color(0x14000000), shape)
+                            .background(NrlCard)
+                            .border(if (isSelected) 1.5.dp else 0.5.dp, if (isSelected) NrlBlue else NrlBorder, shape)
                             .clickable { dispatch(AppAction.SelectServer(server)); onDismiss() }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -647,7 +651,7 @@ private fun RoomPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDismi
                                 .fillMaxWidth()
                                 .heightIn(min = 96.dp)
                                 .clip(shape)
-                                .background(Color.White)
+                                .background(NrlCard)
                                 .background(typeColor.copy(alpha = if (group.onlineCount > 0) 0.22f else 0.12f))
                                 .border(
                                     width = if (isSelected) 2.dp else 0.dp,

@@ -88,6 +88,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             speechRecognition = preferences.getBoolean("speech", false),
             pttExpanded = preferences.getBoolean("ptt_expanded", false),
             appLanguage = preferences.getString("app_language", "system") ?: "system",
+            appThemeMode = runCatching { com.nrlptt.pttapp.model.AppThemeMode.valueOf(preferences.getString("app_theme_mode", "SYSTEM")!!) }.getOrDefault(com.nrlptt.pttapp.model.AppThemeMode.SYSTEM),
             speechLanguage = preferences.getString("speech_language", "zh-CN") ?: "zh-CN",
             dmr = dmr,
             fmoCallsign = preferences.getString("fmo_callsign", "")!!,
@@ -124,6 +125,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             .putBoolean("speech", state.speechRecognition)
             .putBoolean("ptt_expanded", state.pttExpanded)
             .putString("app_language", state.appLanguage)
+            .putString("app_theme_mode", state.appThemeMode.name)
             .putString("speech_language", state.speechLanguage)
             .putString("dmr_callsign", state.dmr.callsign)
             .putInt("dmr_id", state.dmr.dmrId)

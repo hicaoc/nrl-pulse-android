@@ -177,7 +177,7 @@ private fun NrlGroupsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, on
                         .weight(1f)
                         .height(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
+                        .background(com.nrlptt.pttapp.ui.theme.NrlCard)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -197,7 +197,7 @@ private fun NrlGroupsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, on
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Color(0xFF1C1C1E), fontSize = 13.sp),
+                            textStyle = TextStyle(color = com.nrlptt.pttapp.ui.theme.NrlText, fontSize = 13.sp),
                             cursorBrush = SolidColor(NrlBlue),
                             modifier = Modifier.fillMaxWidth().testTag("room-search"),
                         )
@@ -258,7 +258,7 @@ private fun NrlGroupsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, on
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFE6E6EC))
+                        .background(com.nrlptt.pttapp.ui.theme.NrlElevated)
                         .padding(2.dp),
                 ) {
                     SegmentedTabButton(
@@ -450,7 +450,7 @@ private fun SegmentedTabButton(label: String, selected: Boolean, onClick: () -> 
     Box(
         modifier
             .clip(RoundedCornerShape(8.dp))
-            .then(if (selected) Modifier.shadow(1.dp, RoundedCornerShape(8.dp)).background(Color.White) else Modifier)
+            .then(if (selected) Modifier.shadow(1.dp, RoundedCornerShape(8.dp)).background(com.nrlptt.pttapp.ui.theme.NrlCard) else Modifier)
             .clickable(onClick = onClick)
             .padding(vertical = 7.dp),
         contentAlignment = Alignment.Center,
@@ -459,7 +459,7 @@ private fun SegmentedTabButton(label: String, selected: Boolean, onClick: () -> 
             label,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) Color(0xFF1C1C1E) else NrlSecondary,
+            color = if (selected) com.nrlptt.pttapp.ui.theme.NrlText else NrlSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -471,7 +471,7 @@ private fun GuestModeBanner(onLogin: () -> Unit, modifier: Modifier = Modifier) 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = com.nrlptt.pttapp.ui.theme.NrlCard,
         shadowElevation = 1.dp,
     ) {
         Column(
@@ -533,7 +533,7 @@ private fun CompactActiveGroupCard(
             .fillMaxWidth()
             .shadow(1.dp, shape)
             .clip(shape)
-            .background(Color.White)
+            .background(com.nrlptt.pttapp.ui.theme.NrlCard)
             .background((if (isLive) NrlRed else accent).copy(alpha = if (isLive) 0.08f else 0.05f))
             .border(
                 width = if (isLive) 1.5.dp else 1.dp,
@@ -651,7 +651,7 @@ private fun NormalGroupGridCard(
             .fillMaxWidth()
             .shadow(1.dp, shape)
             .clip(shape)
-            .background(Color.White)
+            .background(com.nrlptt.pttapp.ui.theme.NrlCard)
             .background(accent.copy(alpha = if (group.onlineCount > 0) 0.11f else 0.05f))
             .border(borderWidth, borderColor, shape)
             .combinedClickable(onClick = onOpenDetail, onLongClick = onJoin)
@@ -793,7 +793,7 @@ private fun ConferenceGroupGridCard(
             .fillMaxWidth()
             .shadow(1.dp, shape)
             .clip(shape)
-            .background(Color.White)
+            .background(com.nrlptt.pttapp.ui.theme.NrlCard)
             .background(accent.copy(alpha = if (isSelected) 0.18f else 0.08f))
             .border(if (isSelected) 2.dp else 1.dp, if (isSelected) accent else accent.copy(alpha = 0.28f), shape)
             .combinedClickable(onClick = onOpenDetail, onLongClick = onEnterConference)

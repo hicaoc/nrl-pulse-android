@@ -225,7 +225,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var yaesuSavedCodec: AudioCodec? = null
     private val wearBridge = WearBridge(application)
     private var wearTxJob: Job? = null
-    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false)
+    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false).also {
+        (application as NrlApplication).audioRoutes.ensureApplied()
+    }
     private val receiver = NrlAudioReceiver(
         sink = { samples, rate ->
             WearAudioBus.playback?.invoke(samples)

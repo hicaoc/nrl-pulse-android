@@ -154,7 +154,7 @@ fun TailToneScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onBack: () 
                                 Icon(if (recording) Icons.Rounded.Stop else Icons.Rounded.Mic, null)
                                 Text(if (recording) String.format(Locale.US, stringResource(R.string.s_e24b02bdfc96bdf3), recordingSeconds) else recordedToneName)
                             }
-                            Button(onClick = { importer.launch("audio/*") }, modifier = Modifier.weight(1f), enabled = !recording && !state.isTransmitting, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5E5EA), contentColor = NrlBlue)) {
+                            Button(onClick = { importer.launch("audio/*") }, modifier = Modifier.weight(1f), enabled = !recording && !state.isTransmitting, colors = ButtonDefaults.buttonColors(containerColor = com.nrlptt.pttapp.ui.theme.NrlElevated, contentColor = NrlBlue)) {
                                 Icon(Icons.Rounded.FileUpload, null); Text(stringResource(R.string.s_6edf570aa51b0a9e))
                             }
                         }
@@ -239,7 +239,7 @@ fun TailToneScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onBack: () 
 
 @Composable
 private fun ToneAddButton(label: String, modifier: Modifier, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = modifier, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5E5EA), contentColor = NrlBlue), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+    Button(onClick = onClick, modifier = modifier, colors = ButtonDefaults.buttonColors(containerColor = com.nrlptt.pttapp.ui.theme.NrlElevated, contentColor = NrlBlue), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
         Icon(Icons.Rounded.AddCircle, null, modifier = Modifier.size(16.dp)); Text(label, fontSize = 12.sp, maxLines = 1)
     }
 }

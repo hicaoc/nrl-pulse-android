@@ -113,9 +113,15 @@ import com.nrlptt.pttapp.location.TrackPlaybackController
 import com.nrlptt.pttapp.location.TrackPlaybackState
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlBorder
+import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlCodeBackground
+import com.nrlptt.pttapp.ui.theme.NrlDivider
+import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
 import com.nrlptt.pttapp.ui.theme.NrlOrange
 import com.nrlptt.pttapp.ui.theme.NrlSecondary
+import com.nrlptt.pttapp.ui.theme.NrlText
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
@@ -316,7 +322,7 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             else -> "全部"
         }
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(shape = RoundedCornerShape(14.dp), shadowElevation = 3.dp, color = Color.White.copy(alpha = 0.96f)) {
+            Surface(shape = RoundedCornerShape(14.dp), shadowElevation = 3.dp, color = NrlCard.copy(alpha = 0.96f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Search, null, tint = NrlSecondary, modifier = Modifier.padding(start = 12.dp))
                     OutlinedTextField(
@@ -374,7 +380,7 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 MapFilterPill("★ $favCount", favoritesOnly) { favoritesOnly = !favoritesOnly }
             }
             if (query.isNotBlank()) {
-                Surface(shape = RoundedCornerShape(12.dp), color = Color.White, shadowElevation = 2.dp) {
+                Surface(shape = RoundedCornerShape(12.dp), color = NrlCard, shadowElevation = 2.dp) {
                     Column {
                         peers.take(6).forEach { peer ->
                             Row(
@@ -439,7 +445,7 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 favoritePeers.forEach { peer ->
-                    Surface(shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.96f), shadowElevation = 2.dp) {
+                    Surface(shape = RoundedCornerShape(18.dp), color = NrlCard.copy(alpha = 0.96f), shadowElevation = 2.dp) {
                         Row(
                             Modifier.clickable {
                                 mapView?.controller?.animateTo(GeoPoint(peer.latitude, peer.longitude))
@@ -628,7 +634,7 @@ private fun tileSource(type: LocationMapType) = when (type) {
 
 @Composable
 private fun MapControl(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    Surface(shape = CircleShape, color = Color.White, shadowElevation = 2.dp) {
+    Surface(shape = CircleShape, color = NrlCard, shadowElevation = 2.dp) {
         IconButton(onClick = onClick) { Icon(icon, description, tint = NrlBlue) }
     }
 }
@@ -637,12 +643,12 @@ private fun MapControl(icon: androidx.compose.ui.graphics.vector.ImageVector, de
 private fun MapFilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.94f),
+        color = if (selected) NrlText else NrlCard.copy(alpha = 0.94f),
         shadowElevation = 2.dp,
     ) {
         Text(
             label,
-            color = if (selected) Color.White else Color(0xFF1C1C1E),
+            color = if (selected) NrlCard else NrlText,
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
@@ -897,8 +903,8 @@ private fun PeerDetailSheet(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .border(0.5.dp, Color(0x14000000), RoundedCornerShape(14.dp))
+                        .background(NrlCard)
+                        .border(0.5.dp, NrlBorder, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -952,7 +958,7 @@ private fun PeerDetailSheet(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(if (peer.favorite) Color(0xFFFFB300).copy(alpha = 0.14f) else Color(0x0D000000)),
+                                .background(if (peer.favorite) Color(0xFFFFB300).copy(alpha = 0.14f) else NrlElevated),
                         ) {
                             Icon(
                                 imageVector = if (peer.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
@@ -969,8 +975,8 @@ private fun PeerDetailSheet(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .border(0.5.dp, Color(0x14000000), RoundedCornerShape(14.dp))
+                        .background(NrlCard)
+                        .border(0.5.dp, NrlBorder, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     val deviceSummary = buildString {
@@ -989,7 +995,7 @@ private fun PeerDetailSheet(
                         val to = GeoCoordinate(peer.latitude, peer.longitude)
                         val distKm = GeoMath.distanceKm(from, to)
                         val bearing = GeoMath.bearingDegrees(from, to)
-                        HorizontalDivider(color = Color(0x12000000))
+                        HorizontalDivider(color = NrlDivider)
                         PeerInfoRow(
                             icon = Icons.Rounded.Explore,
                             label = "距离与方位",
@@ -1010,7 +1016,7 @@ private fun PeerDetailSheet(
                         value = formatRelativeTime(ageMs),
                     )
                     if (peer.comment.isNotBlank()) {
-                        HorizontalDivider(color = Color(0x12000000))
+                        HorizontalDivider(color = NrlDivider)
                         PeerInfoRow(
                             icon = Icons.Rounded.ChatBubbleOutline,
                             label = "摘要",
@@ -1019,7 +1025,7 @@ private fun PeerDetailSheet(
                         )
                     }
                     if (peer.rssi != null) {
-                        HorizontalDivider(color = Color(0x12000000))
+                        HorizontalDivider(color = NrlDivider)
                         PeerInfoRow(
                             icon = Icons.Rounded.SignalCellularAlt,
                             label = "RSSI",
@@ -1028,7 +1034,7 @@ private fun PeerDetailSheet(
                         )
                     }
                     if (peer.snr != null) {
-                        HorizontalDivider(color = Color(0x12000000))
+                        HorizontalDivider(color = NrlDivider)
                         PeerInfoRow(
                             icon = Icons.Rounded.GraphicEq,
                             label = "SNR",
@@ -1093,11 +1099,11 @@ private fun PeerDetailSheet(
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF333333),
+                            color = NrlText,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF5F6F8))
+                                .background(NrlCodeBackground)
                                 .padding(10.dp),
                         )
                     }
@@ -1178,10 +1184,10 @@ private fun PeerDetailSheet(
                             .weight(1f)
                             .height(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (isShowingTrack) NrlOrange else Color.White)
+                            .background(if (isShowingTrack) NrlOrange else NrlCard)
                             .border(
                                 0.5.dp,
-                                if (isShowingTrack) Color.Transparent else Color(0x1A000000),
+                                if (isShowingTrack) Color.Transparent else NrlBorder,
                                 RoundedCornerShape(12.dp),
                             )
                             .clickable(onClick = onToggleTrack)
@@ -1192,7 +1198,7 @@ private fun PeerDetailSheet(
                         Icon(
                             Icons.Rounded.Timeline,
                             null,
-                            tint = if (isShowingTrack) Color.White else Color(0xFF333333),
+                            tint = if (isShowingTrack) Color.White else NrlText,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -1200,7 +1206,7 @@ private fun PeerDetailSheet(
                             if (isShowingTrack) "隐藏轨迹" else "显示轨迹 (${track.size})",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isShowingTrack) Color.White else Color(0xFF333333),
+                            color = if (isShowingTrack) Color.White else NrlText,
                             maxLines = 1,
                         )
                     }
@@ -1209,8 +1215,8 @@ private fun PeerDetailSheet(
                             Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .border(0.5.dp, Color(0x1A000000), RoundedCornerShape(12.dp))
+                                .background(NrlCard)
+                                .border(0.5.dp, NrlBorder, RoundedCornerShape(12.dp))
                                 .clickable(onClick = onClearTrack),
                             contentAlignment = Alignment.Center,
                         ) {

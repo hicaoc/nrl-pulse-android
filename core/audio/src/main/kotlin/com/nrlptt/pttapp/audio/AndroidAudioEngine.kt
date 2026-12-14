@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -14,19 +15,45 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import java.util.concurrent.atomic.AtomicReference
 
-class AndroidAudioEngine(
+class AndroidAudioEngine private constructor(
     context: Context,
-    mixer: UnifiedAudioMixer = UnifiedAudioMixer(SharedPreferencesAudioMixerSettings(context)),
-    closeMixerOnClose: Boolean = true,
-    onError: (Throwable) -> Unit = {},
+    private val preferredDeviceRef: AtomicReference<AudioDeviceInfo?>,
+    private val activePlayerRef: AtomicReference<AndroidPcmPlayer?>,
+    mixer: UnifiedAudioMixer,
+    closeMixerOnClose: Boolean,
+    onError: (Throwable) -> Unit,
 ) : ManagedAudioEngine(
     recorderFactory = { rate -> AndroidPcmRecorder(context, rate) },
-    playerFactory = { rate -> AndroidPcmPlayer(rate) },
+    playerFactory = { rate ->
+        AndroidPcmPlayer(rate, preferredDeviceRef.get()) { player ->
+            activePlayerRef.compareAndSet(player, null)
+        }.also { activePlayerRef.set(it) }
+    },
     mixer = mixer,
     closeMixerOnClose = closeMixerOnClose,
     onError = onError,
-)
+) {
+    constructor(
+        context: Context,
+        mixer: UnifiedAudioMixer = UnifiedAudioMixer(SharedPreferencesAudioMixerSettings(context)),
+        closeMixerOnClose: Boolean = true,
+        onError: (Throwable) -> Unit = {},
+    ) : this(
+        context = context,
+        preferredDeviceRef = AtomicReference(null),
+        activePlayerRef = AtomicReference(null),
+        mixer = mixer,
+        closeMixerOnClose = closeMixerOnClose,
+        onError = onError,
+    )
+
+    fun setPreferredOutputDevice(device: AudioDeviceInfo?) {
+        preferredDeviceRef.set(device)
+        activePlayerRef.get()?.setPreferredDevice(device)
+    }
+}
 
 @SuppressLint("MissingPermission")
 private class AndroidPcmRecorder(context: Context, sampleRate: Int) : PcmRecorder {
@@ -75,7 +102,11 @@ private class AndroidPcmRecorder(context: Context, sampleRate: Int) : PcmRecorde
     }
 }
 
-private class AndroidPcmPlayer(sampleRate: Int) : PcmPlayer {
+private class AndroidPcmPlayer(
+    sampleRate: Int,
+    initialPreferredDevice: AudioDeviceInfo?,
+    private val onClosed: (AndroidPcmPlayer) -> Unit,
+) : PcmPlayer {
     private val track: AudioTrack
 
     init {
@@ -95,6 +126,17 @@ private class AndroidPcmPlayer(sampleRate: Int) : PcmPlayer {
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
         check(track.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack could not be initialized" }
+        if (initialPreferredDevice != null) {
+            runCatching { track.preferredDevice = initialPreferredDevice }
+        }
+    }
+
+    fun setPreferredDevice(device: AudioDeviceInfo?) {
+        runCatching {
+            if (track.state == AudioTrack.STATE_INITIALIZED) {
+                track.preferredDevice = device
+            }
+        }
     }
 
     override fun start() = track.play()
@@ -111,5 +153,8 @@ private class AndroidPcmPlayer(sampleRate: Int) : PcmPlayer {
         track.flush()
         track.stop()
     }
-    override fun close() = track.release()
+    override fun close() {
+        onClosed(this)
+        track.release()
+    }
 }

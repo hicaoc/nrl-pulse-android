@@ -24,6 +24,7 @@ sealed interface AppAction {
     data class SetCodec(val codec: AudioCodec) : AppAction
     data class SetSpeechRecognition(val enabled: Boolean) : AppAction
     data class SetAppLanguage(val language: String) : AppAction
+    data class SetThemeMode(val mode: AppThemeMode) : AppAction
     data class SetSpeechLanguage(val language: String) : AppAction
     data class TranscribeRecord(val record: CallRecord) : AppAction
     data class ReportRecord(val record: CallRecord, val reason: String, val details: String) : AppAction
@@ -163,6 +164,7 @@ object AppStateReducer {
         is AppAction.SetCodec -> if (state.isTransmitting || state.currentGroup?.isConference == true || state.currentGroup?.isSfu == true) state else state.copy(txCodec = action.codec)
         is AppAction.SetSpeechRecognition -> state.copy(speechRecognition = action.enabled)
         is AppAction.SetAppLanguage -> state.copy(appLanguage = action.language)
+        is AppAction.SetThemeMode -> state.copy(appThemeMode = action.mode)
         is AppAction.SetSpeechLanguage -> state.copy(speechLanguage = action.language)
         is AppAction.TranscribeRecord, is AppAction.ReportRecord -> state
         is AppAction.SetSpeakerVolume -> state.copy(speakerVolume = action.value.coerceIn(0f, 1f))

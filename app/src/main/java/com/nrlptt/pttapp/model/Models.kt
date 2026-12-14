@@ -20,6 +20,7 @@ enum class AppTab(val labelRes: Int) {
     LOCATION(R.string.s_1fb4d574da92f1c1), SETTINGS(R.string.s_df3d58c7d84b85f2),
 }
 enum class VoiceStyle { RADIO, CLASSIC }
+enum class AppThemeMode { SYSTEM, LIGHT, DARK }
 enum class GroupSortMode { BY_ID, RECENT_ACTIVE }
 enum class ConferenceTheme { RADIO, MODERN, MILITARY, RETRO }
 enum class AudioCodec(val label: String) { G711("G.711"), OPUS("Opus") }
@@ -363,6 +364,7 @@ data class AppUiState(
     val messages: List<ChatMessage> = emptyList(),
     val draftMessage: String = "",
     val voiceStyle: VoiceStyle = VoiceStyle.RADIO,
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val pttEffect: PttEffectType = PttEffectType.RIPPLE,
     val spectrumStyle: SpectrumStyle = SpectrumStyle.SYMMETRIC,
     val txCodec: AudioCodec = AudioCodec.G711,

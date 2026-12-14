@@ -440,9 +440,9 @@ private fun ClassicTextBubble(message: ChatMessage, selectionMode: Boolean = fal
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.isSelf) Alignment.End else Alignment.Start) {
         Text("${message.sender} · ${formatDate(message.timestamp)}", fontSize = 10.sp, color = NrlSecondary)
         Text(
-            message.text, color = if (message.isSelf) Color.White else NrlSecondary,
+            message.text, color = if (message.isSelf) Color.White else com.nrlptt.pttapp.ui.theme.NrlText,
             modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(16.dp))
-                .background(if (isSelected) NrlPurple else if (message.isSelf) NrlBlue else Color.White)
+                .background(if (isSelected) NrlPurple else if (message.isSelf) NrlBlue else com.nrlptt.pttapp.ui.theme.NrlCard)
                 .combinedClickable(onClick = { if (selectionMode) onToggleSelect() }, onLongClick = onToggleSelect)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )

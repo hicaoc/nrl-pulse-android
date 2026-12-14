@@ -94,9 +94,13 @@ import com.nrlptt.pttapp.model.ConnectionStatus
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.VoiceStyle
 import com.nrlptt.pttapp.model.displayName
+import com.nrlptt.pttapp.ui.theme.LocalNrlColors
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlBorder
 import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlDivider
+import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
 import com.nrlptt.pttapp.ui.theme.NrlOrange
 import com.nrlptt.pttapp.ui.theme.NrlPurple
@@ -117,7 +121,8 @@ fun NrlCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = NrlCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
+        border = if (LocalNrlColors.current.isDark) androidx.compose.foundation.BorderStroke(0.5.dp, NrlBorder) else null,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (LocalNrlColors.current.isDark) 0.dp else 0.5.dp),
     ) { content() }
 }
 
@@ -128,7 +133,7 @@ fun NetworkSwitcher(selected: NetworkMode, onSelected: (NetworkMode) -> Unit, mo
             .fillMaxWidth()
             .height(38.dp)
             .clip(RoundedCornerShape(11.dp))
-            .background(Color(0xFFE5E5EA))
+            .background(NrlElevated)
             .padding(3.dp),
     ) {
         NetworkMode.entries.forEach { network ->
@@ -137,12 +142,17 @@ fun NetworkSwitcher(selected: NetworkMode, onSelected: (NetworkMode) -> Unit, mo
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (network == selected) Color.White else Color.Transparent)
+                    .background(if (network == selected) NrlCard else Color.Transparent)
                     .clickable { onSelected(network) }
                     .testTag("network-${network.name}"),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(network.label, fontSize = 14.sp, fontWeight = if (network == selected) FontWeight.SemiBold else FontWeight.Normal)
+                Text(
+                    network.label,
+                    fontSize = 14.sp,
+                    fontWeight = if (network == selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (network == selected) NrlText else NrlSecondary,
+                )
             }
         }
     }
@@ -184,7 +194,7 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
         state.selectedNetwork == NetworkMode.FMO -> stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
         else -> stringResource(R.string.s_d23fb7f3436b6812)
     }
-    val primaryTextColor = if (isActive) Color.White else Color(0xFF1C1C1E)
+    val primaryTextColor = if (isActive) Color.White else NrlText
     val secondaryTextColor = if (isActive) Color.White.copy(alpha = 0.78f) else NrlSecondary
     val spectrumColor = if (isActive) Color.White else barColor
     val shape = RoundedCornerShape(20.dp)
@@ -203,12 +213,12 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
                     if (isActive) {
                         Modifier.background(Brush.linearGradient(listOf(barColor, barColor.copy(alpha = 0.85f))))
                     } else {
-                        Modifier.background(Color.White)
+                        Modifier.background(NrlCard)
                     }
                 )
                 .border(
                     width = 1.dp,
-                    color = if (isActive) Color.White.copy(alpha = 0.14f) else Color(0x14000000),
+                    color = if (isActive) Color.White.copy(alpha = 0.14f) else NrlBorder,
                     shape = shape,
                 ),
         ) {
@@ -235,7 +245,7 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
                     .height(0.5.dp)
-                    .background(if (isActive) Color.White.copy(alpha = 0.22f) else Color(0x14000000)),
+                    .background(if (isActive) Color.White.copy(alpha = 0.22f) else NrlDivider),
             )
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
@@ -282,7 +292,7 @@ fun MessageInput(value: String, onValueChange: (String) -> Unit, onSend: () -> U
     val sendDescription = stringResource(R.string.s_9f511dcd97ff98ea)
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFFF0EFF4)).padding(horizontal = 18.dp),
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp)).background(NrlElevated).padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
@@ -290,7 +300,7 @@ fun MessageInput(value: String, onValueChange: (String) -> Unit, onSend: () -> U
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = NrlText),
                 modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner ->
-                    if (value.isEmpty()) Text(stringResource(R.string.s_5e7ed2e27d808605), color = Color(0xFFC7C7CC))
+                    if (value.isEmpty()) Text(stringResource(R.string.s_5e7ed2e27d808605), color = NrlSecondary.copy(alpha = 0.7f))
                     inner()
                 },
             )
@@ -322,8 +332,9 @@ fun PttButton(
     val currentOnDown by androidx.compose.runtime.rememberUpdatedState(onDown)
     val currentOnUp by androidx.compose.runtime.rememberUpdatedState(onUp)
     val shape = RoundedCornerShape(18.dp)
-    val brush = if (isTransmitting) Brush.linearGradient(listOf(Color(0xFFFFD6D2), Color(0xFFFFEFED)))
-    else Brush.linearGradient(listOf(Color(0xFFEAF5FF), Color(0xFFD9ECFF), Color(0xFFF0EFFF)))
+    val colors = LocalNrlColors.current
+    val brush = if (isTransmitting) Brush.linearGradient(colors.pttTxColors)
+    else Brush.linearGradient(colors.pttIdleColors)
     Box(
         modifier = modifier
             .height(80.dp)
@@ -684,7 +695,7 @@ fun HistoryRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${record.callsign}-${record.ssid}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 if (record.deviceName.isNotBlank()) {
-                    Text("  ${record.deviceName}", fontSize = 9.sp, color = NrlSecondary, modifier = Modifier.background(Color(0xFFF2F2F7), RoundedCornerShape(4.dp)))
+                    Text("  ${record.deviceName}", fontSize = 9.sp, color = NrlSecondary, modifier = Modifier.background(NrlElevated, RoundedCornerShape(4.dp)))
                 }
             }
             Text("${record.codec} · ${formatDuration(record.durationSeconds)} · ${formatDate(record.startedAt)}", fontSize = 10.sp, color = NrlSecondary, fontFamily = FontFamily.Monospace)
@@ -715,7 +726,7 @@ fun formatDate(timestamp: Long): String = SimpleDateFormat("MM-dd HH:mm:ss", Loc
 fun NrlBottomNavigation(selected: AppTab, onSelected: (AppTab) -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp),
-        shape = RoundedCornerShape(30.dp), color = Color.White, shadowElevation = 2.dp,
+        shape = RoundedCornerShape(30.dp), color = NrlCard, shadowElevation = 2.dp,
     ) {
         Row(Modifier.height(62.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppTab.entries.forEach { tab ->
@@ -728,12 +739,12 @@ fun NrlBottomNavigation(selected: AppTab, onSelected: (AppTab) -> Unit) {
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp))
-                        .background(if (tab == selected) NrlBlue.copy(alpha = 0.1f) else Color.Transparent)
+                        .background(if (tab == selected) NrlBlue.copy(alpha = 0.14f) else Color.Transparent)
                         .clickable { onSelected(tab) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else Color(0xFF7C7C80), modifier = Modifier.size(23.dp))
-                    Text(tabLabel, fontSize = 10.sp, color = if (tab == selected) NrlBlue else Color(0xFF7C7C80))
+                    Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else NrlSecondary, modifier = Modifier.size(23.dp))
+                    Text(tabLabel, fontSize = 10.sp, color = if (tab == selected) NrlBlue else NrlSecondary)
                 }
             }
         }
@@ -753,7 +764,8 @@ fun ToolbarLabel(
     Row(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White)
+            .background(NrlCard)
+            .border(0.5.dp, NrlBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -53,7 +53,13 @@ class NrlApplication : Application() {
             .build()
     }
     val audioEngine by lazy { AndroidAudioEngine(this) }
-    val audioRoutes by lazy { AudioRouteController(this, audioSettings) }
+    val audioRoutes by lazy {
+        AudioRouteController(
+            context = this,
+            settings = audioSettings,
+            onOutputDeviceChanged = { device -> audioEngine.setPreferredOutputDevice(device) },
+        ).apply { ensureApplied() }
+    }
     val systemVolume by lazy { SystemVolumeController(this) }
     val speechModels by lazy { SpeechModelManager(this) }
     val oidc by lazy { OidcAuthManager(this, KeystoreAesGcmSecretStore(this)) }
