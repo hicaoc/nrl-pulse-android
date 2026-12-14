@@ -1,0 +1,855 @@
+package com.nrlptt.pttapp.ui.screens
+
+import android.webkit.WebView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Help
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SettingsInputAntenna
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.nrlptt.pttapp.R
+import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppUiState
+import com.nrlptt.pttapp.model.AudioCodec
+import com.nrlptt.pttapp.model.DmrConfiguration
+import com.nrlptt.pttapp.model.DmrNetworkType
+import com.nrlptt.pttapp.model.DmrTalkgroup
+import com.nrlptt.pttapp.model.NetworkMode
+import com.nrlptt.pttapp.model.PttKeyBinding
+import com.nrlptt.pttapp.model.VoiceStyle
+import com.nrlptt.pttapp.ui.components.PttEffectPicker
+import com.nrlptt.pttapp.ui.components.SpectrumStylePicker
+import com.nrlptt.pttapp.ui.components.pttEffectName
+import com.nrlptt.pttapp.ui.components.spectrumStyleName
+import com.nrlptt.pttapp.ui.components.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlBackground
+import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlGreen
+import com.nrlptt.pttapp.ui.theme.NrlOrange
+import com.nrlptt.pttapp.ui.theme.NrlPurple
+import com.nrlptt.pttapp.ui.theme.NrlRed
+import com.nrlptt.pttapp.ui.theme.NrlSecondary
+import com.nrlptt.pttapp.ui.theme.NrlTeal
+
+@Composable
+fun SettingsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (String) -> Unit) {
+    var clearHistory by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        SettingsSection(stringResource(R.string.s_296c632ec857a0ba)) {
+            SettingsRow(Icons.Rounded.Tune, NrlBlue, stringResource(R.string.s_8fc19e0448724e61), stringResource(R.string.s_a44337a782699738)) { onOpen("audio") }
+            SettingsRow(
+                Icons.Rounded.Mic, NrlBlue, stringResource(R.string.software_ptt), stringResource(R.string.software_ptt_visibility),
+                trailing = { Switch(checked = state.softwarePttEnabled, onCheckedChange = { dispatch(AppAction.SetSoftwarePttEnabled(it)) }, modifier = Modifier.testTag("software-ptt-switch")) },
+                onClick = { dispatch(AppAction.SetSoftwarePttEnabled(!state.softwarePttEnabled)) },
+            )
+            SettingsRow(
+                Icons.Rounded.Radio, NrlOrange, stringResource(R.string.learn_ptt_key),
+                when {
+                    state.pttKeyBinding.keyCode != null -> stringResource(R.string.bound_keycode, state.pttKeyBinding.keyCode ?: 0)
+                    state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
+                    else -> stringResource(R.string.no_ptt_binding)
+                },
+                modifier = Modifier.testTag("settings-ptt-key-learning"),
+            ) { onOpen("pttkeys") }
+            SettingsRow(Icons.Rounded.GraphicEq, NrlOrange, stringResource(R.string.s_4dfcf7d18945c910), stringResource(R.string.s_95d46243fb145e79)) { onOpen("tailtones") }
+            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_dc8edc3dabc4306d), stringResource(R.string.s_87c33378a2a2d550)) { onOpen("speech") }
+        }
+        SettingsSection(stringResource(R.string.s_7af68d7ac6f9605b)) {
+            SettingsRow(Icons.Rounded.Headphones, NrlBlue, stringResource(R.string.s_be8c46d8eb367422), stringResource(R.string.s_3fa3b3fd67c8e18d)) { onOpen("nrl") }
+            SettingsRow(Icons.Rounded.Radio, NrlOrange, stringResource(R.string.s_f7d02bc1306341f9), stringResource(R.string.s_e120c957859aa9f7)) { onOpen("dmr") }
+            SettingsRow(Icons.Rounded.Radio, NrlTeal, stringResource(R.string.s_d44df5943d2384da), stringResource(R.string.s_dea81dafff72fdc3)) { onOpen("fmo") }
+        }
+        SettingsSection(stringResource(R.string.s_9bb882c6229ac143)) {
+            SettingsRow(Icons.Rounded.Description, NrlBlue, stringResource(R.string.s_58a32667af6daf41), stringResource(R.string.s_6051d6ef7e5bb489, state.records.size + state.messages.size), onClick = null)
+            SettingsRow(Icons.Rounded.Delete, NrlRed, stringResource(R.string.s_52948c76002d847d), stringResource(R.string.s_7b5b16a4a8293d00)) { clearHistory = true }
+            SettingsRow(Icons.Rounded.PersonOff, NrlOrange, stringResource(R.string.s_34ee7f42354ead76), if (state.blockedCallsigns.isEmpty()) stringResource(R.string.s_a2b3b12edb751469) else stringResource(R.string.s_2351f9da3179ce30, state.blockedCallsigns.size)) { onOpen("blocked") }
+        }
+        SettingsSection(stringResource(R.string.s_b2d0ea723c82fec8)) {
+            SettingsRow(Icons.Rounded.Language, NrlPurple, stringResource(R.string.s_9f6fee1aba17a565), when (state.appLanguage) {
+                "chinese" -> stringResource(R.string.s_7f1f4d0f988c9d0d)
+                "english" -> java.util.Locale.ENGLISH.displayLanguage
+                else -> stringResource(R.string.s_217cfe7db1e3d10a)
+            }) { onOpen("language") }
+            SettingsRow(Icons.Rounded.Security, NrlPurple, stringResource(R.string.s_5e005e16af379ce9)) { onOpen("permissions") }
+            SettingsRow(Icons.Rounded.Help, NrlGreen, stringResource(R.string.s_a57cfcb8428da408)) { onOpen("help") }
+            SettingsRow(Icons.Rounded.Info, NrlBlue, stringResource(R.string.s_0e8e4f3783481483), stringResource(R.string.s_0f50878e665429f5)) { onOpen("about") }
+            SettingsRow(Icons.Rounded.PrivacyTip, NrlPurple, stringResource(R.string.s_e464b41fd5c45ba5)) { onOpen("privacy") }
+            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_4fe66feee9c7718e)) { onOpen("eula") }
+        }
+        if (state.isLoggedIn || state.isGuestMode) {
+            OutlinedButton(onClick = { dispatch(AppAction.Logout) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (state.isLoggedIn) stringResource(R.string.s_89e18efc9817a9d7) else stringResource(R.string.s_e9921f278ae557fb), color = NrlRed)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.s_ea81669e88e5b3c0), color = NrlSecondary, fontSize = 12.sp)
+            Text(stringResource(R.string.s_5d2317072bb096f1), color = NrlSecondary, fontSize = 10.sp)
+        }
+    }
+    if (clearHistory) {
+        var selected by remember { mutableStateOf<NetworkMode?>(null) }
+        AlertDialog(
+            onDismissRequest = { clearHistory = false }, title = { Text(stringResource(R.string.s_52948c76002d847d)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.s_848d0f9f49a86ea4))
+                    Row(Modifier.padding(top = 12.dp)) {
+                        FilterChip(selected = selected == null, onClick = { selected = null }, label = { Text(stringResource(R.string.s_5c55a67935af8f45)) })
+                        NetworkMode.entries.forEach { mode ->
+                            FilterChip(selected = selected == mode, onClick = { selected = mode }, label = { Text(mode.label) }, modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { dispatch(AppAction.ClearHistory(selected)); clearHistory = false }) { Text(stringResource(R.string.s_bce2377283c2455a), color = NrlRed) } },
+            dismissButton = { TextButton(onClick = { clearHistory = false }) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) } },
+        )
+    }
+}
+
+@Composable
+fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column {
+        Text(title, color = NrlSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
+        NrlCard { Column { content() } }
+    }
+}
+
+@Composable
+fun SettingsRow(
+    icon: ImageVector,
+    color: Color,
+    title: String,
+    subtitle: String? = null,
+    trailing: @Composable () -> Unit = { Icon(Icons.Rounded.ChevronRight, null, tint = NrlSecondary) },
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp)
+            if (subtitle != null) Text(subtitle, color = NrlSecondary, fontSize = 11.sp)
+        }
+        trailing()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsDetailScreen(
+    route: String,
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    onOpen: (String) -> Unit = {},
+    onBack: () -> Unit,
+) {
+    val title = when (route) {
+        "audio" -> stringResource(R.string.s_8fc19e0448724e61); "pttkeys" -> stringResource(R.string.learn_ptt_key); "nrl" -> stringResource(R.string.s_be8c46d8eb367422); "dmr" -> stringResource(R.string.s_f7d02bc1306341f9); "fmo" -> stringResource(R.string.s_d44df5943d2384da)
+        "my_devices" -> "我的设备"
+        "local_devices" -> "局域网设备管理"
+        "all_devices", "devices" -> stringResource(R.string.device_management)
+        "admin_nodes" -> stringResource(R.string.node_management)
+        "admin_users" -> stringResource(R.string.user_management)
+        "admin_registrations" -> stringResource(R.string.registration_management)
+        "admin" -> stringResource(R.string.admin_management)
+        "profile" -> stringResource(R.string.profile_settings)
+        "blocked" -> stringResource(R.string.s_34ee7f42354ead76); "permissions" -> stringResource(R.string.s_5e005e16af379ce9); "help" -> stringResource(R.string.s_a57cfcb8428da408); "about" -> stringResource(R.string.s_0e8e4f3783481483)
+        "privacy" -> stringResource(R.string.s_e464b41fd5c45ba5); "eula" -> stringResource(R.string.s_4fe66feee9c7718e); else -> stringResource(R.string.s_df3d58c7d84b85f2)
+    }
+    Column(Modifier.fillMaxSize().background(NrlBackground)) {
+        CenterAlignedTopAppBar(
+            title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.s_df53bb702b615c68)) } },
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = NrlBackground),
+        )
+        when (route) {
+            "audio" -> AudioSettings(state, dispatch)
+            "pttkeys" -> PttKeySettings(state, dispatch)
+            "nrl" -> NrlSettings(state, dispatch, onOpen)
+            "dmr" -> DmrSettings(state, dispatch)
+            "fmo" -> FmoSettings(state, dispatch)
+            "my_devices" -> NrlDeviceListScreen(state, DeviceListScope.MY_DEVICES, dispatch)
+            "local_devices" -> LocalDevicesScreen(state, dispatch)
+            "all_devices" -> NrlDeviceListScreen(state, DeviceListScope.ALL_DEVICES, dispatch)
+            "devices" -> DeviceManagementScreen(state, dispatch)
+            "admin_nodes" -> AdminNodesScreen(state, dispatch)
+            "admin_users" -> AdminUsersScreen(state, dispatch)
+            "admin_registrations" -> AdminRegistrationsScreen(state, dispatch)
+            "admin" -> AdminManagementScreen(state, dispatch)
+            "profile" -> ProfileScreen(state, dispatch)
+            "blocked" -> BlockedUsers(state, dispatch)
+            "permissions" -> PermissionSettingsScreen()
+            "help" -> HelpInfo()
+            "about" -> AboutInfo()
+            "privacy" -> PrivacyPolicyScreen()
+            "eula" -> EulaScreen()
+        }
+    }
+}
+
+@Composable
+private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    var showManual by remember { mutableStateOf(false) }
+    var manualCode by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+        SettingsSection(stringResource(R.string.learn_ptt_key)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = { dispatch(if (state.isLearningPttKey) AppAction.CancelPttKeyLearning else AppAction.StartPttKeyLearning) }, modifier = Modifier.testTag("learn-ptt-key")) {
+                    Text(stringResource(if (state.isLearningPttKey) R.string.cancel_learning else R.string.learn_ptt_key))
+                }
+                if (state.isLearningPttKey) Text(stringResource(R.string.learning_ptt_hint), color = NrlOrange)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showManual = !showManual }) { Text(stringResource(R.string.manual_ptt_keycode)) }
+                    if (state.pttKeyBinding.keyCode != null || state.pttKeyBinding.downAction != null) {
+                        TextButton(onClick = { dispatch(AppAction.ClearPttKeyBinding) }) { Text(stringResource(R.string.clear_ptt_binding)) }
+                    }
+                }
+                if (showManual) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = manualCode, onValueChange = { manualCode = it.filter(Char::isDigit).take(5) },
+                            modifier = Modifier.weight(1f).testTag("manual-ptt-keycode-input"), singleLine = true)
+                        TextButton(onClick = {
+                            PttKeyBinding.fromManualKeyCode(manualCode)?.let { binding ->
+                                dispatch(AppAction.CapturePttKey(binding))
+                                showManual = false
+                            }
+                        }) { Text(stringResource(R.string.save_ptt_keycode)) }
+                    }
+                }
+                Text(
+                    when {
+                        state.pttKeyBinding.keyCode != null -> stringResource(R.string.bound_keycode, state.pttKeyBinding.keyCode ?: 0)
+                        state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
+                        else -> stringResource(R.string.no_ptt_binding)
+                    },
+                    color = NrlSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            SettingsSection(stringResource(R.string.s_b941fdac77c25c72)) {
+                VolumeRow(stringResource(R.string.s_c4f385ac4fea32f8), state.speakerVolume) { dispatch(AppAction.SetSpeakerVolume(it)) }
+                VolumeRow(stringResource(R.string.s_b67949e3ae79944c), state.microphoneVolume) { dispatch(AppAction.SetMicrophoneVolume(it)) }
+                SettingsRow(Icons.Rounded.Speaker, NrlBlue, stringResource(R.string.s_c6b456b9e40a98e8), stringResource(R.string.s_1554bb88b0db8208), onClick = null)
+            }
+        }
+        item {
+            SettingsSection(stringResource(R.string.s_536f0acc08cc3e47)) {
+                SettingsRow(Icons.Rounded.Mic, NrlBlue, stringResource(R.string.s_3dd745709ce09f22), if (state.speechRecognition) stringResource(R.string.s_849a5f3c61b914ce) else stringResource(R.string.s_3fd47edce45b3603), trailing = {
+                    Switch(checked = state.speechRecognition, onCheckedChange = { dispatch(AppAction.SetSpeechRecognition(it)) })
+                }) { dispatch(AppAction.SetSpeechRecognition(!state.speechRecognition)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VolumeRow(label: String, value: Float, onChange: (Float) -> Unit) {
+    Column(Modifier.padding(14.dp)) {
+        Row { Text(label, modifier = Modifier.weight(1f)); Text("${(value * 100).toInt()}%", color = NrlSecondary) }
+        Slider(value = value, onValueChange = onChange)
+    }
+}
+
+@Composable
+private fun NrlSettings(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (String) -> Unit) {
+    var showEffectPicker by remember { mutableStateOf(false) }
+    var showSpectrumPicker by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            val codecLocked = state.isTransmitting || state.currentGroup?.isConference == true || state.currentGroup?.isSfu == true
+            SettingsSection(stringResource(R.string.s_c3a1a6bca0801188)) {
+                SettingsRow(Icons.Rounded.Radio, NrlPurple, stringResource(R.string.s_50f91f016c847062), if (state.txCodec == AudioCodec.OPUS) stringResource(R.string.s_ae2e6e33a00963a4) else stringResource(R.string.s_bb6c3d7b50d0124b), trailing = {
+                    Switch(checked = state.txCodec == AudioCodec.OPUS, enabled = !codecLocked, onCheckedChange = { dispatch(AppAction.SetCodec(if (it) AudioCodec.OPUS else AudioCodec.G711)) })
+                }, onClick = if (codecLocked) null else {
+                    { dispatch(AppAction.SetCodec(if (state.txCodec == AudioCodec.OPUS) AudioCodec.G711 else AudioCodec.OPUS)) }
+                })
+                SettingsRow(
+                    Icons.Rounded.Description,
+                    if (state.speechRecognition) NrlBlue else NrlSecondary,
+                    "语音识别（实时字幕）",
+                    if (state.speechRecognition) "已开启：接收语音时显示实时字幕" else "关闭：不进行语音识别",
+                    trailing = {
+                        Switch(checked = state.speechRecognition, onCheckedChange = { dispatch(AppAction.SetSpeechRecognition(it)) })
+                    },
+                    onClick = { dispatch(AppAction.SetSpeechRecognition(!state.speechRecognition)) },
+                )
+                SettingsRow(Icons.Rounded.Headphones, NrlTeal, stringResource(R.string.s_d99aa0d1de40138c), if (state.voiceStyle == VoiceStyle.RADIO) stringResource(R.string.s_259222ff5c2c39b3) else stringResource(R.string.s_4f030f2b499c762c)) {
+                    dispatch(AppAction.ToggleVoiceStyle)
+                }
+                SettingsRow(Icons.Rounded.GraphicEq, NrlGreen, stringResource(R.string.s_5d2a92f78308c204), pttEffectName(state.pttEffect), modifier = Modifier.testTag("ptt-effect-settings")) { showEffectPicker = true }
+                SettingsRow(Icons.Rounded.Radio, NrlOrange, stringResource(R.string.s_37ac6efb542f417f), spectrumStyleName(state.spectrumStyle), modifier = Modifier.testTag("spectrum-style-settings")) { showSpectrumPicker = true }
+                SettingsRow(
+                    Icons.Rounded.Tune,
+                    NrlTeal,
+                    "会议模式样式",
+                    if (state.conferenceTheme == com.nrlptt.pttapp.model.ConferenceTheme.RADIO) "无线电风格" else "现代风格",
+                ) {
+                    val next = if (state.conferenceTheme == com.nrlptt.pttapp.model.ConferenceTheme.RADIO) {
+                        com.nrlptt.pttapp.model.ConferenceTheme.MODERN
+                    } else com.nrlptt.pttapp.model.ConferenceTheme.RADIO
+                    dispatch(AppAction.SetConferenceTheme(next))
+                }
+            }
+        }
+        item {
+            SettingsSection("实验功能") {
+                SettingsRow(Icons.Rounded.Radio, NrlOrange, stringResource(R.string.yaesu_title), "FT-DX10 仪表盘与远程控制（实验性）") {
+                    dispatch(AppAction.OpenYaesu)
+                }
+            }
+        }
+        item {
+            SettingsSection("管理功能") {
+                SettingsRow(Icons.Rounded.Tune, NrlTeal, "我的设备", "查看并管理当前账号下的设备") { onOpen("my_devices") }
+                SettingsRow(Icons.Rounded.Language, NrlTeal, "局域网设备管理", "mDNS 发现、手工添加、HTTP/UDP 直连") { onOpen("local_devices") }
+                SettingsRow(Icons.Rounded.PersonOff, NrlPurple, stringResource(R.string.profile_settings), "呼号、SSID、DMR/MDC ID 与密码") { onOpen("profile") }
+                if (state.isLoggedIn && state.isAdmin) {
+                    SettingsRow(Icons.Rounded.Tune, NrlOrange, stringResource(R.string.device_management), "管理当前服务器的全部设备") { onOpen("all_devices") }
+                    SettingsRow(Icons.Rounded.Language, NrlOrange, stringResource(R.string.node_management), "管理服务器互联节点") { onOpen("admin_nodes") }
+                    SettingsRow(Icons.Rounded.Security, NrlBlue, stringResource(R.string.user_management), "管理用户账号、权限") { onOpen("admin_users") }
+                    SettingsRow(Icons.Rounded.Description, NrlPurple, stringResource(R.string.registration_management), "审核用户注册申请") { onOpen("admin_registrations") }
+                }
+            }
+        }
+        item {
+            SettingsSection(stringResource(R.string.s_2181f8e55df2331a)) {
+                SettingsRow(Icons.Rounded.Headphones, NrlBlue, state.identity, if (state.isLoggedIn) stringResource(R.string.s_fe88da3ecd0391aa) else if (state.isGuestMode) stringResource(R.string.s_51bd266d1c0e266c) else stringResource(R.string.s_a4d8f9c8f88facb6), onClick = null)
+                SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_e7113338da2069c8), "${state.selectedServer.udpHost}:${state.selectedServer.udpPort}", onClick = null)
+                SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_aefd113a6aa4263a), state.currentGroup?.name ?: stringResource(R.string.s_3d52574ce1500561), onClick = null)
+            }
+        }
+    }
+    if (showEffectPicker) PttEffectPicker(state, dispatch) { showEffectPicker = false }
+    if (showSpectrumPicker) SpectrumStylePicker(state, dispatch) { showSpectrumPicker = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    var config by remember(state.dmr) { mutableStateOf(state.dmr) }
+    var favoriteId by remember { mutableStateOf("") }
+    var favoriteName by remember { mutableStateOf("") }
+    var editingFavoriteId by remember { mutableStateOf<Int?>(null) }
+    var radioIdSource by remember(state.radioIdSourceUrl) { mutableStateOf(state.radioIdSourceUrl) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) dispatch(AppAction.ImportRadioId(uri.toString()))
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+        SettingsSection(stringResource(R.string.dmr_network_type)) {
+            FlowRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DmrNetworkType.entries.forEach { type ->
+                    FilterChip(selected = config.networkType == type, onClick = { config = config.withNetworkType(type) }, label = { Text(type.displayName) })
+                }
+            }
+            Text(dmrNetworkHint(config.networkType), color = NrlSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+            if (config.networkType.presetServers.isNotEmpty()) {
+                Text(stringResource(R.string.dmr_server_preset), modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp), fontSize = 13.sp)
+                FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    config.networkType.presetServers.forEach { host ->
+                        FilterChip(selected = config.server == host, onClick = { config = config.copy(server = host) }, label = { Text(host) })
+                    }
+                }
+            }
+            ConfigField(stringResource(R.string.s_2388cbc6a486af9f), config.server) { config = config.copy(server = it.trim()) }
+            ConfigField(stringResource(R.string.s_e71ac32b544b0ebf), config.port.toString()) { config = config.copy(port = it.toIntOrNull() ?: config.networkType.defaultPort) }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.dmr_hotspot_settings)) {
+            ConfigField(stringResource(R.string.s_139323f61009f630), config.callsign) { config = config.copy(callsign = it.uppercase().take(10)) }
+            ConfigField("DMR ID", config.dmrId.takeIf { it > 0 }?.toString() ?: "") { config = config.copy(dmrId = it.toIntOrNull() ?: 0) }
+            ConfigField(stringResource(R.string.s_a621ab606db2a11f), config.password) { config = config.copy(password = it) }
+            ConfigField(stringResource(R.string.dmr_essid), config.essid.toString()) { config = config.copy(essid = (it.toIntOrNull() ?: 0).coerceIn(0, 100)) }
+            ConfigField(stringResource(R.string.s_ff685830fc1e3e71), config.colorCode.toString()) { config = config.copy(colorCode = (it.toIntOrNull() ?: 1).coerceIn(0, 15)) }
+            if (config.networkType == DmrNetworkType.XLX) {
+                ConfigField(stringResource(R.string.dmr_module), config.module) { config = config.copy(module = it.uppercase().filter(Char::isLetter).take(1)) }
+            }
+            ConfigField(stringResource(R.string.dmr_bm_options), config.bmOptions) { config = config.copy(bmOptions = it) }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.s_2e319f4c7af1270b)) {
+            Text(stringResource(R.string.dmr_active_slot), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 13.sp)
+            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2).forEach { slot ->
+                    FilterChip(selected = config.slot == slot, onClick = { config = config.withSlot(slot) }, label = { Text("TS$slot · TG${if (slot == 1) config.slot1Talkgroup else config.slot2Talkgroup}") })
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.dmr_dual_slot), modifier = Modifier.weight(1f))
+                Switch(checked = config.dualSlotMonitor, onCheckedChange = { config = config.copy(dualSlotMonitor = it) })
+            }
+            ConfigField("TS1 TG", config.slot1Talkgroup.toString()) { config = config.copy(slot1Talkgroup = it.toIntOrNull() ?: 4601) }
+            ConfigField(stringResource(R.string.s_318d021206758f5a), config.slot1Name) { config = config.copy(slot1Name = it) }
+            ConfigField("TS2 TG", config.slot2Talkgroup.toString()) { config = config.copy(slot2Talkgroup = it.toIntOrNull() ?: 46001) }
+            ConfigField(stringResource(R.string.s_ad05af953bb17a8a), config.slot2Name) { config = config.copy(slot2Name = it) }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.dmr_favorites)) {
+            config.favoriteTalkgroups.filter { it.id in 1..0xffffff }.forEach { talkgroup ->
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        editingFavoriteId = talkgroup.id
+                        favoriteId = talkgroup.id.toString()
+                        favoriteName = talkgroup.name
+                    }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(talkgroup.displayName, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        config = config.copy(favoriteTalkgroups = config.favoriteTalkgroups.filterNot { it.id == talkgroup.id })
+                        if (editingFavoriteId == talkgroup.id) {
+                            editingFavoriteId = null
+                            favoriteId = ""
+                            favoriteName = ""
+                        }
+                    }) { Icon(Icons.Rounded.Delete, null, tint = NrlRed) }
+                }
+            }
+            ConfigField(stringResource(R.string.dmr_tg_id), favoriteId) { favoriteId = it.filter(Char::isDigit).take(8) }
+            ConfigField(stringResource(R.string.dmr_tg_name), favoriteName) { favoriteName = it }
+            Button(
+                onClick = {
+                    val id = favoriteId.toIntOrNull() ?: return@Button
+                    val originalId = editingFavoriteId
+                    config = config.copy(
+                        favoriteTalkgroups = config.favoriteTalkgroups.filterNot { it.id == id || it.id == originalId } + DmrTalkgroup(id, favoriteName.trim()),
+                    )
+                    editingFavoriteId = null
+                    favoriteId = ""
+                    favoriteName = ""
+                },
+                enabled = (favoriteId.toIntOrNull() ?: 0) in 1..0xffffff,
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+            ) { Text(stringResource(R.string.dmr_add_favorite)) }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.radioid_database)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.radioid_records, state.radioIdRecordCount))
+                Text(
+                    state.radioIdLastUpdated?.let {
+                        stringResource(R.string.radioid_last_updated, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)))
+                    } ?: stringResource(R.string.radioid_not_updated),
+                    color = NrlSecondary,
+                    fontSize = 12.sp,
+                )
+                if (state.isUpdatingRadioId) LinearProgressIndicator(Modifier.fillMaxWidth())
+                state.radioIdLastError?.let { Text(it, color = NrlRed, fontSize = 12.sp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { dispatch(AppAction.UpdateRadioId) }, enabled = !state.isUpdatingRadioId) { Text(stringResource(R.string.radioid_update)) }
+                    OutlinedButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/plain", "application/octet-stream")) }) {
+                        Text(stringResource(R.string.radioid_import))
+                    }
+                }
+            }
+            ConfigField(stringResource(R.string.radioid_source), radioIdSource) { radioIdSource = it }
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { dispatch(AppAction.SetRadioIdSource(radioIdSource)) }) { Text(stringResource(R.string.radioid_save_source)) }
+                OutlinedButton(onClick = { dispatch(AppAction.ResetRadioIdSource) }) { Text(stringResource(R.string.radioid_reset_source)) }
+            }
+        }
+        Button(onClick = { dispatch(AppAction.SetDmrConfiguration(config)) }, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), enabled = config.isConfigured) {
+            Text(stringResource(R.string.dmr_save_reconnect))
+        }
+    }
+}
+
+@Composable
+private fun dmrNetworkHint(type: DmrNetworkType): String = stringResource(
+    when (type) {
+        DmrNetworkType.NRL_DMR -> R.string.dmr_hint_nrl
+        DmrNetworkType.BRANDMEISTER -> R.string.dmr_hint_bm
+        DmrNetworkType.FREEDMR -> R.string.dmr_hint_freedmr
+        DmrNetworkType.TGIF -> R.string.dmr_hint_tgif
+        DmrNetworkType.HBLINK -> R.string.dmr_hint_hblink
+        DmrNetworkType.DMR8601 -> R.string.dmr_hint_8601
+        DmrNetworkType.XLX -> R.string.dmr_hint_xlx
+    },
+)
+
+@Composable
+private fun ConfigField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp), singleLine = true)
+}
+
+@Composable
+private fun FmoSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    var ssid by remember(state.fmoSsid) { mutableStateOf(state.fmoSsid.toString()) }
+    var beacon by remember(state.fmoBeacon) { mutableStateOf(state.fmoBeacon) }
+    val slots = listOf(
+        Triple("user", R.string.fmo_import_user, Icons.Rounded.Description),
+        Triple("intermediate", R.string.fmo_import_intermediate, Icons.Rounded.Description),
+        Triple("root", R.string.fmo_import_root, Icons.Rounded.Security),
+        Triple("deviceKey", R.string.fmo_import_device, Icons.Rounded.Lock),
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+        SettingsSection(stringResource(R.string.fmo_certificate_identity)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (state.fmoCallsign.isBlank()) stringResource(R.string.s_6b41fabae5fa7737) else "${state.fmoCallsign}-${state.fmoSsid}")
+                Text(stringResource(R.string.fmo_certificate_help), color = NrlSecondary, fontSize = 12.sp)
+            }
+            ConfigField(stringResource(R.string.s_e2b8c8006056d9fb), ssid) { ssid = it.filter(Char::isDigit).take(2) }
+            Button(onClick = { dispatch(AppAction.SetFmoIdentity(state.fmoCallsign, ssid.toIntOrNull() ?: 0)) }, modifier = Modifier.padding(14.dp), enabled = state.fmoCallsign.isNotBlank()) {
+                Text(stringResource(R.string.s_8a0826341764594d))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.fmo_auth_account)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(state.fmoAuthenticatedCallsign ?: stringResource(R.string.fmo_not_authenticated))
+                if (state.fmoIsLoggingIn || state.fmoIsRequestingCertificate) LinearProgressIndicator(Modifier.fillMaxWidth())
+                state.fmoActivationMessage?.let { Text(it, color = NrlGreen, fontSize = 12.sp) }
+                state.fmoActivationError?.let { Text(it, color = NrlRed, fontSize = 12.sp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { dispatch(AppAction.FmoRequestCertificate) }, enabled = !state.fmoIsLoggingIn && !state.fmoIsRequestingCertificate) {
+                        Text(stringResource(R.string.fmo_request_certificate))
+                    }
+                    if (state.fmoAuthenticatedCallsign == null) {
+                        OutlinedButton(onClick = { dispatch(AppAction.FmoPresentLogin) }) { Text(stringResource(R.string.fmo_login)) }
+                    } else OutlinedButton(onClick = { dispatch(AppAction.FmoLogout) }) { Text(stringResource(R.string.fmo_logout)) }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.s_dbeb517bfc3b7730)) {
+            slots.forEach { (slot, label, icon) ->
+                val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) dispatch(AppAction.ImportFmoCertificate(slot, uri.toString()))
+                }
+                SettingsRow(icon, NrlBlue, stringResource(label), null) { launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+            }
+            SettingsRow(Icons.Rounded.Delete, NrlRed, stringResource(R.string.fmo_delete_certificates), null) { dispatch(AppAction.DeleteFmoCertificates) }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection(stringResource(R.string.fmo_beacon_title)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.fmo_beacon_title), modifier = Modifier.weight(1f))
+                Switch(checked = beacon.enabled, onCheckedChange = { beacon = beacon.copy(enabled = it) })
+            }
+            ConfigField(stringResource(R.string.fmo_qso_frequency), beacon.frequencyMHz.takeIf { it > 0 }?.toString() ?: "") { beacon = beacon.copy(frequencyMHz = it.toDoubleOrNull() ?: 0.0) }
+            ConfigField(stringResource(R.string.fmo_beacon_latitude), beacon.latitude?.toString() ?: "") { beacon = beacon.copy(latitude = it.toDoubleOrNull()) }
+            ConfigField(stringResource(R.string.fmo_beacon_longitude), beacon.longitude?.toString() ?: "") { beacon = beacon.copy(longitude = it.toDoubleOrNull()) }
+            ConfigField("RIG", beacon.rig) { beacon = beacon.copy(rig = it) }
+            ConfigField("ANT", beacon.antenna) { beacon = beacon.copy(antenna = it) }
+            ConfigField("HEIGHT", beacon.heightM.toString()) { beacon = beacon.copy(heightM = it.toIntOrNull() ?: 0) }
+            ConfigField(stringResource(R.string.fmo_qso_comment), beacon.statusText) { beacon = beacon.copy(statusText = it) }
+            ConfigField(stringResource(R.string.fmo_beacon_interval), beacon.intervalSeconds.toString()) { beacon = beacon.copy(intervalSeconds = it.toIntOrNull() ?: 600) }
+            Button(onClick = { dispatch(AppAction.SendFmoBeacon(beacon)) }, modifier = Modifier.fillMaxWidth().padding(14.dp)) { Text(stringResource(R.string.fmo_beacon_send)) }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsSection("APRS") {
+            SettingsRow(Icons.Rounded.Radio, NrlTeal, stringResource(R.string.s_f7cf42ea0a0aeeeb), if (state.locationSharing) stringResource(R.string.s_8690043482770e57) else stringResource(R.string.s_6744b4c6a9aa0038), trailing = {
+                Switch(checked = state.locationSharing, onCheckedChange = { dispatch(AppAction.SetLocationSharing(it)) })
+            }) { dispatch(AppAction.SetLocationSharing(!state.locationSharing)) }
+        }
+    }
+    if (state.fmoLoginPresented) {
+        var username by remember(state.fmoSavedUsername) { mutableStateOf(state.fmoSavedUsername) }
+        var password by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (!state.fmoIsLoggingIn) dispatch(AppAction.FmoDismissLogin) },
+            title = { Text(stringResource(R.string.fmo_login_title)) },
+            text = {
+                Column {
+                    OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(stringResource(R.string.fmo_username)) }, singleLine = true)
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.s_a621ab606db2a11f)) }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { dispatch(AppAction.FmoLogin(username, password)) }, enabled = username.isNotBlank() && password.isNotEmpty() && !state.fmoIsLoggingIn) {
+                    Text(stringResource(R.string.fmo_login))
+                }
+            },
+            dismissButton = { TextButton(onClick = { dispatch(AppAction.FmoDismissLogin) }) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) } },
+        )
+    }
+}
+
+@Composable
+private fun BlockedUsers(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    if (state.blockedCallsigns.isEmpty()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.PersonOff, null, tint = NrlSecondary, modifier = Modifier.size(48.dp))
+            Text(stringResource(R.string.s_a2b3b12edb751469), color = NrlSecondary)
+        }
+    } else LazyColumn(Modifier.fillMaxSize().padding(14.dp)) {
+        items(state.blockedCallsigns.toList()) { callsign ->
+            NrlCard(Modifier.padding(vertical = 4.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(callsign, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { dispatch(AppAction.UnblockUser(callsign)) }) { Text(stringResource(R.string.s_35eab055b51cf969)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionInfo() = LegalText(stringResource(R.string.s_3d69f642439252fd), stringResource(R.string.s_9d2ba0e5ff3e3d5b))
+
+@Composable
+private fun HelpInfo() = LegalText(stringResource(R.string.s_334c20e1a48091b9), stringResource(R.string.s_89c3db70ab7eea02))
+
+@Composable
+private fun AboutInfo() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val (versionName, buildNumber) = remember(context) {
+        val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        val vName = info?.versionName?.takeIf(String::isNotBlank) ?: "1.0.0"
+        val vCode = info?.longVersionCode?.toString() ?: "1"
+        vName to vCode
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // 头部 Logo 和版本
+        Spacer(Modifier.height(8.dp))
+        Image(painterResource(R.drawable.nrl_logo), null, modifier = Modifier.size(100.dp).clip(RoundedCornerShape(22.dp)))
+        Text("NRL 互联", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("版本 $versionName (Build $buildNumber)", fontSize = 13.sp, color = NrlSecondary)
+
+        // 协议说明
+        AboutSectionCard(Icons.Rounded.SettingsInputAntenna, "协议说明", NrlOrange) {
+            Text("本应用遵循 NRL21 通信协议", fontSize = 14.sp)
+            Text("该协议由 BH4RPN 设计并维护", fontSize = 13.sp, color = NrlSecondary)
+            Spacer(Modifier.height(4.dp))
+            Text("网络中继基于 nrllink Go 架构实现", fontSize = 13.sp, color = NrlSecondary)
+        }
+
+        // 客户端实现
+        AboutSectionCard(Icons.Rounded.PhoneAndroid, "客户端实现", NrlBlue) {
+            Text("Android 移动客户端", fontSize = 14.sp)
+            Text("基于 NRL 互联架构设计与实现", fontSize = 13.sp, color = NrlSecondary)
+            Spacer(Modifier.height(6.dp))
+            Text("实现范围：", fontSize = 12.sp, color = NrlSecondary)
+            listOf(
+                "NRL21 / DMR / FMO 多协议客户端",
+                "低延迟语音通信链路",
+                "实时音频处理与编码",
+                "跨平台交互界面",
+            ).forEach { feature ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Check, null, tint = NrlGreen, modifier = Modifier.size(15.dp))
+                    Text(feature, fontSize = 13.sp)
+                }
+            }
+        }
+
+        // NRL Team
+        AboutSectionCard(Icons.Rounded.Groups, "NRL Team", NrlPurple) {
+            listOf(
+                "软件" to "BH4RPN",
+                "运维" to "BG6FCS、BA4TMI",
+                "硬件" to "BH4TDV",
+                "苹果" to "BG4QG",
+                "安卓" to "BA4QGT",
+                "测试" to "BA4RN",
+                "安装" to "BD4RFG",
+            ).forEach { (role, callsign) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(role, fontSize = 13.sp, color = NrlSecondary, modifier = Modifier.width(56.dp))
+                    Text(callsign, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+
+        // 免责声明
+        AboutSectionCard(Icons.Rounded.Security, "免责声明", NrlRed) {
+            Text("本软件按「现状」提供，不作任何明示或暗示的保证。作者不对因使用本软件产生的任何直接或间接损失承担责任。", fontSize = 12.sp, color = NrlSecondary, lineHeight = 19.sp)
+            Text("本应用仅供业余无线电爱好者学习与交流使用，用户应遵守所在地区的无线电管理法规。", fontSize = 12.sp, color = NrlSecondary, lineHeight = 19.sp)
+        }
+
+        // 底部版权
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 32.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("© 2024-2026 刘光辉（BG4QG）", fontSize = 12.sp, color = NrlSecondary)
+            Text("客户端实现保留所有权利", fontSize = 11.sp, color = NrlSecondary.copy(alpha = 0.8f))
+            Spacer(Modifier.height(4.dp))
+            Text("NRL21 协议 © BH4RPN", fontSize = 11.sp, color = NrlSecondary.copy(alpha = 0.8f))
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun AboutSectionCard(icon: ImageVector, title: String, color: Color, content: @Composable () -> Unit) {
+    NrlCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            HorizontalDivider()
+            Column(Modifier.padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PrivacyPolicyScreen() {
+    LegalDocumentScreen(
+        title = "隐私政策",
+        updatedAt = "2026年1月28日",
+        introduction = "欢迎使用 PTT 互联（以下简称“本应用”）。我们非常重视您的隐私保护。本隐私政策旨在向您说明我们如何收集、使用、存储和保护您的个人信息。",
+        sections = listOf(
+            "一、信息收集" to "为了提供对讲服务，本应用可能收集以下信息：\n\n• 账号信息：用户名、呼号（Callsign）、DMR ID、MDC ID 等用于身份识别的信息。\n• 语音数据：您通过 PTT 功能发送的语音内容，仅在通话期间实时传输。\n• 位置信息：在您授权的情况下，获取地理位置以便与群组成员共享位置或用于 APRS 信标。\n• 设备信息：设备型号、操作系统版本，用于提供技术支持和优化服务。",
+            "二、信息使用" to "我们收集的信息仅用于以下目的：\n\n• 提供 NRL、DMR、FMO 对讲通信服务。\n• 在群组中显示呼号、在线状态和通联信息。\n• 实现位置共享及个人信标功能（需您授权并主动开启）。\n• 改进应用性能和用户体验。\n• 提供技术支持服务。\n\n您的语音数据不会由本应用主动存储到服务器，仅在通话期间实时传输给同群组的其他用户。通话历史记录保存在您的设备本地，您可以在设置中清除。",
+            "三、信息存储" to "• 本地存储：通话记录、文本消息和配置存储在您的设备本地，您可以随时清除。\n• 服务器存储：仅存储账号信息、群组信息等提供服务所需的数据。\n• 密码和证书私钥：使用 Android Keystore 加密存储，敏感认证信息采用加密传输。\n• FMO 证书：证书校验结果按证书内容指纹缓存在本地，证书内容发生变化时才重新校验。",
+            "四、信息共享" to "我们不会将您的个人信息出售、出租或以其他方式提供给第三方，除非：\n\n• 获得您的明确同意。\n• 根据法律法规的要求。\n• 为保护本应用及其用户的合法权益。\n\n您主动加入 NRL、DMR、FMO 网络或开启 APRS 个人信标时，呼号、设备信息及您选择广播的位置和状态信息会按相应协议传输给网络服务提供方及其他用户。",
+            "五、权限说明" to "本应用可能需要以下权限：\n\n• 麦克风：用于 PTT 语音通信（必需）。\n• 位置：用于位置共享和 APRS 信标（可选，可在系统设置中关闭）。\n• 蓝牙连接：用于蓝牙音频路由与耳机按键控制（可选）。\n• 通知与前台服务：用于锁屏与后台保持语音通联状态。\n• 本地网络：用于与 PTT 服务器及局域网 NRL 设备建立连接。",
+            "六、数据安全" to "我们采取以下措施保护您的数据安全：\n\n• 网络通信按服务配置使用 HTTPS、TLS 或协议加密机制。\n• 密码、令牌和证书私钥使用 Android Keystore 安全存储。\n• 位置广播默认关闭，只有您主动配置并启用后才发送。",
+            "七、您的权利" to "您有权：\n\n• 查看和修改账号及协议身份信息。\n• 删除本地存储的通话记录和消息。\n• 随时关闭位置共享和个人信标。\n• 分别退出各 NRL 服务器或 FMO 账号。\n• 注销您的账号。",
+            "八、未成年人保护" to "本应用主要面向业余无线电爱好者。如果您是未成年人，请在监护人的指导下使用本应用。",
+            "九、政策更新" to "我们可能会不时更新本隐私政策。更新后的政策将内置在新版本应用中，重大变更时会通过应用内通知告知您。",
+            "十、联系我们" to "如果您对本隐私政策有任何疑问，请联系：\n\n邮箱：cnlghui@outlook.com",
+        ),
+    )
+}
+
+@Composable
+internal fun EulaScreen() {
+    LegalDocumentScreen(
+        title = "用户协议",
+        updatedAt = "2026年11月15日",
+        introduction = "欢迎使用 PTT 互联。请在使用本应用前仔细阅读本用户协议。下载、安装、启动或使用本应用，即表示您已理解并同意遵守本协议。",
+        sections = listOf(
+            "一、服务内容" to "本应用为业余无线电爱好者提供 NRL、DMR、FMO 网络通联、群组监听、位置共享、系统 PTT 及相关辅助功能。具体可用功能取决于您选择的服务器、网络、账号权限和设备能力。",
+            "二、账号与身份" to "您应确保提供的呼号、DMR ID、证书及其他身份信息真实、合法且归您本人所有，不得冒用他人呼号或证书。各 NRL 服务器的登录状态相互独立，FMO 使用独立的账号和证书体系。您应妥善保管密码、令牌和证书私钥。",
+            "三、合法使用" to "您承诺遵守适用的法律法规、无线电管理规定及各网络服务规则：\n\n• 不发送违法、有害、骚扰、辱骂或侵犯他人权益的内容。\n• 不干扰正常通信，不恶意占用信道或频繁发射。\n• 不利用本应用从事未经授权的访问、攻击、窃听或数据篡改。\n• 不使用伪造身份、证书或设备信息。\n• 对您的账号、设备和发射行为承担相应责任。",
+            "四、通信与广播" to "加入 NRL、DMR、FMO 网络后，您的呼号、在线状态、语音和通联信息会按相应协议传输。开启位置共享或 APRS 个人信标后，您选择的位置、设备型号、天线、频率、高度和状态文本也会被广播。请谨慎选择公开的信息，并对手动广播的内容负责。",
+            "五、第三方服务" to "本应用可连接 NRL 服务器、BrandMeister 等 DMR 网络、FMO/APRS 服务及 RF-LINK 等第三方证书体系。第三方服务的可用性、数据处理和规则由其运营方负责。使用第三方服务前，您应阅读并遵守其服务条款和隐私政策。",
+            "六、本地数据与隐私" to "通话记录和配置主要保存在您的设备本地，您可以在设置中清除。密码、令牌和证书私钥使用 Android Keystore 加密保存。个人信息的收集和使用详见本应用内置的《隐私政策》。",
+            "七、知识产权" to "本应用及其界面、代码、文档和相关标识的权利归相应权利人所有。未经权利人许可，您不得进行超出法律允许或许可协议范围的复制、修改、反向工程、出租、出售或再分发。随应用提供的第三方组件遵循其各自许可证。",
+            "八、服务变更与免责" to "我们可能因维护、升级、网络故障或第三方服务变化而暂停或调整部分功能。对于因网络服务中断、服务器配置错误、第三方证书失效、设备限制或不可抗力造成的影响，我们会在法律允许的范围内尽合理努力协助处理，但不保证服务始终不中断或无错误。",
+            "九、协议变更与终止" to "我们可根据功能调整和法律要求更新本协议，更新内容内置在新版本应用中。若您违反本协议，我们有权限制或终止向您提供部分或全部服务。您也可以随时停止使用并删除本应用。",
+            "十、联系我们" to "如果您对本协议有任何疑问，请联系：\n\n邮箱：cnlghui@outlook.com",
+        ),
+    )
+}
+
+@Composable
+private fun LegalDocumentScreen(
+    title: String,
+    updatedAt: String,
+    introduction: String,
+    sections: List<Pair<String, String>>,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("更新日期：$updatedAt", fontSize = 12.sp, color = NrlSecondary)
+        }
+        Text(introduction, fontSize = 14.sp, lineHeight = 22.sp)
+        sections.forEach { (heading, body) ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(heading, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(body, fontSize = 13.sp, lineHeight = 21.sp, color = NrlSecondary)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("PTT 互联 © 2024-2026 刘光辉 (BG4QG)", fontSize = 12.sp, color = NrlSecondary)
+            Text("NRL21 协议 © BH4RPN", fontSize = 12.sp, color = NrlSecondary)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun LegalText(title: String, body: String) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Text(body, lineHeight = 23.sp, color = NrlSecondary)
+    }
+}

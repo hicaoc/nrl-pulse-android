@@ -1,0 +1,11 @@
+<resources>
+    <string name="auto_talk">Talk</string>
+    <string name="auto_end">End</string>
+    <string name="auto_rooms">Rooms</string>
+    <string name="auto_recent_rooms">Recent rooms</string>
+    <string name="auto_all_rooms">All rooms</string>
+    <string name="auto_all">All</string>
+    <string name="auto_recent">Recent</string>
+    <string name="auto_next">Next</string>
+    <string name="auto_online_speaker">%1$d online %2$s</string>
+</resources>

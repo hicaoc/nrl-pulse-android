@@ -1,0 +1,3684 @@
+{
+  "baseline": {
+    "repository": "/Users/caocheng/Documents/PTTApp-ios",
+    "commit": "d15e95a1e1d8fdd7f5df89a7f03aed7c864065e0",
+    "version": "3.3.16"
+  },
+  "sources": {
+    "PTTApp-SwiftUI/CarPlaySceneDelegate.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Info.plist": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/PTTApp.entitlements": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/PTTApp.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-50x50@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-50x50@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-57x57@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-57x57@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-72x72@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-72x72@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/Contents.json": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/Logo.imageset/Contents.json": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/Logo.imageset/logo.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/Logo.imageset/logo@2x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Assets.xcassets/Logo.imageset/logo@3x.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Resources/Localizable.xcstrings": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Services/PTTSystemPTTManager.swift": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/AboutView.swift": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/AdminViews.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/CallsignTagsView.swift": {
+      "task": "M11",
+      "module": "feature/location",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/ConferenceViews.swift": {
+      "task": "M07",
+      "module": "feature/conference",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/DeviceManagementViews.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/FMOModeView.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/GroupViews.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/LegalDocumentViews.swift": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/LocalDeviceViews.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/LocationModels.swift": {
+      "task": "M11",
+      "module": "feature/location",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/LocationService.swift": {
+      "task": "M11",
+      "module": "feature/location",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/LocationTabView.swift": {
+      "task": "M11",
+      "module": "feature/location",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/LoginView.swift": {
+      "task": "M04",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/NRLDMRConfigView.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/NRLDMRRoomView.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/NetworkCallHistoryCard.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/NetworkSwitcher.swift": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/PTTControlViews.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/PTTEffectViews.swift": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/PTTMainView.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/PTTSharedTypes.swift": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/ProtocolSettingsViews.swift": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/RadioVoiceView.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/SFURoomView.swift": {
+      "task": "M07",
+      "module": "feature/conference",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/SettingsViews.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/TailToneSettingsView.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/VoiceTabView.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/YaesuModeView.swift": {
+      "task": "M13",
+      "module": "feature/yaesu",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTApp-SwiftUI/Views/YaesuViewModel.swift": {
+      "task": "M13",
+      "module": "feature/yaesu",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/AccentColor.colorset/Contents.json": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/AppIcon.appiconset/Contents.json": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/AppIcon.appiconset/Icon-1024.png": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/AppIcon.appiconset/Icon-40@2x.png": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/AppIcon.appiconset/Icon-44@2x.png": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/AppIcon.appiconset/Icon-50@2x.png": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Assets.xcassets/Contents.json": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/ContentView.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Info.plist": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/PTTWatchApp.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/Preview Content/Preview Assets.xcassets/Contents.json": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/WatchAudioManager.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWatch/WatchPTTViewModel.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWidget/Info.plist": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWidget/PTTWidget.entitlements": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "PTTWidget/PTTWidget.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTCodec/Sources/PTTCodec/G711Codec.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTCodec/Tests/PTTCodecTests/G711CodecTests.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/CDMR.cpp": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/LICENSE_GPL-3.0.txt": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/THIRD_PARTY_NOTICES.md": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/include/CDMR.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/ambe2.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/ambe2.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/analysis.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/analysis.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/api.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/codebook.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/codebook.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/codebook_set.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/constants.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/cosine.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_api.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_options.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_options.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_synth.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_synth.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_tables.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/decoder_tables.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/dequant.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/dequant.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/enc_analysis.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/enc_pitch_net.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/enc_tables.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/encoder.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/encoder.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/encoder_api.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/enhance.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/enhance.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/fastmath.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/fastmath.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/fec.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/fec.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/fft.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/fft.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/frame.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/frame.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/frame_layout.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/golay.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/halfrate.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/history.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/numeric.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/options.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/options.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/pitch.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/pitch.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/shape_quantizer.cc": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/shape_quantizer.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CDMR/mbe/tables.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/config.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/module.modulemap": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus_custom.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus_defines.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus_multistream.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus_projection.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus_swift.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/include/opus_types.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/analysis.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/analysis.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/_kiss_fft_guts.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/arch.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/bands.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/bands.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/celt.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/celt.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/celt_decoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/celt_encoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/celt_lpc.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/celt_lpc.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/cpu_support.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/cwrs.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/cwrs.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/ecintrin.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/entcode.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/entcode.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/entdec.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/entdec.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/entenc.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/entenc.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/fixed_debug.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/fixed_generic.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/float_cast.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/kiss_fft.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/kiss_fft.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/laplace.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/laplace.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/mathops.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/mathops.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/mdct.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/mdct.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/mfrngcod.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/mini_kfft.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/modes.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/modes.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/os_support.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/pitch.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/pitch.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/quant_bands.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/quant_bands.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/rate.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/rate.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/stack_alloc.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/static_modes_fixed.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/static_modes_fixed_arm_ne10.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/static_modes_float.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/static_modes_float_arm_ne10.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/vq.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/celt/vq.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/extensions.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/mapping_matrix.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/mapping_matrix.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/mlp.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/mlp.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/mlp_data.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_decoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_encoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_multistream.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_multistream_decoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_multistream_encoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_private.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_projection_decoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_projection_encoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/opus_swift.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/repacketizer.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/A2NLSF.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/API.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/CNG.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/HP_variable_cutoff.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/Inlines.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/LPC_analysis_filter.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/LPC_fit.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/LPC_inv_pred_gain.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/LP_variable_cutoff.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/MacroCount.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/MacroDebug.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF2A.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_VQ.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_VQ_weights_laroia.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_decode.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_del_dec_quant.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_encode.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_stabilize.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NLSF_unpack.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NSQ.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NSQ.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/NSQ_del_dec.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/PLC.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/PLC.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/SigProc_FIX.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/VAD.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/VQ_WMat_EC.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/ana_filt_bank_1.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/biquad_alt.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/bwexpander.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/bwexpander_32.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/check_control_input.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/code_signs.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/control.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/control_SNR.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/control_audio_bandwidth.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/control_codec.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/debug.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/debug.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/dec_API.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decode_core.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decode_frame.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decode_indices.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decode_parameters.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decode_pitch.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decode_pulses.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/decoder_set_fs.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/define.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/enc_API.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/encode_indices.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/encode_pulses.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/errors.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/LTP_analysis_filter_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/LTP_scale_ctrl_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/apply_sine_window_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/autocorr_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/burg_modified_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/corrMatrix_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/encode_frame_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/find_LPC_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/find_LTP_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/find_pitch_lags_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/find_pred_coefs_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/k2a_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/k2a_Q16_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/main_FIX.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/noise_shape_analysis_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/pitch_analysis_core_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/process_gains_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/regularize_correlations_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/residual_energy16_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/residual_energy_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/schur64_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/schur_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/structs_FIX.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/vector_ops_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/fixed/warped_autocorrelation_FIX.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/gain_quant.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/init_decoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/init_encoder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/inner_prod_aligned.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/interpolate.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/lin2log.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/log2lin.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/macros.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/main.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/pitch_est_defines.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/pitch_est_tables.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/process_NLSFs.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/quant_LTP_gains.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_down2.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_down2_3.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_private.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_private_AR2.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_private_IIR_FIR.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_private_down_FIR.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_private_up2_HQ.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_rom.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_rom.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/resampler_structs.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/shell_coder.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/sigm_Q15.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/sort.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/stereo_LR_to_MS.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/stereo_MS_to_LR.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/stereo_decode_pred.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/stereo_encode_pred.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/stereo_find_predictor.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/stereo_quant_pred.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/structs.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/sum_sqr_shift.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/table_LSF_cos.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_LTP.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_NLSF_CB_NB_MB.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_NLSF_CB_WB.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_gain.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_other.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_pitch_lag.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tables_pulses_per_block.c": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/tuning_parameters.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/COpus/src/silk/typedef.h": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/include/module.modulemap": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/include/rnnoise.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/_kiss_fft_guts.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/arch.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/celt_lpc.c": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/celt_lpc.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/common.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/denoise.c": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/kiss_fft.c": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/kiss_fft.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/opus_types.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/pitch.c": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/pitch.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/rnn.c": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/rnn.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/rnn_data.c": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/rnn_data.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/CRNNoise/src/tansig_table.h": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioAGC.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioCodec.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioFloatRingBuffer.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioPlaybackSettings.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioResampler.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioRingBuffer.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/AudioUnitEngine.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/BackgroundKeepAlive.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/CWMorseGenerator.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/DTMFGenerator.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/MDC1200Encoder.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/MultibandAudioProcessor.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/MultipartyMixer.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/OpusCodec.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/TailToneAudioImporter.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/TailToneEncoder.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/TailToneProvider.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/TailToneSettings.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/TailToneWAVExporter.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Audio/UnifiedAudioMixer.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/AMBEPlusVocoder.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/DMRAudioLifecycleState.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/DMRDFrame.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/DMRDirectSession.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/DMRFrameCodec.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/DMRVoiceSession.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/HomebrewDMRClient.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/HomebrewProtocol.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/DMR/RadioIDDatabase.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/APRSDeviceLocation.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOAPRSClient.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOActivation.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOActivationFlow.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOAuthentication.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOBeacon.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOCertificateStore.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOFrame.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOMQTTClient.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOOpusCodec.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOPresentation.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOProtocol.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOQSOEngine.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOServerProbeCoordinator.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOSpeakerPresentation.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/FMOVoiceSession.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/IMAADPCMCodec.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/FMO/NRLAPRSBeacon.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/AppLanguageSettings.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/DMRConfiguration.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/NetworkProfile.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/NetworkVoiceRecord.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/PTTLiveActivityDisplayState.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/PTTLiveActivityManager.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/PTTLiveActivityOperationGate.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/PTTWidgetSnapshot.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/SpeakerPresentationState.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/SystemPTTChannelUUID.swift": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Models/SystemPTTSettings.swift": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/CallsMonitorClient.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/JitterBuffer.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/NRL21Protocol.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/NRLLocalATCommand.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/NRLLocalDevice.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/NRLLocalDiscovery.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/NRLLocalUDPClient.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/UDPClient.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Network/UDPNetworkInfo.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/PTTInfra.swift": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Services/GroupTypeCache.swift": {
+      "task": "M04",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Services/PTTService.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Services/PttApiService.swift": {
+      "task": "M04",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Services/SpeakerSession.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Services/SpeechRecognitionService.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Sources/PTTInfra/Storage/KeychainHelper.swift": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AMBEPlusVocoderTests.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/APRSDeviceLocationTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AppLanguageSettingsTests.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AudioResamplingTests.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AudioSessionLifecycleTests.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AudioSettingsTests.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/CallRecordTests.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRAudioLifecycleTests.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRConfigurationTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRDFrameTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRDirectSessionTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRFrameCodecTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRGuardFakeVocoder.swift": {
+      "task": "M00",
+      "module": "core/common",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRPTTGuardTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOAPRSClientTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOActivationTests.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOAuthenticationTests.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOBeaconTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOCertificateStoreTests.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOCodecTests.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOFrameTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOInteropTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOMQTTClientTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOPresentationStoreTests.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOProtocolTests.swift": {
+      "task": "M09",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOQSOEngineTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOServerProbeCoordinatorTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOSortingTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOTransportReceiveGateTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOVoiceSessionTests.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/HomebrewDMRClientTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/HomebrewProtocolTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/LiveActivityUpdateGateTests.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/NRLLocalATCommandTests.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/NRLLocalDeviceTests.swift": {
+      "task": "M12",
+      "module": "feature/devices",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/NetworkVoiceRecordTests.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PTTInfraTests.swift": {
+      "task": "M03",
+      "module": "core/database",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PTTLiveActivityDisplayStateTests.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PTTWidgetSnapshotTests.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PttApiServiceDeviceTests.swift": {
+      "task": "M04",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PttDeviceTests.swift": {
+      "task": "M04",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/RadioIDDatabaseTests.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/RecordPlaybackCrashTests.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/RecordPlaybackLiveTests.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/SpeakerPresentationStateTests.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/SystemPTTChannelUUIDTests.swift": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/SystemPTTSettingsTests.swift": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/TailToneTests.swift": {
+      "task": "M01",
+      "module": "core/codec",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/UDPNetworkInfoTests.swift": {
+      "task": "M05",
+      "module": "core/network",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/UnifiedAudioMixerTests.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Shared/ViewModels/DMRViewModel.swift": {
+      "task": "M08",
+      "module": "feature/dmr",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Shared/ViewModels/FMOViewModel.swift": {
+      "task": "M10",
+      "module": "feature/fmo",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Shared/ViewModels/PTTViewModel.swift": {
+      "task": "M06",
+      "module": "feature/nrl",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Shared/ViewModels/SystemVolumeHelper.swift": {
+      "task": "M02",
+      "module": "core/audio",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "Shared/WatchConnectivity/WatchSessionManager.swift": {
+      "task": "M14",
+      "module": "platform/widget",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/copyright.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/en-US/description.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/en-US/keywords.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/en-US/name.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/en-US/privacy_url.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/en-US/subtitle.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/en-US/support_url.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/primary_category.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/primary_first_sub_category.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/primary_second_sub_category.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/secondary_category.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/secondary_first_sub_category.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/secondary_second_sub_category.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/apple_tv_privacy_policy.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/description.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/keywords.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/marketing_url.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/name.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/privacy_url.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/promotional_text.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/release_notes.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/subtitle.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/metadata/zh-Hans/support_url.txt": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/duo-inner-landscape.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/duo-outer-portrait.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPad Pro 13-inch (M5)-01-NRL.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPad Pro 13-inch (M5)-02-NRLClassic.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPad Pro 13-inch (M5)-03-DMR.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPad Pro 13-inch (M5)-04-FMO.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPad Pro 13-inch (M5)-05-TailTones.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPhone 17 Pro Max-01-NRL.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPhone 17 Pro Max-02-NRLClassic.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPhone 17 Pro Max-03-DMR.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPhone 17 Pro Max-04-FMO.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "fastlane/screenshots/zh-Hans/iPhone 17 Pro Max-05-TailTones.png": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "privacy.html": {
+      "task": "M16",
+      "module": "feature/settings",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/config.example.json": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/config/config.go": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/go.mod": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/go.sum": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/handler/handler.go": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/main.go": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/push/apns.go": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    },
+    "server/ptt-push-service/store/redis.go": {
+      "task": "M15",
+      "module": "platform/push",
+      "status": "pending",
+      "android": [],
+      "evidence": []
+    }
+  }
+}

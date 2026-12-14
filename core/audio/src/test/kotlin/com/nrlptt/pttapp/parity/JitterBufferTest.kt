@@ -1,0 +1,67 @@
+package com.nrlptt.pttapp.parity
+
+import com.nrlptt.pttapp.audio.JitterBuffer
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class JitterBufferTest {
+    @Test fun waitsForTargetThenPlaysOutOfOrderPacketsInSequence() {
+        val buffer = JitterBuffer(initialTargetPackets = 2)
+        buffer.push(10, byteArrayOf(10))
+        buffer.push(12, byteArrayOf(12))
+        assertNull(buffer.next())
+        buffer.push(11, byteArrayOf(11))
+        assertEquals(10, buffer.next()?.sequence)
+        assertEquals(11, buffer.next()?.sequence)
+        assertEquals(12, buffer.next()?.sequence)
+        assertEquals(0, buffer.stats.lostPackets)
+    }
+
+    @Test fun skipsMissingSequenceAndCountsLateOrDuplicatePackets() {
+        val buffer = JitterBuffer(initialTargetPackets = 1)
+        buffer.push(5, byteArrayOf(5))
+        buffer.push(7, byteArrayOf(7))
+        assertEquals(5, buffer.next()?.sequence)
+        assertEquals(7, buffer.next()?.sequence)
+        assertEquals(1, buffer.stats.lostPackets)
+        buffer.push(5, byteArrayOf(5))
+        buffer.push(8, byteArrayOf(8))
+        buffer.push(8, byteArrayOf(8))
+        assertEquals(1, buffer.stats.latePackets)
+        assertEquals(1, buffer.stats.duplicatePackets)
+        assertArrayEquals(byteArrayOf(8), buffer.next()?.payload)
+    }
+
+    @Test fun sequenceWrapIsHandledAndPayloadsAreCopied() {
+        val buffer = JitterBuffer(initialTargetPackets = 1)
+        val payload = byteArrayOf(1, 2)
+        buffer.push(65535, payload)
+        payload[0] = 9
+        assertArrayEquals(byteArrayOf(1, 2), buffer.next()?.payload)
+        buffer.push(0, byteArrayOf(3))
+        assertEquals(0, buffer.next()?.sequence)
+    }
+
+    @Test fun repeatedUnderrunsIncreaseTargetWithinBounds() {
+        val buffer = JitterBuffer(initialTargetPackets = 2, maxTargetPackets = 3)
+        buffer.push(1, byteArrayOf(1))
+        buffer.push(2, byteArrayOf(2))
+        buffer.next()
+        buffer.next()
+        repeat(3) { assertNull(buffer.next()) }
+        assertEquals(3, buffer.stats.targetPackets)
+        assertEquals(3, buffer.stats.underruns)
+    }
+
+    @Test fun overflowDropsFarthestFuturePacketsAndResetClearsOwnership() {
+        val buffer = JitterBuffer(initialTargetPackets = 1, maxBufferedPackets = 5)
+        repeat(20) { buffer.push(it, byteArrayOf(it.toByte())) }
+        repeat(5) { assertEquals(it, buffer.next()?.sequence) }
+        assertEquals(15, buffer.stats.droppedPackets)
+        buffer.reset()
+        assertEquals(0, buffer.stats.receivedPackets)
+        assertNull(buffer.next())
+    }
+}

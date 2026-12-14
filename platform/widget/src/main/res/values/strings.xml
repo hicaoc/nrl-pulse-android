@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_open">Open</string>
+    <string name="widget_talk">Talk</string>
+    <string name="widget_stop">End</string>
+</resources>

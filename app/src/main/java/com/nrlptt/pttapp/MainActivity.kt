@@ -1,0 +1,196 @@
+package com.nrlptt.pttapp
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppTab
+import com.nrlptt.pttapp.model.CompanionAction
+import com.nrlptt.pttapp.model.WidgetActionValidator
+import com.nrlptt.pttapp.widget.CompanionActionReceiver
+import com.nrlptt.pttapp.widget.SnapshotStore
+import com.nrlptt.pttapp.ui.NrlApp
+import com.nrlptt.pttapp.ui.theme.NrlTheme
+
+class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(LocaleController.wrap(newBase))
+    }
+    private val viewModel: MainViewModel by viewModels {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                (application as NrlApplication).mainViewModel as T
+        }
+    }
+    private var pendingPtt = false
+    private var foldingBounds by mutableStateOf<android.graphics.Rect?>(null)
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result[Manifest.permission.RECORD_AUDIO] == true && pendingPtt) viewModel.dispatch(AppAction.PttDown)
+        pendingPtt = false
+        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            startLocationUpdates()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { info ->
+                    foldingBounds = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()?.bounds
+                }
+            }
+        }
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            var locationRequested by remember { mutableStateOf(false) }
+            LaunchedEffect(state.selectedTab) {
+                if (state.selectedTab == AppTab.LOCATION && !locationRequested) {
+                    locationRequested = true
+                    if (ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) locateOnce()
+                    else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
+            }
+            DisposableEffect(state.locationSharing, state.locationSettings.trackingEnabled) {
+                if (state.locationSharing || state.locationSettings.trackingEnabled) startLocationUpdates() else stopLocationUpdates()
+                onDispose { stopLocationUpdates() }
+            }
+            NrlTheme {
+                NrlApp(state = state, foldingBounds = foldingBounds) { action ->
+                    if (action == AppAction.PttDown && ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        pendingPtt = true
+                        permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                    } else {
+                        viewModel.dispatch(action)
+                    }
+                }
+            }
+        }
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.onAppForeground()
+    }
+
+    override fun onStop() {
+        viewModel.onAppBackground()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) (application as NrlApplication).releaseMainViewModelIfIdle()
+        super.onDestroy()
+    }
+
+    @android.annotation.SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val state = viewModel.state.value
+        if (state.isLearningPttKey && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            event.keyCode !in setOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_APP_SWITCH)
+        ) {
+            viewModel.dispatch(AppAction.CapturePttKey(com.nrlptt.pttapp.model.PttKeyBinding(event.keyCode)))
+            return true
+        }
+        if (state.pttKeyBinding.matchesKey(event.keyCode)) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) viewModel.handleSystemPttRequest(true)
+                KeyEvent.ACTION_UP -> viewModel.handleSystemPttRequest(false)
+                else -> return super.dispatchKeyEvent(event)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val companionAction = when (intent?.action) {
+            CompanionActionReceiver.ACTION_TALK -> CompanionAction.Talk
+            CompanionActionReceiver.ACTION_STOP -> CompanionAction.Stop
+            else -> null
+        }
+        if (companionAction != null && intent != null) {
+            val snapshot = SnapshotStore(this).load()
+            val valid = WidgetActionValidator.validate(snapshot, companionAction,
+                intent.getStringExtra(CompanionActionReceiver.EXTRA_TOKEN).orEmpty(),
+                intent.getLongExtra(CompanionActionReceiver.EXTRA_GENERATION, -1), System.currentTimeMillis())
+            if (valid) viewModel.dispatch(if (companionAction == CompanionAction.Talk) AppAction.PttDown else AppAction.PttUp)
+            return
+        }
+        if (intent?.data?.scheme == "pttapp" && intent.data?.host == "ptt") {
+            val data = intent.data!!
+            val action = if (viewModel.state.value.isTransmitting) CompanionAction.Stop else CompanionAction.Talk
+            val valid = WidgetActionValidator.validate(SnapshotStore(this).load(), action,
+                data.getQueryParameter("token").orEmpty(), data.getQueryParameter("generation")?.toLongOrNull() ?: -1, System.currentTimeMillis())
+            if (valid) viewModel.dispatch(if (action == CompanionAction.Stop) AppAction.PttUp else AppAction.PttDown)
+        } else if (intent?.data?.scheme == "pttapp" && intent.data?.host == "oidc") {
+            viewModel.completeOidcCallback(intent.data!!)
+        }
+    }
+
+    private fun locateOnce() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = getSystemService(LocationManager::class.java)
+        val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .maxByOrNull { it.time }
+        location?.let { viewModel.updateLocation(it.latitude, it.longitude) }
+    }
+
+    private val locationListener = LocationListener { location -> viewModel.updateLocation(location.latitude, location.longitude) }
+
+    private fun startLocationUpdates() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val manager = getSystemService(LocationManager::class.java)
+        runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 30_000, 10f, locationListener) }
+        runCatching { manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000, 10f, locationListener) }
+        locateOnce()
+    }
+
+    private fun stopLocationUpdates() {
+        getSystemService(LocationManager::class.java).removeUpdates(locationListener)
+    }
+
+    companion object {
+        fun context(context: Context) = context
+    }
+}

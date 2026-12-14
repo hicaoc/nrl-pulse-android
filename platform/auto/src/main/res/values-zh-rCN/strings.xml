@@ -1,0 +1,11 @@
+<resources>
+    <string name="auto_talk">讲话</string>
+    <string name="auto_end">结束</string>
+    <string name="auto_rooms">房间</string>
+    <string name="auto_recent_rooms">最近房间</string>
+    <string name="auto_all_rooms">全部房间</string>
+    <string name="auto_all">全部</string>
+    <string name="auto_recent">最近</string>
+    <string name="auto_next">下一页</string>
+    <string name="auto_online_speaker">在线 %1$d · %2$s</string>
+</resources>

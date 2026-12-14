@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="text-scale" content="scale">
+    <meta name="referrer" content="no-referrer">
+    <title>PTT 互联 - 隐私政策</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.65; color: #333; background: #f5f5f7; padding: 1.25rem; }
+        main { max-width: 50rem; margin: 0 auto; background: white; border-radius: 0.75rem; padding: clamp(1.25rem, 4vw, 2rem); box-shadow: 0 0.125rem 0.625rem #0001; overflow-wrap: anywhere; }
+        h1 { font-size: clamp(1.5rem, 1.25rem + 2vw, 2rem); color: #1d1d1f; margin: 0 0 0.625rem; text-align: center; }
+        h2 { font-size: 1.125rem; color: #1d1d1f; margin: 1.5rem 0 0.75rem; padding-left: 0.625rem; border-left: 0.1875rem solid #007aff; }
+        p { margin: 0 0 0.75rem; }
+        ul { margin: 0 0 0.75rem; padding-left: 1.5rem; }
+        li { margin-bottom: 0.5rem; }
+        .update-date, .footer { text-align: center; color: #68686d; font-size: 0.875rem; }
+        .update-date { margin-bottom: 1.875rem; }
+        .highlight, .contact { padding: 1rem; border-radius: 0.5rem; margin: 1rem 0; }
+        .highlight { background: #f0f7ff; }
+        .contact { background: #f5f5f7; text-align: center; margin-top: 2rem; }
+        .footer { margin-top: 2rem; padding-top: 1.25rem; border-top: 0.0625rem solid #e5e5e5; }
+        a { color: #007aff; }
+        @media (max-width: 30em) { body { padding: 0; } main { border-radius: 0; box-shadow: none; } }
+    </style>
+</head>
+<body>
+<main>
+    <h1>PTT 互联 Android 隐私政策</h1>
+    <p class="update-date">更新日期：2026年12月11日</p>
+    <p>欢迎使用 PTT 互联（以下简称“本应用”）。本政策说明 Android 版本为提供 NRL、DMR、FMO 对讲、设备管理及伴随设备功能而处理的信息。</p>
+
+    <h2>一、信息收集</h2>
+    <ul>
+        <li><strong>账号与电台身份</strong>：用户名、呼号、SSID、DMR ID、MDC ID、群组和服务器配置。</li>
+        <li><strong>语音与文字</strong>：仅在您发起或接收通联时实时处理的语音、文字消息及您主动保存的本地录音。</li>
+        <li><strong>位置信息</strong>：仅在您开启位置共享、轨迹记录或 APRS 信标后获取并发送位置、时间和电台身份。</li>
+        <li><strong>设备与诊断</strong>：设备型号、系统版本、编解码器和网络状态，用于连接、音频路由和故障排查。</li>
+        <li><strong>推送注册信息</strong>：Firebase Cloud Messaging token、当前服务器、频道 UUID 和群组 ID，用于讲话提醒；推送服务中的注册关系最长保留 24 小时，也可在退出或切换群组时注销。</li>
+        <li><strong>FMO 凭据</strong>：您导入或申请的证书、设备标识和签名所需密钥。</li>
+    </ul>
+
+    <h2>二、信息使用与接收方</h2>
+    <p>上述信息仅用于您选择的通联、群组状态、位置共享、设备管理、推送和伴随设备功能。语音、位置及电台信息会传输给您选择的服务器、同群组成员或 APRS 网络。地图功能会向所选瓦片服务请求地图区域。使用第三方服务器时，其隐私政策也适用。</p>
+    <div class="highlight"><p><strong>本地记录：</strong>通话记录、文本消息、轨迹及您主动生成的录音主要保存在本机。您可在应用内清除。通联服务器和其他接收端可能依其规则处理或记录通信内容。</p></div>
+
+    <h2>三、Firebase、Wear OS 与 Android Auto</h2>
+    <ul>
+        <li>FCM 数据消息包含讲话者、DMR ID 和群组信息，只用于当前频道提醒，不会因收到推送自动打开发射。</li>
+        <li>Wear OS 通过 Google Play services Data Layer 与已配对手表交换房间状态、控制命令和实时音频；断开连接后停止手表音频。</li>
+        <li>Android Auto 在车载界面显示当前房间、讲话者和通联控制，相关操作通过同一手机会话执行。</li>
+    </ul>
+
+    <h2>四、本地存储与安全</h2>
+    <p>登录密码、访问令牌、DMR 密码和 FMO 私钥等敏感信息由 Android Keystore 支持的加密存储保护。适用服务使用 HTTPS/TLS；Homebrew DMR、MQTT、APRS 和局域网 AT 通信按所选服务器及协议配置传输。备份规则排除通话音频、转写、模型和敏感会话注册数据。</p>
+
+    <h2>五、Android 权限</h2>
+    <ul>
+        <li><strong>麦克风</strong>：按住 PTT、手表或耳机键发起语音时使用。</li>
+        <li><strong>精确或大致位置</strong>：位置共享、轨迹和 APRS；拒绝后仍可使用其他通联功能。</li>
+        <li><strong>通知与前台服务</strong>：显示持续通联、讲话提醒和发射状态。</li>
+        <li><strong>蓝牙连接</strong>：识别和管理蓝牙音频路由；蓝牙断开时停止发射。</li>
+        <li><strong>电话状态</strong>：仅在授权后检测来电/通话以停止发射，不读取或上传电话号码。</li>
+        <li><strong>开机启动</strong>：恢复用户选择保持的通联状态，不绕过系统后台限制。</li>
+        <li><strong>网络与局域网</strong>：连接通联服务器、发现和控制您选择的 ESP32/NRL 设备。</li>
+    </ul>
+
+    <h2>六、您的权利</h2>
+    <p>您可以查看和修改资料、清除本地记录与轨迹、关闭位置和推送、注销推送 token、删除证书或退出账号。权限可在 Android 系统设置中撤回；撤回麦克风权限会停止发射。</p>
+
+    <h2>七、未成年人保护</h2>
+    <p>本应用面向业余无线电爱好者。未成年人应在监护人指导下使用，并遵守适用的无线电管理规定。</p>
+
+    <h2>八、政策更新与联系</h2>
+    <p>政策更新将在本页面发布，重大变更会通过应用内说明告知。问题请联系 <a href="mailto:cnlghui@outlook.com">cnlghui@outlook.com</a>。</p>
+    <footer class="footer">
+        <p>PTT 互联 &copy; 2024–2026 刘光辉 (BG4QG)<br>NRL21 协议 &copy; BH4RPN</p>
+        <p><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2025197800号</a></p>
+    </footer>
+</main>
+</body>
+</html>

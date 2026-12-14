@@ -1,0 +1,18 @@
+NRL Link is a multi-protocol voice client for licensed amateur radio operators. Connect your Android phone to NRL, DMR and FMO networks for real-time voice communications.
+
+Core features:
+• G.711, Opus, AMBE+ and FMO voice
+• Radio-style push-to-talk with five visual effects and six receive spectrums
+• Rooms, conferences, SFU, talkgroups, online stations and call history
+• Homebrew DMR presets, dual-slot monitoring and RadioID lookup
+• FMO certificates, MQTT, APRS discovery, beacons and QSO confirmations
+• APRS maps, tracks, heatmaps and station details
+• ESP32/NRL device management and AT console
+• Yaesu FT-DX10 remote control through a compatible NRL bridge
+• Headset/lock-screen controls, widgets, Wear OS and Android Auto companions
+
+A valid amateur radio license is required for transmitting. Follow local radio regulations and standard operating practices. FMO, DMR and FCM features require compatible servers and accounts.
+
+Technical support: https://www.nrlptt.com
+
+73! BG4QG

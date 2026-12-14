@@ -1,0 +1,134 @@
+package com.nrlptt.pttapp.audio
+
+import android.content.Context
+import com.nrlptt.pttapp.codec.G711Codec
+import com.nrlptt.pttapp.codec.NativeOpusCodec
+
+class PttAudioEngine(
+    context: Context,
+    private val engine: AndroidAudioEngine = AndroidAudioEngine(context),
+    private val closeEngineOnClose: Boolean = true,
+) {
+    private val g711 = G711Codec()
+    private val context = context.applicationContext
+    private val focus = AudioFocusController()
+    private var restartCapture: (() -> Unit)? = null
+    private var focusAdapter: AndroidAudioFocusController? = null
+    private val savedGains = mutableMapOf<AudioSource, Float>()
+    private var opusEncoder: NativeOpusCodec? = null
+    private var opusDecoder: NativeOpusCodec? = null
+    var microphoneGain: Float = 1f
+        set(value) {
+            field = value
+            engine.setMicrophoneGain(value)
+        }
+
+    val isTransmitting: Boolean get() = engine.isTransmitting
+    val canTransmit: Boolean get() = engine.isRunning && !engine.sessionState.isPlaybackOnly
+    fun outputLevel(source: AudioSource): Float = engine.mixer.level(source)
+
+    init {
+        engine.setCaptureSampleRate(8000)
+    }
+
+    fun startTransmission(onFrame: (ByteArray) -> Unit, onLevel: (Float) -> Unit) {
+        restartCapture = { startTransmission(onFrame, onLevel) }
+        engine.setCaptureSampleRate(8000)
+        startCapture(onFrame, onLevel) { g711.encode(it.toPcm16()) }
+    }
+
+    fun startOpusTransmission(onFrame: (ByteArray) -> Unit, onLevel: (Float) -> Unit) {
+        restartCapture = { startOpusTransmission(onFrame, onLevel) }
+        engine.setCaptureSampleRate(16_000)
+        opusEncoder?.close()
+        val encoder = NativeOpusCodec()
+        opusEncoder = encoder
+        startCapture(onFrame, onLevel) { encoder.encode(it.toPcm16()) }
+    }
+
+    fun startPcmTransmission(onPcm: (ShortArray) -> Unit, onLevel: (Float) -> Unit) {
+        restartCapture = { startPcmTransmission(onPcm, onLevel) }
+        engine.setCaptureSampleRate(8000)
+        startCapture({ bytes -> onPcm(bytes.toPcm16()) }, onLevel) { it }
+    }
+
+    private fun startCapture(onFrame: (ByteArray) -> Unit, onLevel: (Float) -> Unit, encode: (ByteArray) -> ByteArray) {
+        engine.setCaptureLevelListener(onLevel)
+        focus.markTransmitting(true)
+        ensureFocus()
+        if (focusAdapter?.request() == false) throw IllegalStateException("无法获取音频焦点")
+        engine.startTransmission { pcm -> onFrame(encode(pcm)) }
+    }
+
+    fun stopTransmission() {
+        focus.markTransmitting(false)
+        stopCapture()
+    }
+
+    private fun stopCapture() {
+        engine.stopTransmission()
+        opusEncoder?.close()
+        opusEncoder = null
+    }
+
+    fun playAlaw(data: ByteArray) {
+        ensureFocus()
+        focusAdapter?.request()
+        engine.play(g711.decode(data), 8000, AudioSource.NRL)
+    }
+
+    fun playOpus(data: ByteArray) {
+        ensureFocus()
+        focusAdapter?.request()
+        val decoder = opusDecoder ?: NativeOpusCodec(decoderOnly = true).also { opusDecoder = it }
+        engine.play(decoder.decode(data), 16_000, AudioSource.NRL)
+    }
+
+    fun resetOpusDecoder() {
+        opusDecoder?.close()
+        opusDecoder = null
+    }
+
+    fun playFmo(samples: ShortArray) {
+        ensureFocus()
+        focusAdapter?.request()
+        engine.play(samples, 8000, AudioSource.FMO)
+    }
+
+    fun playDmr(samples: ShortArray) {
+        ensureFocus()
+        focusAdapter?.request()
+        engine.play(samples, 8000, AudioSource.DMR)
+    }
+
+    fun playTone(samples: ShortArray, sampleRate: Int = 16_000, onFinished: () -> Unit = {}) {
+        engine.play(samples, sampleRate, AudioSource.NRL, onFinished)
+    }
+
+    fun stopPlayback() {
+        AudioSource.entries.forEach(engine::stop)
+    }
+
+    fun close() {
+        focusAdapter?.abandon()
+        resetOpusDecoder()
+        opusEncoder?.close()
+        if (closeEngineOnClose) engine.close() else engine.stop()
+    }
+
+    private fun ensureFocus() {
+        if (focusAdapter != null) return
+        focusAdapter = AndroidAudioFocusController(
+            context, focus,
+            onInterrupted = { stopCapture() },
+            onRestored = {
+                if (focus.shouldRestoreTransmission) restartCapture?.invoke()
+            },
+            onDuckChanged = { ducked ->
+                AudioSource.entries.filter { it != AudioSource.RECORD }.forEach { source ->
+                    engine.mixer.setDuckMultiplier(if (ducked) 0.2f else 1f, source)
+                }
+            },
+        )
+    }
+}

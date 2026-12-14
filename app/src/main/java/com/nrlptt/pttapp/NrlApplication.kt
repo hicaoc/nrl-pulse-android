@@ -1,0 +1,116 @@
+package com.nrlptt.pttapp
+
+import android.app.Application
+import androidx.room.Room
+import com.nrlptt.pttapp.audio.AndroidAudioEngine
+import com.nrlptt.pttapp.auth.OidcAuthManager
+import com.nrlptt.pttapp.network.CallsMonitorClient
+import com.nrlptt.pttapp.network.fmo.FmoActivationClient
+import com.nrlptt.pttapp.network.fmo.FmoActivationFlow
+import com.nrlptt.pttapp.network.fmo.FmoAuthenticationStore
+import com.nrlptt.pttapp.network.fmo.SharedPreferencesFmoAuthPreferences
+import com.nrlptt.pttapp.network.radioid.RadioIdDatabase
+import com.nrlptt.pttapp.network.radioid.SharedPreferencesRadioIdSourceStore
+import com.nrlptt.pttapp.security.KeystoreAesGcmSecretStore
+import com.nrlptt.pttapp.security.fmo.FmoCertificateStore
+import com.nrlptt.pttapp.security.fmo.KeystoreFmoSecretStorage
+import com.nrlptt.pttapp.audio.AudioPlaybackSettings
+import com.nrlptt.pttapp.audio.AudioRouteController
+import com.nrlptt.pttapp.audio.SharedPreferencesAudioMixerSettings
+import com.nrlptt.pttapp.audio.SystemVolumeController
+import com.nrlptt.pttapp.audio.speech.FileTranscriptStore
+import com.nrlptt.pttapp.audio.speech.SpeechModelManager
+import com.nrlptt.pttapp.audio.speech.TranscriptionRepository
+import com.nrlptt.pttapp.audio.speech.VoskSpeechTranscriber
+import com.nrlptt.pttapp.platform.push.FcmTokenBus
+import com.nrlptt.pttapp.platform.push.FcmTokenStore
+import com.nrlptt.pttapp.platform.push.SessionRestoreBus
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
+import org.osmdroid.config.Configuration
+
+class NrlApplication : Application() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(LocaleController.wrap(base))
+    }
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var sharedMainViewModel: MainViewModel? = null
+    val mainViewModel: MainViewModel
+        get() = synchronized(this) { sharedMainViewModel ?: MainViewModel(this).also { sharedMainViewModel = it } }
+    fun releaseMainViewModelIfIdle() {
+        synchronized(this) {
+            if (sharedMainViewModel?.state?.value?.connectionStatus != com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED) sharedMainViewModel = null
+        }
+    }
+    val audioSettings by lazy { AudioPlaybackSettings(SharedPreferencesAudioMixerSettings(this)) }
+    val database by lazy {
+        Room.databaseBuilder(this, com.nrlptt.pttapp.database.NrlDatabase::class.java, "nrl.db")
+            .addMigrations(com.nrlptt.pttapp.database.MIGRATION_1_2)
+            .build()
+    }
+    val audioEngine by lazy { AndroidAudioEngine(this) }
+    val audioRoutes by lazy { AudioRouteController(this, audioSettings) }
+    val systemVolume by lazy { SystemVolumeController(this) }
+    val speechModels by lazy { SpeechModelManager(this) }
+    val oidc by lazy { OidcAuthManager(this, KeystoreAesGcmSecretStore(this)) }
+    val callsMonitor by lazy { CallsMonitorClient() }
+    val radioIds by lazy {
+        RadioIdDatabase(File(filesDir, "RadioID"), sourceStore = SharedPreferencesRadioIdSourceStore(this))
+    }
+    val fmoSecretStore by lazy { KeystoreAesGcmSecretStore(this) }
+    val fmoCertificateStore by lazy {
+        FmoCertificateStore(File(filesDir, "FMO/Certificates"), KeystoreFmoSecretStorage(fmoSecretStore))
+    }
+    val fmoAuthentication by lazy {
+        FmoAuthenticationStore(
+            KeystoreFmoSecretStorage(fmoSecretStore, "fmo/auth", "token"),
+            SharedPreferencesFmoAuthPreferences(this),
+        )
+    }
+    val fmoActivationClient by lazy {
+        FmoActivationClient(
+            fmoCertificateStore,
+            KeystoreFmoSecretStorage(fmoSecretStore, "fmo/deviceId", "id"),
+        )
+    }
+    val fmoActivationFlow by lazy {
+        FmoActivationFlow(fmoAuthentication) { token ->
+            fmoActivationClient.activate(
+                token = token,
+                nowSeconds = System.currentTimeMillis() / 1000,
+                firmwareVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0",
+            )
+        }
+    }
+    val transcriptions by lazy {
+        TranscriptionRepository(
+            modelResolver = { language ->
+                if (!speechModels.isReady(language)) throw com.nrlptt.pttapp.audio.speech.SpeechModelMissingException(language)
+                speechModels.modelDirectory(language)
+            },
+            factory = { _, directory -> VoskSpeechTranscriber(directory) },
+            store = FileTranscriptStore(File(filesDir, "transcripts")),
+        )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
+        applicationScope.launch {
+            SessionRestoreBus.requests.collect { request ->
+                val controller = mainViewModel
+                if (request != null) controller.handleSystemPttRequest(request)
+            }
+        }
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                FcmTokenStore(this).token = token
+                FcmTokenBus.tokens.tryEmit(token)
+            }
+        }
+    }
+}

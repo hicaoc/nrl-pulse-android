@@ -1,0 +1,781 @@
+package com.nrlptt.pttapp.ui.components
+
+import com.nrlptt.pttapp.R
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppTab
+import com.nrlptt.pttapp.model.AppUiState
+import com.nrlptt.pttapp.model.AudioCodec
+import com.nrlptt.pttapp.model.CallRecord
+import com.nrlptt.pttapp.model.ConnectionStatus
+import com.nrlptt.pttapp.model.NetworkMode
+import com.nrlptt.pttapp.model.VoiceStyle
+import com.nrlptt.pttapp.model.displayName
+import com.nrlptt.pttapp.ui.theme.NrlBackground
+import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlGreen
+import com.nrlptt.pttapp.ui.theme.NrlOrange
+import com.nrlptt.pttapp.ui.theme.NrlPurple
+import com.nrlptt.pttapp.ui.theme.NrlRed
+import com.nrlptt.pttapp.ui.theme.NrlSecondary
+import com.nrlptt.pttapp.ui.theme.NrlSky
+import com.nrlptt.pttapp.ui.theme.NrlTeal
+import com.nrlptt.pttapp.ui.theme.NrlText
+import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.ceil
+
+@Composable
+fun NrlCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = NrlCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
+    ) { content() }
+}
+
+@Composable
+fun NetworkSwitcher(selected: NetworkMode, onSelected: (NetworkMode) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color(0xFFE5E5EA))
+            .padding(3.dp),
+    ) {
+        NetworkMode.entries.forEach { network ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (network == selected) Color.White else Color.Transparent)
+                    .clickable { onSelected(network) }
+                    .testTag("network-${network.name}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(network.label, fontSize = 14.sp, fontWeight = if (network == selected) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+@Composable
+fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
+    val isActive = state.isTransmitting || state.activeSpeaker != null
+    val barColor = when {
+        state.isTransmitting -> NrlRed
+        state.activeSpeaker != null -> if (state.selectedNetwork == NetworkMode.NRL && state.txCodec == com.nrlptt.pttapp.model.AudioCodec.OPUS) NrlPurple else NrlGreen
+        else -> NrlSky
+    }
+    val idleIdentity = when (state.selectedNetwork) {
+        NetworkMode.DMR -> {
+            val cs = state.dmr.callsign.ifBlank { state.identity }
+            if (state.dmr.dmrId > 0) "$cs (${state.dmr.dmrId})" else cs
+        }
+        else -> state.identity
+    }
+    val statusText = when {
+        state.isTransmitting -> "$idleIdentity 正在发射..."
+        state.activeSpeaker != null -> "${state.activeSpeaker} 正在讲话..."
+        else -> idleIdentity
+    }
+    val primary = when (state.selectedNetwork) {
+        NetworkMode.NRL -> if (state.activeSpeaker != null) {
+            "${state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))} · ${state.txCodec.label}"
+        } else {
+            "${state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))} · ${state.txCodec.label}"
+        }
+        NetworkMode.DMR -> "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupName}（TG${state.dmr.currentTalkgroup}） · CC ${state.dmr.colorCode} · AMBE+"
+        NetworkMode.FMO -> state.fmoServer.name
+    }
+    val secondary = when {
+        state.isTransmitting -> stringResource(R.string.s_68f9c8fd3a5a1925)
+        state.selectedNetwork == NetworkMode.NRL && state.currentGroup != null -> stringResource(R.string.s_77700035939e111b, state.currentGroup.onlineCount)
+        state.selectedNetwork == NetworkMode.DMR && state.dmr.dualSlotMonitor -> stringResource(R.string.s_24d39358e128d0b4, if (state.dmr.slot == 1) 2 else 1, if (state.dmr.slot == 1) state.dmr.slot2Talkgroup else state.dmr.slot1Talkgroup)
+        state.selectedNetwork == NetworkMode.FMO -> stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
+        else -> stringResource(R.string.s_d23fb7f3436b6812)
+    }
+    val primaryTextColor = if (isActive) Color.White else Color(0xFF1C1C1E)
+    val secondaryTextColor = if (isActive) Color.White.copy(alpha = 0.78f) else NrlSecondary
+    val spectrumColor = if (isActive) Color.White else barColor
+    val shape = RoundedCornerShape(20.dp)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = Color.Transparent,
+        shadowElevation = if (isActive) 0.dp else 2.dp,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .then(
+                    if (isActive) {
+                        Modifier.background(Brush.linearGradient(listOf(barColor, barColor.copy(alpha = 0.85f))))
+                    } else {
+                        Modifier.background(Color.White)
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    color = if (isActive) Color.White.copy(alpha = 0.14f) else Color(0x14000000),
+                    shape = shape,
+                ),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpeakingSpectrum(state.spectrumStyle, spectrumColor, state.audioLevel, Modifier.width(36.dp).height(28.dp))
+                Text(
+                    statusText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                    lineHeight = 24.sp,
+                    color = primaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                SpeakingSpectrum(state.spectrumStyle, spectrumColor, state.audioLevel, Modifier.width(36.dp).height(28.dp))
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .height(0.5.dp)
+                    .background(if (isActive) Color.White.copy(alpha = 0.22f) else Color(0x14000000)),
+            )
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    primary,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace,
+                    color = primaryTextColor.copy(alpha = if (isActive) 0.96f else 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (secondary.isNotBlank()) {
+                    Text(
+                        secondary,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        color = secondaryTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Spectrum(color: Color) {
+    val heights = listOf(6, 10, 15, 20, 15, 10, 7, 12, 7)
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        heights.forEach { height ->
+            Box(Modifier.width(2.dp).height(height.dp).clip(CircleShape).background(color))
+        }
+    }
+}
+
+@Composable
+fun MessageInput(value: String, onValueChange: (String) -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
+    val sendDescription = stringResource(R.string.s_9f511dcd97ff98ea)
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFFF0EFF4)).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value = value, onValueChange = onValueChange, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = NrlText),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner ->
+                    if (value.isEmpty()) Text(stringResource(R.string.s_5e7ed2e27d808605), color = Color(0xFFC7C7CC))
+                    inner()
+                },
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.size(46.dp).clip(CircleShape)
+                .background(if (value.isBlank()) Color(0xFF8E8E93) else NrlBlue)
+                .clickable(enabled = value.isNotBlank(), onClick = onSend)
+                .semantics { contentDescription = sendDescription },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Send, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+@Composable
+fun PttButton(
+    isTransmitting: Boolean,
+    onDown: () -> Unit,
+    onUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    effect: com.nrlptt.pttapp.model.PttEffectType = com.nrlptt.pttapp.model.PttEffectType.RIPPLE,
+    audioLevel: Float = 0f,
+) {
+    val pttLabel = if (isTransmitting) stringResource(R.string.s_cfd5ab87d11c7950) else stringResource(R.string.s_4e6046e3c0e59881)
+    var pressed by remember { mutableStateOf(false) }
+    val currentTransmitting by androidx.compose.runtime.rememberUpdatedState(isTransmitting)
+    val currentOnDown by androidx.compose.runtime.rememberUpdatedState(onDown)
+    val currentOnUp by androidx.compose.runtime.rememberUpdatedState(onUp)
+    val shape = RoundedCornerShape(18.dp)
+    val brush = if (isTransmitting) Brush.linearGradient(listOf(Color(0xFFFFD6D2), Color(0xFFFFEFED)))
+    else Brush.linearGradient(listOf(Color(0xFFEAF5FF), Color(0xFFD9ECFF), Color(0xFFF0EFFF)))
+    Box(
+        modifier = modifier
+            .height(80.dp)
+            .clip(shape)
+            .background(brush)
+            .border(if (isTransmitting || pressed) 2.dp else 1.dp, if (isTransmitting) NrlRed.copy(alpha = 0.5f) else NrlBlue.copy(alpha = if (pressed) 0.8f else 0.3f), shape)
+            .pointerInput(Unit) {
+                val detector = com.nrlptt.pttapp.nrl.PttGestureDetector()
+                fun perform(action: com.nrlptt.pttapp.nrl.PttGestureAction?) {
+                    when (action) {
+                        com.nrlptt.pttapp.nrl.PttGestureAction.START -> currentOnDown()
+                        com.nrlptt.pttapp.nrl.PttGestureAction.STOP -> currentOnUp()
+                        null -> Unit
+                    }
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    detector.down(android.os.SystemClock.uptimeMillis())
+                    pressed = true
+                    var finished = false
+                    try {
+                        while (!finished) {
+                            val event = withTimeoutOrNull(30) { awaitPointerEvent() }
+                            if (event == null) {
+                                perform(detector.tick(android.os.SystemClock.uptimeMillis()))
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                perform(detector.cancel())
+                                finished = true
+                                continue
+                            }
+                            val now = android.os.SystemClock.uptimeMillis()
+                            val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                            if (change.changedToUp() || !change.pressed) {
+                                perform(detector.tick(now))
+                                perform(detector.up(currentTransmitting, now))
+                                finished = true
+                            } else perform(detector.tick(now, moved))
+                        }
+                    } finally {
+                        perform(detector.cancel())
+                        pressed = false
+                    }
+                }
+            }
+            .semantics {
+                contentDescription = pttLabel
+                onClick {
+                    if (isTransmitting) onUp() else onDown()
+                    true
+                }
+            }
+            .testTag("ptt-button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isTransmitting) {
+            PttEffect(
+                type = effect,
+                amplitude = audioLevel.coerceAtLeast(0.25f),
+                color = NrlRed.copy(alpha = 0.35f),
+                active = true,
+                modifier = Modifier.fillMaxWidth().height(80.dp),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Mic, null, tint = if (isTransmitting) NrlRed else NrlSky, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(pttLabel, color = if (isTransmitting) NrlRed else NrlSky, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PttDock(
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    modifier: Modifier = Modifier,
+    onFmoQsoClick: () -> Unit = {},
+    onFmoServerPickerClick: () -> Unit = {},
+) {
+    var showAudio by remember { mutableStateOf(false) }
+    var showTones by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().background(NrlCard).padding(top = 3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!state.pttExpanded) {
+                Column(
+                    Modifier.testTag("ptt-left-controls"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    DockIcon(Icons.Rounded.VolumeUp, stringResource(R.string.s_2e07333c8c740978), NrlBlue) { showAudio = true }
+                    DockIcon(Icons.Rounded.GraphicEq, stringResource(R.string.s_198fa11ff56997b2), NrlSky) { showTones = true }
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            if (state.softwarePttEnabled) {
+                PttButton(
+                    state.isTransmitting,
+                    { dispatch(AppAction.PttDown) },
+                    { dispatch(AppAction.PttUp) },
+                    Modifier.weight(1f),
+                    expanded = state.pttExpanded,
+                    effect = state.pttEffect,
+                    audioLevel = state.audioLevel,
+                )
+            } else Spacer(Modifier.weight(1f))
+            if (!state.pttExpanded) {
+                Spacer(Modifier.width(8.dp))
+                Column(
+                    Modifier.testTag("ptt-right-controls"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (state.selectedNetwork) {
+                        NetworkMode.NRL -> {
+                            DockIcon(
+                                icon = if (state.voiceStyle == VoiceStyle.RADIO) Icons.Rounded.ChatBubble else Icons.Rounded.Radio,
+                                label = if (state.voiceStyle == VoiceStyle.RADIO) stringResource(R.string.s_e574a5a971f13df4) else stringResource(R.string.s_98ef1ba9e954753a),
+                                color = NrlPurple,
+                            ) { dispatch(AppAction.ToggleVoiceStyle) }
+                            val isOpus = state.txCodec == AudioCodec.OPUS
+                            val codecColor = if (isOpus) NrlPurple else NrlGreen
+                            val codecEnabled = !state.isTransmitting &&
+                                state.currentGroup?.isConference != true &&
+                                state.currentGroup?.isSfu != true
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(codecColor.copy(alpha = if (codecEnabled) 0.14f else 0.07f))
+                                    .clickable(enabled = codecEnabled) {
+                                        dispatch(AppAction.SetCodec(if (isOpus) AudioCodec.G711 else AudioCodec.OPUS))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    if (isOpus) "OPUS" else "G711",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = if (codecEnabled) codecColor else codecColor.copy(alpha = 0.5f),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        NetworkMode.DMR -> {
+                            val slotColor = if (state.dmr.slot == 1) NrlBlue else NrlTeal
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(slotColor.copy(alpha = 0.14f))
+                                    .clickable(enabled = !state.isTransmitting) {
+                                        dispatch(AppAction.SetDmrSlot(if (state.dmr.slot == 1) 2 else 1))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Rounded.SwapHoriz, "TS${state.dmr.slot}", tint = slotColor, modifier = Modifier.size(14.dp))
+                                    Text("TS${state.dmr.slot}", fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = slotColor)
+                                }
+                            }
+                            val dualColor = if (state.dmr.dualSlotMonitor) NrlTeal else NrlSecondary
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(dualColor.copy(alpha = 0.14f))
+                                    .clickable { dispatch(AppAction.ToggleDmrDualSlot) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Rounded.Hearing, null, tint = dualColor, modifier = Modifier.size(14.dp))
+                                    Text(if (state.dmr.dualSlotMonitor) "双守" else "单守", fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, color = dualColor)
+                                }
+                            }
+                        }
+                        NetworkMode.FMO -> {
+                            val hasPendingQso = state.fmoPendingQso != null
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (hasPendingQso) NrlGreen else NrlOrange.copy(alpha = 0.14f))
+                                    .clickable(onClick = onFmoQsoClick),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Rounded.CheckCircle, "QSO", tint = if (hasPendingQso) Color.White else NrlOrange, modifier = Modifier.size(14.dp))
+                                    Text("QSO", fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = if (hasPendingQso) Color.White else NrlOrange)
+                                }
+                            }
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NrlTeal.copy(alpha = 0.14f))
+                                    .clickable(onClick = onFmoServerPickerClick),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Rounded.Router, "节点", tint = NrlTeal, modifier = Modifier.size(14.dp))
+                                    Text("节点", fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, color = NrlTeal)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .testTag("ptt-dock-status"),
+        ) {
+            Row(
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusChip(state.statusMessage.ifBlank { connectionText(state.connectionStatus) }, state.connectionStatus == ConnectionStatus.CONNECTED)
+                StatusChip(stringResource(R.string.s_c4d685afefa88ec3), true)
+                if (state.selectedNetwork == NetworkMode.NRL) {
+                    StatusChip(stringResource(R.string.s_4c9ba40ec70bcb0a, state.currentGroup?.onlineCount ?: 0), false)
+                }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable { dispatch(AppAction.TogglePttExpanded) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (state.pttExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    stringResource(if (state.pttExpanded) R.string.collapse_ptt else R.string.expand_ptt),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+    if (showAudio) {
+        val app = LocalContext.current.applicationContext as com.nrlptt.pttapp.NrlApplication
+        ModalBottomSheet(onDismissRequest = { showAudio = false }) {
+            com.nrlptt.pttapp.settings.AudioSettingsScreen(
+                app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
+                onBack = { showAudio = false },
+            )
+        }
+    }
+    if (showTones) QuickTailToneMenu(state, dispatch) { showTones = false }
+}
+
+@Composable
+private fun QuickTailToneMenu(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.s_198fa11ff56997b2)) }, text = {
+        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+            items(state.tailTones, key = { it.id }) { clip ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(clip.name, fontWeight = FontWeight.SemiBold)
+                        Text(formatDuration(clip.durationSeconds), color = NrlSecondary, fontSize = 10.sp)
+                    }
+                    IconButton(onClick = { dispatch(AppAction.PlayTailTone(clip)) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.s_065ffde11fca43b6)) }
+                    TextButton(onClick = { dispatch(AppAction.SendTailTone(clip)); onDismiss() }, enabled = state.connectionStatus == ConnectionStatus.CONNECTED, modifier = Modifier.testTag("send-tone-${clip.id}")) {
+                        Text(stringResource(R.string.send_tone))
+                    }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.s_3fd47edce45b3603)) } })
+}
+
+@Composable
+private fun connectionText(status: ConnectionStatus) = when (status) {
+    ConnectionStatus.DISCONNECTED -> stringResource(R.string.s_3d52574ce1500561)
+    ConnectionStatus.CONNECTING -> stringResource(R.string.s_a898478be1813b95)
+    ConnectionStatus.CONNECTED -> stringResource(R.string.s_5be0323e8adcaeae)
+    ConnectionStatus.ERROR -> stringResource(R.string.s_0ef048ba6dff629b)
+}
+
+@Composable
+private fun DockIcon(icon: ImageVector, label: String, color: Color, enabled: Boolean = true, onClick: () -> Unit = {}) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = if (enabled) 0.1f else 0.04f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, label, tint = color.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+fun StatusChip(text: String, active: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(if (active) NrlGreen else Color(0xFFAEAEB2)))
+        Spacer(Modifier.width(4.dp))
+        Text(text, fontSize = 9.sp, color = NrlSecondary)
+    }
+}
+
+@Composable
+fun MiniHistoryCard(
+    records: List<CallRecord>,
+    onPlay: (CallRecord) -> Unit,
+    modifier: Modifier = Modifier,
+    playingRecordId: String? = null,
+) {
+    NrlCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.History, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(stringResource(R.string.s_47f680b0e527927c), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.weight(1f))
+                Text("${records.size}", color = NrlSecondary, fontSize = 12.sp)
+            }
+            if (records.isEmpty()) {
+                EmptyHistory(Modifier.height(140.dp))
+            } else {
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(records.sortedByDescending { it.startedAt }.take(20), key = { it.id }) { record ->
+                        HistoryRow(record, onPlay, isPlaying = playingRecordId == record.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HistoryRow(
+    record: CallRecord,
+    onPlay: (CallRecord) -> Unit,
+    onTranscribe: ((CallRecord) -> Unit)? = null,
+    isPlaying: Boolean = false,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
+) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (selectionMode) Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect?.invoke() })
+        Box(Modifier.size(23.dp).clip(CircleShape).background(if (record.isSelf) NrlOrange else NrlGreen), contentAlignment = Alignment.Center) {
+            Icon(if (record.isSelf) Icons.Rounded.Mic else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(13.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${record.callsign}-${record.ssid}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                if (record.deviceName.isNotBlank()) {
+                    Text("  ${record.deviceName}", fontSize = 9.sp, color = NrlSecondary, modifier = Modifier.background(Color(0xFFF2F2F7), RoundedCornerShape(4.dp)))
+                }
+            }
+            Text("${record.codec} · ${formatDuration(record.durationSeconds)} · ${formatDate(record.startedAt)}", fontSize = 10.sp, color = NrlSecondary, fontFamily = FontFamily.Monospace)
+            if (record.qth.isNotBlank()) Text(record.qth, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            record.transcript?.takeIf(String::isNotBlank)?.let { Text(it, fontSize = 12.sp, color = NrlSecondary) }
+        }
+        if (onTranscribe != null) TextButton(onClick = { onTranscribe(record) }) { Text(stringResource(R.string.s_ef70d93c3ee7fa69)) }
+        IconButton(onClick = { onPlay(record) }, modifier = Modifier.size(38.dp)) {
+            Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(if (isPlaying) R.string.s_4d1e465e4d8011d1 else R.string.s_065ffde11fca43b6), tint = NrlBlue, modifier = Modifier.size(25.dp).background(NrlBlue.copy(alpha = 0.1f), CircleShape))
+        }
+    }
+}
+
+@Composable
+fun EmptyHistory(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Rounded.GraphicEq, null, tint = NrlSecondary.copy(alpha = 0.6f), modifier = Modifier.size(30.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.s_12535c3a40243296), color = NrlSecondary, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun formatDuration(seconds: Double): String = String.format(Locale.US, stringResource(R.string.s_dc55073c74046a4d), seconds)
+fun formatDate(timestamp: Long): String = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
+
+@Composable
+fun NrlBottomNavigation(selected: AppTab, onSelected: (AppTab) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp),
+        shape = RoundedCornerShape(30.dp), color = Color.White, shadowElevation = 2.dp,
+    ) {
+        Row(Modifier.height(62.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppTab.entries.forEach { tab ->
+                val tabLabel = if (tab == AppTab.LOCATION) "APRS" else stringResource(tab.labelRes)
+                val icon = when (tab) {
+                    AppTab.VOICE -> Icons.Rounded.Headphones
+                    AppTab.CONNECTIONS -> Icons.Rounded.Language
+                    AppTab.LOCATION -> Icons.Rounded.LocationOn
+                    AppTab.SETTINGS -> Icons.Rounded.Settings
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp))
+                        .background(if (tab == selected) NrlBlue.copy(alpha = 0.1f) else Color.Transparent)
+                        .clickable { onSelected(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else Color(0xFF7C7C80), modifier = Modifier.size(23.dp))
+                    Text(tabLabel, fontSize = 10.sp, color = if (tab == selected) NrlBlue else Color(0xFF7C7C80))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolbarLabel(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showArrow: Boolean = true,
+    alignEnd: Boolean = false,
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = NrlSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
+            Text(title, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 8.sp, lineHeight = 11.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (showArrow) {
+            Spacer(Modifier.width(2.dp))
+            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = NrlSecondary, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(title: String, icon: ImageVector? = null, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { Icon(icon, null, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(7.dp)) }
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}

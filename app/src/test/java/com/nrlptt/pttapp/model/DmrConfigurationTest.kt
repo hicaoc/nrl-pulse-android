@@ -1,0 +1,156 @@
+package com.nrlptt.pttapp.model
+
+import com.nrlptt.pttapp.network.HomebrewConnectionState
+import com.nrlptt.pttapp.network.toConnectionStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DmrConfigurationTest {
+    @Test fun talkgroupAndSlotChangesDoNotRequireReconnect() {
+        val original = DmrConfiguration()
+        assertFalse(original.requiresReconnect(original.withTalkgroup(original.slot, original.currentTalkgroup + 1)))
+        assertFalse(original.requiresReconnect(original.withSlot(1)))
+        assertFalse(original.requiresReconnect(original.copy(dualSlotMonitor = !original.dualSlotMonitor)))
+    }
+
+    @Test fun dualSlotTalkgroupsSyncWithActiveSlotAndPersist() {
+        var config = DmrConfiguration(slot1Talkgroup = 4601, slot2Talkgroup = 46001)
+        config = config.withSlot(1)
+        assertEquals(4601, config.currentTalkgroup)
+        config = config.withSlot(2)
+        assertEquals(46001, config.currentTalkgroup)
+        config = config.withTalkgroup(1, 46025)
+        assertEquals(46025, config.slot1Talkgroup)
+        assertEquals(46001, config.currentTalkgroup)
+        val decoded = DmrConfigurationJson.decode(DmrConfigurationJson.encode(config.withSlot(1)))
+        assertEquals(1, decoded.slot)
+        assertEquals(46025, decoded.slot1Talkgroup)
+        assertEquals(46001, decoded.slot2Talkgroup)
+        assertEquals(46025, decoded.currentTalkgroup)
+        assertEquals(config.dualSlotMonitor, decoded.dualSlotMonitor)
+    }
+
+    @Test fun everyConnectionCriticalFieldRequiresReconnect() {
+        val original = DmrConfiguration()
+        val changes = listOf(
+            original.copy(server = "new-dmr.example"), original.copy(port = original.port + 1),
+            original.copy(password = "new-password"), original.copy(dmrId = 4600001),
+            original.copy(callsign = "BG5ABC"), original.copy(essid = 2), original.copy(colorCode = 2),
+            original.copy(networkType = DmrNetworkType.TGIF), original.copy(module = "B"), original.copy(bmOptions = "REF=4501"),
+        )
+        changes.forEach { assertTrue(original.requiresReconnect(it)) }
+    }
+
+    @Test fun directServerAddress() {
+        assertEquals("direct.example:62032", DmrConfiguration(server = "direct.example", port = 62032).serverAddress)
+    }
+
+    @Test fun systemPttChannelChangesWithServerOrTgButNotCallsign() {
+        val original = DmrConfiguration()
+        assertNotEquals(original.systemPttChannelUuid, original.withTalkgroup(original.slot, original.currentTalkgroup + 1).systemPttChannelUuid)
+        assertNotEquals(original.systemPttChannelUuid, original.copy(server = "other.example").systemPttChannelUuid)
+        assertEquals(original.systemPttChannelUuid, original.copy(callsign = "BG5ABC").systemPttChannelUuid)
+    }
+
+    @Test fun legacyBridgeConfigurationMigratesEveryDirectSetting() {
+        val config = DmrConfigurationJson.decode("""
+            {"bridgeServer":"bridge.example","bridgePort":443,"deviceToken":"legacy-token","transportMode":"bridge",
+            "callsign":"BD4RFG","dmrID":4600000,"password":"secret","talkgroup":46072,"networkType":"xlx",
+            "dmrServer":"direct.example","dmrPort":62030,"colorCode":7,"slot":1,"essid":86,"module":"B","bmOptions":"REF=4501"}
+        """)
+        assertEquals("BD4RFG", config.callsign)
+        assertEquals(4600000, config.dmrId)
+        assertEquals("secret", config.password)
+        assertEquals(46072, config.currentTalkgroup)
+        assertEquals(DmrNetworkType.XLX, config.networkType)
+        assertEquals("direct.example", config.server)
+        assertEquals(62030, config.port)
+        assertEquals(7, config.colorCode)
+        assertEquals(1, config.slot)
+        assertEquals(86, config.essid)
+        assertEquals("B", config.module)
+        assertEquals("REF=4501", config.bmOptions)
+        assertEquals("direct.example:62030", config.serverAddress)
+    }
+
+    @Test fun legacyStorageFieldsLoadWithoutResettingSavedBrandmeister() {
+        val config = DmrConfigurationJson.decode("""{"callsign":"BG5ABC","networkType":"brandmeister","dmrServer":"saved.brandmeister.example","password":"saved-secret","transportMode":"bridge"}""")
+        assertEquals(DmrNetworkType.BRANDMEISTER, config.networkType)
+        assertEquals("saved.brandmeister.example", config.server)
+        assertEquals("saved-secret", config.password)
+    }
+
+    @Test fun configurationRequiresUsableDirectHomebrewFields() {
+        var config = DmrConfiguration()
+        assertFalse(config.isConfigured)
+        config = config.copy(callsign = "BG5ABC", dmrId = 4600123, server = "direct.example")
+        assertTrue(config.isConfigured)
+        assertFalse(config.withTalkgroup(config.slot, 0).isConfigured)
+    }
+
+    @Test fun newAndEmptyConfigurationsUseNrlDmrDefaults() {
+        listOf(DmrConfiguration(), DmrConfigurationJson.decode("{}")).forEach { config ->
+            assertEquals(DmrNetworkType.NRL_DMR, config.networkType)
+            assertEquals("dmr.nrlptt.com", config.server)
+            assertEquals(62031, config.port)
+            assertEquals("mmdvm", config.password)
+        }
+    }
+
+    @Test fun allNetworkPresetsMatchReference() {
+        assertEquals("nrl-dmr", DmrNetworkType.NRL_DMR.rawValue)
+        assertEquals("NRL-DMR", DmrNetworkType.NRL_DMR.displayName)
+        assertEquals("dmr.nrlptt.com", DmrNetworkType.NRL_DMR.defaultServer)
+        assertEquals(62031, DmrNetworkType.NRL_DMR.defaultPort)
+        assertEquals(listOf("dmr.nrlptt.com"), DmrNetworkType.NRL_DMR.presetServers)
+        assertTrue(DmrNetworkType.entries.all { it.hint.isNotEmpty() })
+        assertEquals("4601.master.brandmeister.network", DmrNetworkType.BRANDMEISTER.defaultServer)
+        assertEquals(listOf("4601.master.brandmeister.network", "dmr.nrlptt.com"), DmrNetworkType.BRANDMEISTER.presetServers)
+        assertEquals("freedmr.cn", DmrNetworkType.FREEDMR.defaultServer)
+        assertEquals("tgif.network", DmrNetworkType.TGIF.defaultServer)
+        assertEquals(62035, DmrNetworkType.DMR8601.defaultPort)
+        assertEquals(62030, DmrNetworkType.XLX.defaultPort)
+        assertEquals("nrl-dmr", DmrConfigurationJson.decode(DmrConfigurationJson.encode(DmrConfiguration())).networkType.rawValue)
+    }
+
+    @Test fun favoriteTalkgroupsPersistAndCurrentIsIncludedWithoutDuplicates() {
+        val config = DmrConfiguration(
+            favoriteTalkgroups = listOf(DmrTalkgroup(46002, "南京"), DmrTalkgroup(46003), DmrTalkgroup(46002), DmrTalkgroup(-1)),
+            slot = 2, slot2Talkgroup = 46002,
+        )
+        assertEquals(listOf(46002, 46003), config.talkgroupChoices.map(DmrTalkgroup::id))
+        assertEquals("南京（TG46002）", config.currentTalkgroupInfo.displayName)
+        val decoded = DmrConfigurationJson.decode(DmrConfigurationJson.encode(config))
+        assertEquals(config.favoriteTalkgroups, decoded.favoriteTalkgroups)
+        assertEquals(config.talkgroupChoices, decoded.talkgroupChoices)
+    }
+
+    @Test fun newConfigurationIncludesBuiltInFavoriteTalkgroups() {
+        val decoded = DmrConfigurationJson.decode("{}")
+        assertEquals(listOf(46001, 4601, 46025), decoded.favoriteTalkgroups.map(DmrTalkgroup::id))
+        assertEquals(listOf(46001, 4601, 46025), decoded.talkgroupChoices.map(DmrTalkgroup::id))
+    }
+
+    @Test fun explicitlyEmptyFavoriteTalkgroupsRemainEmpty() {
+        val decoded = DmrConfigurationJson.decode("""{"favoriteTalkgroups":[]}""")
+        assertTrue(decoded.favoriteTalkgroups.isEmpty())
+        assertEquals(listOf(decoded.currentTalkgroup), decoded.talkgroupChoices.map(DmrTalkgroup::id))
+    }
+
+    @Test fun numericFavoriteTalkgroupsMigrateToNamedEntries() {
+        val decoded = DmrConfigurationJson.decode("""{"favoriteTalkgroups":[46002,46003]}""")
+        assertEquals(listOf(DmrTalkgroup(46002), DmrTalkgroup(46003)), decoded.favoriteTalkgroups)
+        assertEquals("TG46002", decoded.favoriteTalkgroups[0].displayName)
+    }
+
+    @Test fun connectionStateMapsHomebrewHandshakeToFourUiStates() {
+        assertEquals(ConnectionStatus.DISCONNECTED, HomebrewConnectionState.DISCONNECTED.toConnectionStatus())
+        listOf(HomebrewConnectionState.CONNECTING, HomebrewConnectionState.AUTHENTICATING, HomebrewConnectionState.CONFIGURING, HomebrewConnectionState.RECONNECTING)
+            .forEach { assertEquals(ConnectionStatus.CONNECTING, it.toConnectionStatus()) }
+        assertEquals(ConnectionStatus.CONNECTED, HomebrewConnectionState.CONNECTED.toConnectionStatus())
+        assertEquals(ConnectionStatus.ERROR, HomebrewConnectionState.ERROR.toConnectionStatus())
+    }
+}

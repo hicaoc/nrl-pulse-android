@@ -1,0 +1,20 @@
+{
+  "server": {"addr": ":8090"},
+  "redis": {"addr": "localhost:6379", "password": "", "db": 0},
+  "apns": {
+    "key_file": "./AuthKey_REPLACE.p8",
+    "key_id": "REPLACE",
+    "team_id": "REPLACE",
+    "bundle_id": "com.pgarlic.pttapp.native",
+    "production": false
+  },
+  "fcm": {
+    "credentials_file": "./firebase-service-account.json",
+    "project_id": "replace-project-id"
+  },
+  "auth": {
+    "ptt_server_url": "https://ptt.pgarlic.com",
+    "allowed_servers": ["https://ptt.pgarlic.com"],
+    "internal_key": "your-internal-secret-key-here"
+  }
+}

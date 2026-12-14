@@ -1,0 +1,5 @@
+• 新增系统前台 PTT、耳机键及 FCM 讲话提醒
+• 完善 NRL、DMR、FMO 网络切换和连接恢复
+• 新增五种 PTT 效果及六种接收频谱
+• 完善 Wear OS、Android Auto、设备管理与 Yaesu 远控
+• 修复音频资源释放、推送 token 清理和局域网 AT 编码

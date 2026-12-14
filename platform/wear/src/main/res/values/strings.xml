@@ -1,0 +1,6 @@
+<resources>
+    <string name="wear_app_name">NRL PTT</string>
+    <string name="wear_disconnected">Disconnected</string>
+    <string name="wear_ptt">PTT</string>
+    <string name="wear_end">End</string>
+</resources>

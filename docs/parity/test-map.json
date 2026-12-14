@@ -1,0 +1,3651 @@
+{
+  "baseline": {
+    "commit": "d15e95a1e1d8fdd7f5df89a7f03aed7c864065e0",
+    "expectedMethodCount": 468
+  },
+  "tests": {
+    "Packages/PTTCodec/Tests/PTTCodecTests/G711CodecTests.swift": {
+      "task": "M01",
+      "methods": {
+        "testEncodeDecodeSingle": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testEncodeDecodeSingle",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testEncodeDecodeBuffer": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testEncodeDecodeBuffer",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testSilenceEncoding": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testSilenceEncoding",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testDataConversion": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testDataConversion",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testSignPreservation": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testSignPreservation",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testITUReferenceValues": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testITUReferenceValues",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testBiasEffect": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testBiasEffect",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        },
+        "testFullRangeSymmetry": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/G711CodecTestsTest.kt",
+          "test": "testFullRangeSymmetry",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/G711CodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.G711CodecTest.xml"
+          ]
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AMBEPlusVocoderTests.swift": {
+      "task": "M01",
+      "methods": {
+        "testDroidStarReferencePCMEncodesToFixedAMBEWithTwoFrameDelay": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AMBEPlusVocoderTestsTest.kt",
+          "test": "testDroidStarReferencePCMEncodesToFixedAMBEWithTwoFrameDelay",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/NativeCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testDroidStarReferenceAMBEDecodesToFixedPCM": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AMBEPlusVocoderTestsTest.kt",
+          "test": "testDroidStarReferenceAMBEDecodesToFixedPCM",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/NativeCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testDecoderRetainsStateAcrossFrames": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AMBEPlusVocoderTestsTest.kt",
+          "test": "testDecoderRetainsStateAcrossFrames",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/NativeCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testRejectsInvalidPCMAndAMBELengths": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AMBEPlusVocoderTestsTest.kt",
+          "test": "testRejectsInvalidPCMAndAMBELengths",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/NativeCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testEncodeAndDecodePerformanceOver1000Frames": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AMBEPlusVocoderTestsTest.kt",
+          "test": "testEncodeAndDecodePerformanceOver1000Frames",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/NativeCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/APRSDeviceLocationTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testStoreKeepsOneLatestPositionPerNetworkAndCallsign": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testStoreKeepsOneLatestPositionPerNetworkAndCallsign",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStatusUpdatesExistingDeviceButDoesNotCreateUnknownDevice": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testStatusUpdatesExistingDeviceButDoesNotCreateUnknownDevice",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStoreEvictsOldestOnlyWhenNewDeviceExceedsCapacity": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testStoreEvictsOldestOnlyWhenNewDeviceExceedsCapacity",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProductionCapacityEvictsExactlyOneOfFiveHundredDevices": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testProductionCapacityEvictsExactlyOneOfFiveHundredDevices",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExpiredDevicesAreRemovedDuringPeriodicMaintenance": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testExpiredDevicesAreRemovedDuringPeriodicMaintenance",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAPRSFreshnessUsesBeaconAppropriateThresholds": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testAPRSFreshnessUsesBeaconAppropriateThresholds",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSearchMatchesPartialCallsignAndNetworkFilter": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testSearchMatchesPartialCallsignAndNetworkFilter",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOrdinaryAPRSTrafficDoesNotEvictFMOOrNRLDevices": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testOrdinaryAPRSTrafficDoesNotEvictFMOOrNRLDevices",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDistanceFilterUsesGreatCircleDistanceAndOptionalOrigin": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/APRSDeviceLocationTestsTest.kt",
+          "test": "testDistanceFilterUsesGreatCircleDistanceAndOptionalOrigin",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AppLanguageSettingsTests.swift": {
+      "task": "M03",
+      "methods": {
+        "testDefaultsToSystemAndPersistsSelection": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/AppLanguageSettingsTestsTest.kt",
+          "test": "testDefaultsToSystemAndPersistsSelection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSystemSelectionRemovesApplicationLanguageOverride": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/AppLanguageSettingsTestsTest.kt",
+          "test": "testSystemSelectionRemovesApplicationLanguageOverride",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSystemSelectionResolvesCurrentPreferredLanguage": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/AppLanguageSettingsTestsTest.kt",
+          "test": "testSystemSelectionResolvesCurrentPreferredLanguage",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExplicitSelectionOverridesSystemLanguage": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/AppLanguageSettingsTestsTest.kt",
+          "test": "testExplicitSelectionOverridesSystemLanguage",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AudioResamplingTests.swift": {
+      "task": "M01",
+      "methods": {
+        "testInputSampleRateControlsResamplingRatio": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AudioResamplingTestsTest.kt",
+          "test": "testInputSampleRateControlsResamplingRatio",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/AudioResamplerTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.AudioResamplerTest.xml"
+          ]
+        },
+        "testMatchingRatesKeepSamples": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/AudioResamplingTestsTest.kt",
+          "test": "testMatchingRatesKeepSamples",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/AudioResamplerTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.AudioResamplerTest.xml"
+          ]
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AudioSessionLifecycleTests.swift": {
+      "task": "M02",
+      "methods": {
+        "testExpectedExternalActivationDefersAutomaticRestart": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testExpectedExternalActivationDefersAutomaticRestart",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExternalActivationClearsPendingState": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testExternalActivationClearsPendingState",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActiveExternalSessionDoesNotWaitForAnotherActivation": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testActiveExternalSessionDoesNotWaitForAnotherActivation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSelfManagedSessionClearsPendingState": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testSelfManagedSessionClearsPendingState",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExternalDeactivationDefersAutomaticRestart": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testExternalDeactivationDefersAutomaticRestart",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFailedExternalChannelRecoveryRestartsSelfManagedPlayback": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testFailedExternalChannelRecoveryRestartsSelfManagedPlayback",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExternalActivationRecreatesRunningAudioUnit": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testExternalActivationRecreatesRunningAudioUnit",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testA2DPModeRecreatesRunningEngineWithRemoteIO": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testA2DPModeRecreatesRunningEngineWithRemoteIO",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConferenceModeIncludesBluetoothHFPEvenInA2DPMode": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testConferenceModeIncludesBluetoothHFPEvenInA2DPMode",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSpeakerRouteExcludesBluetoothOptions": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testSpeakerRouteExcludesBluetoothOptions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReceiverRouteExcludesBluetoothOptions": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testReceiverRouteExcludesBluetoothOptions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testForegroundUpgradeDecisionSkipsNoOpReconfiguration": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testForegroundUpgradeDecisionSkipsNoOpReconfiguration",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUpgradeToPlayAndRecordDoesNotStartStoppedEngine": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testUpgradeToPlayAndRecordDoesNotStartStoppedEngine",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStopAndDeactivateSessionStopsRunningEngine": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testStopAndDeactivateSessionStopsRunningEngine",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSetConferenceModeWhileStoppedDoesNotActivateAudioSession": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testSetConferenceModeWhileStoppedDoesNotActivateAudioSession",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDefaultIdleReleaseDelayIsTenSeconds": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testDefaultIdleReleaseDelayIsTenSeconds",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPlaybackOnlyStartUsesPlaybackCategoryAndRemoteIO": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testPlaybackOnlyStartUsesPlaybackCategoryAndRemoteIO",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testScheduleIdleReleaseHoldsThenStopsWhenKeepAliveDisabled": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testScheduleIdleReleaseHoldsThenStopsWhenKeepAliveDisabled",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testScheduleIdleReleaseCancelledByNewPlaybackActivity": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testScheduleIdleReleaseCancelledByNewPlaybackActivity",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testScheduleIdleReleaseSkippedWhenKeepAliveEnabled": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testScheduleIdleReleaseSkippedWhenKeepAliveEnabled",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConcurrentStartAsyncCoalescesCleanly": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testConcurrentStartAsyncCoalescesCleanly",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testForceRestartPlaybackOnlyUsesPlaybackDefaultModeAndRemoteIO": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testForceRestartPlaybackOnlyUsesPlaybackDefaultModeAndRemoteIO",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDebouncedRouteChangeRestartSkipsSamePortWhenPlaybackActive": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSessionLifecycleTestsTest.kt",
+          "test": "testDebouncedRouteChangeRestartSkipsSamePortWhenPlaybackActive",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/AudioSettingsTests.swift": {
+      "task": "M02",
+      "methods": {
+        "testBluetoothModeDefaultsToA2DPAndPersists": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSettingsTestsTest.kt",
+          "test": "testBluetoothModeDefaultsToA2DPAndPersists",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBluetoothModeMapsToSessionProtocolOptions": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSettingsTestsTest.kt",
+          "test": "testBluetoothModeMapsToSessionProtocolOptions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBackgroundKeepAliveDefaultsToEnabledAndPersistsChoice": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSettingsTestsTest.kt",
+          "test": "testBackgroundKeepAliveDefaultsToEnabledAndPersistsChoice",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDynamicIslandSpeakerDefaultsToEnabledAndPersistsChoice": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSettingsTestsTest.kt",
+          "test": "testDynamicIslandSpeakerDefaultsToEnabledAndPersistsChoice",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDynamicIslandContentShowsIncomingSpeakerAndIdleListening": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/AudioSettingsTestsTest.kt",
+          "test": "testDynamicIslandContentShowsIncomingSpeakerAndIdleListening",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/CallRecordTests.swift": {
+      "task": "M03",
+      "methods": {
+        "testSenderMetadataSurvivesCodableRoundTrip": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/CallRecordTestsTest.kt",
+          "test": "testSenderMetadataSurvivesCodableRoundTrip",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLegacyRecordWithoutSenderMetadataDecodes": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/CallRecordTestsTest.kt",
+          "test": "testLegacyRecordWithoutSenderMetadataDecodes",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRAudioLifecycleTests.swift": {
+      "task": "M02",
+      "methods": {
+        "testInactiveAndBackgroundStopTXWithoutDeactivatingDMR": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/DMRAudioLifecycleTestsTest.kt",
+          "test": "testInactiveAndBackgroundStopTXWithoutDeactivatingDMR",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testForegroundRestartsStoppedPlaybackWithoutRestoringTX": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/DMRAudioLifecycleTestsTest.kt",
+          "test": "testForegroundRestartsStoppedPlaybackWithoutRestoringTX",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testInactiveDMRDoesNotRestartAudio": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/DMRAudioLifecycleTestsTest.kt",
+          "test": "testInactiveDMRDoesNotRestartAudio",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRConfigurationTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testTalkgroupAndSlotChangesDoNotRequireReconnect": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testTalkgroupAndSlotChangesDoNotRequireReconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDualSlotTalkgroupsSyncWithActiveSlotAndPersist": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testDualSlotTalkgroupsSyncWithActiveSlotAndPersist",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEveryConnectionCriticalFieldRequiresReconnect": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testEveryConnectionCriticalFieldRequiresReconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDirectServerAddress": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testDirectServerAddress",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSystemPTTChannelChangesWithServerOrTGButNotCallsign": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testSystemPTTChannelChangesWithServerOrTGButNotCallsign",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLegacyBridgeConfigurationMigratesEveryDirectSetting": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testLegacyBridgeConfigurationMigratesEveryDirectSetting",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLoadReadsLegacyStorageKey": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testLoadReadsLegacyStorageKey",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConfigurationRequiresUsableDirectHomebrewFields": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testConfigurationRequiresUsableDirectHomebrewFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNewAndEmptyStorageConfigurationsUseNRLDMRDefaults": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testNewAndEmptyStorageConfigurationsUseNRLDMRDefaults",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLDMRAndBrandMeisterNetworkPresets": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testNRLDMRAndBrandMeisterNetworkPresets",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSavedBrandMeisterConfigurationIsNotReplacedByNewDefaults": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testSavedBrandMeisterConfigurationIsNotReplacedByNewDefaults",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFavoriteTalkgroupsPersistAndCurrentIsIncludedWithoutDuplicates": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testFavoriteTalkgroupsPersistAndCurrentIsIncludedWithoutDuplicates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNewConfigurationIncludesBuiltInFavoriteTalkgroups": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testNewConfigurationIncludesBuiltInFavoriteTalkgroups",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExplicitlyEmptyFavoriteTalkgroupsRemainEmpty": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testExplicitlyEmptyFavoriteTalkgroupsRemainEmpty",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNumericFavoriteTalkgroupsMigrateToNamedEntries": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testNumericFavoriteTalkgroupsMigrateToNamedEntries",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConnectionStateMapsHomebrewHandshakeToFourUIStates": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRConfigurationTestsTest.kt",
+          "test": "testConnectionStateMapsHomebrewHandshakeToFourUIStates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRDFrameTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testFixed55ByteFrameExtractsAllMetadataAndQualityFields": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testFixed55ByteFrameExtractsAllMetadataAndQualityFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSlotAndGroupPrivateFlagsUseControlByteBits": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testSlotAndGroupPrivateFlagsUseControlByteBits",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testHeaderAndEndOfTransmissionDataTypes": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testHeaderAndEndOfTransmissionDataTypes",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPayloadAndThreeAMBEFramesExcludeCentralSyncBytesExactly": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testPayloadAndThreeAMBEFramesExcludeCentralSyncBytesExactly",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMalformedLengthsAndSignatureAreRejected": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testMalformedLengthsAndSignatureAreRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testVoiceSessionWithoutVocoderIsExplicitlyUnavailableAndEmitsNoAudio": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testVoiceSessionWithoutVocoderIsExplicitlyUnavailableAndEmitsNoAudio",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testVoiceSessionDecodesOnlyValidVoiceFramesWithInjectedVocoder": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDFrameTestsTest.kt",
+          "test": "testVoiceSessionDecodesOnlyValidVoiceFramesWithInjectedVocoder",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRDirectSessionTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testTXProducesHeaderAndFixedSixtyMillisecondVoiceFrame": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testTXProducesHeaderAndFixedSixtyMillisecondVoiceFrame",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRealVocoderTXMatchesReferenceVoiceBurst": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testRealVocoderTXMatchesReferenceVoiceBurst",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStopPTTFlushesTwoDelayedFramesBeforeTerminator": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testStopPTTFlushesTwoDelayedFramesBeforeTerminator",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPrecomputedTailBurstsPrecedeTerminator": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testPrecomputedTailBurstsPrecedeTerminator",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEveryPTTUsesFreshStreamSequenceAndVocoder": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testEveryPTTUsesFreshStreamSequenceAndVocoder",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRXDecodesThreeAMBEFramesAndDropsFramesAfterDisconnect": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testRXDecodesThreeAMBEFramesAndDropsFramesAfterDisconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRXFiltersSlotAcceptsOtherStaticTGsAndRequiresMatchingEOT": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testRXFiltersSlotAcceptsOtherStaticTGsAndRequiresMatchingEOT",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRXEnforcesFirstComeFirstServedWithoutPreemptingActiveStream": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testRXEnforcesFirstComeFirstServedWithoutPreemptingActiveStream",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRXWatchdogClearsMissingEOTAndResetsDecoder": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testRXWatchdogClearsMissingEOTAndResetsDecoder",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPendingTGDoesNotChangeActiveStream": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testPendingTGDoesNotChangeActiveStream",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStartPTTFailureDoesNotSendOrBecomeActive": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testStartPTTFailureDoesNotSendOrBecomeActive",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectImmediatelyAfterStopPTTDeliversTerminator": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testDisconnectImmediatelyAfterStopPTTDeliversTerminator",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDualSlotMonitorReceivesBothSlotsAndSwitchesTXSlotLive": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRDirectSessionTestsTest.kt",
+          "test": "testDualSlotMonitorReceivesBothSlotsAndSwitchesTXSlotLive",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRFrameCodecTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testVoiceLCHeaderMatchesDroidStarReference": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRFrameCodecTestsTest.kt",
+          "test": "testVoiceLCHeaderMatchesDroidStarReference",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSixBurstSuperframeMatchesDroidStarReference": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRFrameCodecTestsTest.kt",
+          "test": "testSixBurstSuperframeMatchesDroidStarReference",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testTerminatorMatchesDroidStarReference": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRFrameCodecTestsTest.kt",
+          "test": "testTerminatorMatchesDroidStarReference",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFECAlgorithmsMatchIndependentReferenceVectors": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRFrameCodecTestsTest.kt",
+          "test": "testFECAlgorithmsMatchIndependentReferenceVectors",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRejectsInvalidFrameInputs": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRFrameCodecTestsTest.kt",
+          "test": "testRejectsInvalidFrameInputs",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/DMRPTTGuardTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testDirectPTTRejectsStoppedEngineWithoutHeader": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRPTTGuardTestsTest.kt",
+          "test": "testDirectPTTRejectsStoppedEngineWithoutHeader",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDirectPTTRejectsPlaybackOnlyFallbackWithoutHeader": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRPTTGuardTestsTest.kt",
+          "test": "testDirectPTTRejectsPlaybackOnlyFallbackWithoutHeader",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDirectPTTRequiresFinalHomebrewACK": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRPTTGuardTestsTest.kt",
+          "test": "testDirectPTTRequiresFinalHomebrewACK",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStoppedEngineCannotStartRecording": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/DMRPTTGuardTestsTest.kt",
+          "test": "testStoppedEngineCannotStartRecording",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOAPRSClientTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testAPRSCoordinateReferenceVectors": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testAPRSCoordinateReferenceVectors",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReferenceStationPacketParsesPositionCertificateAndServerFields": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testReferenceStationPacketParsesPositionCertificateAndServerFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDifferentCAAndInvalidMessageSignatureDoNotBlockReception": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testDifferentCAAndInvalidMessageSignatureDoNotBlockReception",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStationSHOverridesDiscoveredHost": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testStationSHOverridesDiscoveredHost",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAllV4BroadcastSubtypesParse": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testAllV4BroadcastSubtypesParse",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLegacyStationAndClientPacketsParse": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testLegacyStationAndClientPacketsParse",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReferenceOnlineCertificateProvidesUID": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testReferenceOnlineCertificateProvidesUID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBeaconParsesRadioFieldsAndGB18030Fallback": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testBeaconParsesRadioFieldsAndGB18030Fallback",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSpeakerBroadcastDetailIncludesAPRSDetails": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testSpeakerBroadcastDetailIncludesAPRSDetails",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testClientBeaconAndStatusDecodePositionUIDAndText": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testClientBeaconAndStatusDecodePositionUIDAndText",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLServerPacketParsesPositionTypeAndUTF8Detail": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testNRLServerPacketParsesPositionTypeAndUTF8Detail",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLDestinationClassificationAndStatus": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testNRLDestinationClassificationAndStatus",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUnrelatedAndCommentLinesAreIgnored": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testUnrelatedAndCommentLinesAreIgnored",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLineDecoderHandlesFragmentationAndCoalescedPackets": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testLineDecoderHandlesFragmentationAndCoalescedPackets",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLineDecoderRejectsOverlongLineAndRecovers": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testLineDecoderRejectsOverlongLineAndRecovers",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSnapshotsDeduplicateServersAndPreserveClientBeaconFields": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testSnapshotsDeduplicateServersAndPreserveClientBeaconFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerRemovalDeletesOnlySelectedAddress": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testServerRemovalDeletesOnlySelectedAddress",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testInjectedConnectionsUseReadOnlyFullFeedAndVerifiedUplink": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testInjectedConnectionsUseReadOnlyFullFeedAndVerifiedUplink",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkPacketsProduceMainActorSnapshotsWithoutUplinkPackets": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testNetworkPacketsProduceMainActorSnapshotsWithoutUplinkPackets",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFailedReaderReconnectsWithBackoffWithoutRestartingUplink": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testFailedReaderReconnectsWithBackoffWithoutRestartingUplink",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testVerifiedResponseDoesNotResetRapidReconnectBackoff": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testVerifiedResponseDoesNotResetRapidReconnectBackoff",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUnverifiedResponseNeverBecomesVerifiedAndDisconnectStopsReconnect": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testUnverifiedResponseNeverBecomesVerifiedAndDisconnectStopsReconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRepeatedReconnectsReleaseCancelledTransportSessions": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testRepeatedReconnectsReleaseCancelledTransportSessions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCancelledSessionLateCallbacksCannotLoginOrPublishSnapshots": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testCancelledSessionLateCallbacksCannotLoginOrPublishSnapshots",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEOFTriggersReaderReconnect": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testEOFTriggersReaderReconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLoginSendFailureTriggersReaderReconnect": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testLoginSendFailureTriggersReaderReconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReadOnlyConnectOnlyCreatesReaderWithoutCertificateIdentity": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testReadOnlyConnectOnlyCreatesReaderWithoutCertificateIdentity",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDistanceFilterRejectsClientsButKeepsServerDiscoveryAndLastSeen": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testDistanceFilterRejectsClientsButKeepsServerDiscoveryAndLastSeen",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDistanceFilterUpdatePrunesCachedDevicesAndUnlimitedRetainsThem": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testDistanceFilterUpdatePrunesCachedDevicesAndUnlimitedRetainsThem",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDistanceChangePrunesClientsAndMapButNotServerDiscovery": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testDistanceChangePrunesClientsAndMapButNotServerDiscovery",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAcceptedBurstProducesOneCoalescedSnapshotWithFMOAndNRLDevices": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testAcceptedBurstProducesOneCoalescedSnapshotWithFMOAndNRLDevices",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFMOTablesAreBoundedAndIgnoreNRLPackets": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testFMOTablesAreBoundedAndIgnoreNRLPackets",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testTCPReadyPresentationDoesNotClaimLogin": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testTCPReadyPresentationDoesNotClaimLogin",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkTransportWaitingDoesNotInjectReconnectFailure": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testNetworkTransportWaitingDoesNotInjectReconnectFailure",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkTransportCancelSuppressesLateEvent": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAPRSClientTestsTest.kt",
+          "test": "testNetworkTransportCancelSuppressesLateEvent",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOActivationTests.swift": {
+      "task": "M09",
+      "methods": {
+        "testActivateRequestCBORMatchesReferenceGoldenVector": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testActivateRequestCBORMatchesReferenceGoldenVector",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActivateRequestJSONMatchesReferenceGoldenVector": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testActivateRequestJSONMatchesReferenceGoldenVector",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBindThenActivateUsesFixedHTTPSHostsTokenHeadersAndBodies": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testBindThenActivateUsesFixedHTTPSHostsTokenHeadersAndBodies",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMissingOrBlankTokenNeverCallsTransport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testMissingOrBlankTokenNeverCallsTransport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBindUnauthorizedAndConflictAreReadableAndBlockActivation": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testBindUnauthorizedAndConflictAreReadableAndBlockActivation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBindBusinessFailureIsReadableAndBlocksActivation": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testBindBusinessFailureIsReadableAndBlocksActivation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActivationHTTPErrorBodyIsReadableAndDoesNotImport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testActivationHTTPErrorBodyIsReadableAndDoesNotImport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPendingActivationShowsManualReviewAndDoesNotImport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testPendingActivationShowsManualReviewAndDoesNotImport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerErrorCodesUseChineseMappingAndUnknownCodeKeepsReason": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testServerErrorCodesUseChineseMappingAndUnknownCodeKeepsReason",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActivationImportsUserIntermediateBuiltinRootAndKeepsSeed": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testActivationImportsUserIntermediateBuiltinRootAndKeepsSeed",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActivationDownloadsCurrentRootAndImportsMatchingChain": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testActivationDownloadsCurrentRootAndImportsMatchingChain",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRootHTTPAndJSONFailuresAreReadableAndDoNotImport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testRootHTTPAndJSONFailuresAreReadableAndDoNotImport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDownloadedRootChainMismatchIsRejected": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testDownloadedRootChainMismatchIsRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRootRequestIsPublicGetWithoutToken": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testRootRequestIsPublicGetWithoutToken",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMismatchedReturnedUserCertificateDoesNotPartiallyImport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testMismatchedReturnedUserCertificateDoesNotPartiallyImport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDeviceIDIsRandomSixBytesAndStableAcrossClients": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testDeviceIDIsRandomSixBytesAndStableAcrossClients",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDeviceKeyGeneratesOnceStoresOnlySeedAndDerivesSamePublicKey": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testDeviceKeyGeneratesOnceStoresOnlySeedAndDerivesSamePublicKey",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMissingDeviceKeyCanBeGeneratedWhenIncompleteLegacyCertificatesExist": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testMissingDeviceKeyCanBeGeneratedWhenIncompleteLegacyCertificatesExist",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCorruptStoredDeviceIDAndSeedAreNotSilentlyReplaced": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testCorruptStoredDeviceIDAndSeedAreNotSilentlyReplaced",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAuthenticationFailuresRequireFMOReauthentication": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOActivationTestsTest.kt",
+          "test": "testAuthenticationFailuresRequireFMOReauthentication",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOAuthenticationTests.swift": {
+      "task": "M09",
+      "methods": {
+        "testLoginUsesExactHampttRequestAndPersistsTokenIndependently": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testLoginUsesExactHampttRequestAndPersistsTokenIndependently",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLoginUnauthorizedClearsOnlyFMOToken": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testLoginUnauthorizedClearsOnlyFMOToken",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLoginNetworkErrorIsReadableAndDoesNotPersistPassword": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testLoginNetworkErrorIsReadableAndDoesNotPersistPassword",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLoginMalformedResponseIsReadableAndDoesNotReplaceExistingToken": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testLoginMalformedResponseIsReadableAndDoesNotReplaceExistingToken",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActivationWithoutTokenPresentsFMOLoginWithoutCallingActivate": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testActivationWithoutTokenPresentsFMOLoginWithoutCallingActivate",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActivationUnauthorizedClearsTokenAndPresentsFMOLogin": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testActivationUnauthorizedClearsTokenAndPresentsFMOLogin",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSuccessfulLoginSavesTokenAndContinuesCertificateActivation": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testSuccessfulLoginSavesTokenAndContinuesCertificateActivation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLogoutClearsOnlyFMOTokenAndKeepsOtherProtocolSecrets": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOAuthenticationTestsTest.kt",
+          "test": "testLogoutClearsOnlyFMOTokenAndKeepsOtherProtocolSecrets",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOBeaconTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testConfigurationPersistsCustomFields": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOBeaconTestsTest.kt",
+          "test": "testConfigurationPersistsCustomFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCertificateBlobContainsAllTenFields": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOBeaconTestsTest.kt",
+          "test": "testCertificateBlobContainsAllTenFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testVerifiedUplinkSendsSignedBeaconAndStatus": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOBeaconTestsTest.kt",
+          "test": "testVerifiedUplinkSendsSignedBeaconAndStatus",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMissingFrequencyDoesNotSendBeacon": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOBeaconTestsTest.kt",
+          "test": "testMissingFrequencyDoesNotSendBeacon",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOCertificateStoreTests.swift": {
+      "task": "M09",
+      "methods": {
+        "testFourSlotImportLoadsIdentityAndCertificates": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testFourSlotImportLoadsIdentityAndCertificates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdentityValidationCacheSurvivesRestartAndChangesOnlyWithCertificates": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testIdentityValidationCacheSurvivesRestartAndChangesOnlyWithCertificates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDeviceSeedIsOnlyWrittenToInjectedSecretStorage": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testDeviceSeedIsOnlyWrittenToInjectedSecretStorage",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testImportSetIsAtomicWhenAnyCertificateIsInvalid": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testImportSetIsAtomicWhenAnyCertificateIsInvalid",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExpiredUserCertificateFailsBeforeConnectionValidation": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testExpiredUserCertificateFailsBeforeConnectionValidation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExpiredIntermediateCertificateIsRejectedDuringImport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testExpiredIntermediateCertificateIsRejectedDuringImport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMismatchedDevicePrivateAndPublicKeysAreRejected": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testMismatchedDevicePrivateAndPublicKeysAreRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUserAndIntermediateFromDifferentSetsAreRejected": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testUserAndIntermediateFromDifferentSetsAreRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIntermediateAndRootFromDifferentSetsAreRejected": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testIntermediateAndRootFromDifferentSetsAreRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAPRSConfigurationValidatesCertificateStoreBeforeNetworkUse": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testAPRSConfigurationValidatesCertificateStoreBeforeNetworkUse",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCallsignAndUIDComeFromCertificateAndSSIDIsIndependent": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testCallsignAndUIDComeFromCertificateAndSSIDIsIndependent",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLoadAndDeleteMissingSlotsReportExplicitErrors": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testLoadAndDeleteMissingSlotsReportExplicitErrors",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSingleSlotImportValidatesAgainstExistingIdentityWithoutReplacingOnFailure": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testSingleSlotImportValidatesAgainstExistingIdentityWithoutReplacingOnFailure",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMalformedJSONAndWrongCertificateTypesAreRejected": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testMalformedJSONAndWrongCertificateTypesAreRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPrivateKeyFieldsAreRejectedRecursivelyInNonDeviceCertificates": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testPrivateKeyFieldsAreRejectedRecursivelyInNonDeviceCertificates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNormalCertificateSignatureAndExtensionFieldsRemainCompatible": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testNormalCertificateSignatureAndExtensionFieldsRemainCompatible",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRootStagingWriteFailureLeavesPreviousCompleteSuiteUsable": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testRootStagingWriteFailureLeavesPreviousCompleteSuiteUsable",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSecretFailureAfterWriteRollsBackFilesAndOldSecret": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testSecretFailureAfterWriteRollsBackFilesAndOldSecret",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEveryImportRestoresCertificateDirectoryPermissions": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testEveryImportRestoresCertificateDirectoryPermissions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBackupRestoreFailurePreservesStagingAndReportsRecoveryPath": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testBackupRestoreFailurePreservesStagingAndReportsRecoveryPath",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSuccessfulCommitReportsStagingCleanupFailureWithPath": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCertificateStoreTestsTest.kt",
+          "test": "testSuccessfulCommitReportsStagingCleanupFailureWithPath",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOCodecTests.swift": {
+      "task": "M01",
+      "methods": {
+        "testFMOOpusUses8kHz40msWithoutChangingExistingCodec": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testFMOOpusUses8kHz40msWithoutChangingExistingCodec",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/FmoOpusCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testFMOOpusRejectsInvalidInputSizes": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testFMOOpusRejectsInvalidInputSizes",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/FmoOpusCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testFMOOpusDecoderOnlyCannotEncode": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testFMOOpusDecoderOnlyCannotEncode",
+          "status": "verified",
+          "android": [
+            "core/codec/src/androidTest/kotlin/com/nrlptt/pttapp/codec/FmoOpusCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testIMAADPCMZeroVector": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testIMAADPCMZeroVector",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/ImaAdpcmCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.ImaAdpcmCodecTest.xml"
+          ]
+        },
+        "testIMAADPCMDecodeReferenceNibbleOrder": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testIMAADPCMDecodeReferenceNibbleOrder",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/ImaAdpcmCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.ImaAdpcmCodecTest.xml"
+          ]
+        },
+        "testIMAADPCMEncodeReferencePrefix": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testIMAADPCMEncodeReferencePrefix",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/ImaAdpcmCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.ImaAdpcmCodecTest.xml"
+          ]
+        },
+        "testIMAADPCMSineRoundTrip": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testIMAADPCMSineRoundTrip",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/ImaAdpcmCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.ImaAdpcmCodecTest.xml"
+          ]
+        },
+        "testIMAADPCMRejectsMalformedInputAndState": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/FMOCodecTestsTest.kt",
+          "test": "testIMAADPCMRejectsMalformedInputAndState",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/ImaAdpcmCodecTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.ImaAdpcmCodecTest.xml"
+          ]
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOFrameTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testCRC32ReferenceVector": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testCRC32ReferenceVector",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOpusRoundTripPreservesFullUID": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testOpusRoundTripPreservesFullUID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testADPCMRoundTrip": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testADPCMRoundTrip",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserAcceptsDataSlice": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserAcceptsDataSlice",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserRejectsShortAndBadCRCFrames": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserRejectsShortAndBadCRCFrames",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserRejectsDeclaredLengthMismatch": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserRejectsDeclaredLengthMismatch",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserRejectsTruncatedInnerBlock": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserRejectsTruncatedInnerBlock",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserRejectsWrongBlockCount": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserRejectsWrongBlockCount",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCallsignSSIDIsStrippedBeforePacking": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testCallsignSSIDIsStrippedBeforePacking",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEightByteCallsignRoundTripAndNineByteRejection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testEightByteCallsignRoundTripAndNineByteRejection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOverlongOrEmptyBaseCallsignIsRejectedInsteadOfTruncated": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testOverlongOrEmptyBaseCallsignIsRejectedInsteadOfTruncated",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserTrimsSpaceNullAndCarriageReturnPadding": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserTrimsSpaceNullAndCarriageReturnPadding",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBuilderRejectsInvalidPayloads": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testBuilderRejectsInvalidPayloads",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParserAcceptsLegacyAndZeroMarkersIn145ByteV4Frame": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testParserAcceptsLegacyAndZeroMarkersIn145ByteV4Frame",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testADPCMAcceptsSequencePrefixMarkerAndRejectsGarbage": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOFrameTestsTest.kt",
+          "test": "testADPCMAcceptsSequencePrefixMarkerAndRejectsGarbage",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOInteropTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testReferenceMQTTPasswordAndProof": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testReferenceMQTTPasswordAndProof",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSeedEncodingsProduceSignaturesValidForSameProofAndPublicKey": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testSeedEncodingsProduceSignaturesValidForSameProofAndPublicKey",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSeedRejectsWrongLengthAndInvalidEncoding": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testSeedRejectsWrongLengthAndInvalidEncoding",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReferenceRAWOpusFrame": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testReferenceRAWOpusFrame",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReferenceRAWADPCMFrame": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testReferenceRAWADPCMFrame",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReferenceOpusPacketDecodesToExactPCM": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testReferenceOpusPacketDecodesToExactPCM",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReferenceADPCMBlockWithNonzeroState": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOInteropTestsTest.kt",
+          "test": "testReferenceADPCMBlockWithNonzeroState",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOMQTTClientTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testRemainingLengthReferenceVectors": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testRemainingLengthReferenceVectors",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConnectPacketMatchesReference": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testConnectPacketMatchesReference",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testClientIDAndInitialRoleMatchReference": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testClientIDAndInitialRoleMatchReference",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCONNACKSubscribesHeartbeatForCertificateUID": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testCONNACKSubscribesHeartbeatForCertificateUID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFragmentedAndCoalescedInputUsesPacketBoundaries": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testFragmentedAndCoalescedInputUsesPacketBoundaries",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPacketLimitAndMalformedRemainingLengthRejectInput": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testPacketLimitAndMalformedRemainingLengthRejectInput",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFragmentedCONNACKAndCoalescedRAWAndPINGRESP": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testFragmentedCONNACKAndCoalescedRAWAndPINGRESP",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProtocolErrorCancelsTransportWithoutFakingConnection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testProtocolErrorCancelsTransportWithoutFakingConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOversizedPacketCancelsTransport": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testOversizedPacketCancelsTransport",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAuthenticationFailureRetriesEveryRoleWithSameClientID": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testAuthenticationFailureRetriesEveryRoleWithSameClientID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFinalAuthenticationRefusalStopsRoleRetries": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testFinalAuthenticationRefusalStopsRoleRetries",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCredentialFailureEndsConnectingAndReportsFailedLast": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testCredentialFailureEndsConnectingAndReportsFailedLast",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testQoS0RAWPublishMatchesReferenceAndRequiresConnection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testQoS0RAWPublishMatchesReferenceAndRequiresConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testKeepAliveSendsPINGREQAndAcceptsPINGRESP": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testKeepAliveSendsPINGREQAndAcceptsPINGRESP",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectSendsDISCONNECTClearsHandlerAndIgnoresStaleEvents": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testDisconnectSendsDISCONNECTClearsHandlerAndIgnoresStaleEvents",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOldGenerationCannotOverwriteReplacementConnection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testOldGenerationCannotOverwriteReplacementConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFailedSUBACKDoesNotRemainConnected": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testFailedSUBACKDoesNotRemainConnected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectCannotOvertakePublishInsideSendCriticalSection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testDisconnectCannotOvertakePublishInsideSendCriticalSection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testQueuedConnectedStateCallbackIsDroppedAfterDisconnect": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testQueuedConnectedStateCallbackIsDroppedAfterDisconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectAcceptsEmptyReasonOnlyAndPropertiesForms": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOMQTTClientTestsTest.kt",
+          "test": "testDisconnectAcceptsEmptyReasonOnlyAndPropertiesForms",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOPresentationStoreTests.swift": {
+      "task": "M03",
+      "methods": {
+        "testServerMappingUsesHostPortAsStableIdentity": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerMappingUsesHostPortAsStableIdentity",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFavoritesPersistSameHostOnDifferentPortsIndependently": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testFavoritesPersistSameHostOnDifferentPortsIndependently",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReplacingFavoriteKeepsOneEntryPerNormalizedHostPort": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testReplacingFavoriteKeepsOneEntryPerNormalizedHostPort",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBackgroundStopsCaptureAndForegroundRestartsOnlyPlayback": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testBackgroundStopsCaptureAndForegroundRestartsOnlyPlayback",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisappearStopPTTCancelsCaptureWithoutDeactivatingSession": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testDisappearStopPTTCancelsCaptureWithoutDeactivatingSession",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReplacementVoiceSessionRejectsOldMQTTCallbackToken": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testReplacementVoiceSessionRejectsOldMQTTCallbackToken",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectRejectsPCMQueuedBeforeInvalidation": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testDisconnectRejectsPCMQueuedBeforeInvalidation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerChangeRejectsOldSessionAndDisconnectedPCM": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerChangeRejectsOldSessionAndDisconnectedPCM",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdentityValidationRunsAgainAfterCertificateExpires": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testIdentityValidationRunsAgainAfterCertificateExpires",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReceiveActivityClearsSpeakerAfter900msWithoutRAW": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testReceiveActivityClearsSpeakerAfter900msWithoutRAW",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReceiveLevelDecaysSmoothlyToIdle": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testReceiveLevelDecaysSmoothlyToIdle",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryMergesByHostPortAndKeepsNonEmptyFields": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryMergesByHostPortAndKeepsNonEmptyFields",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryRemovalPersistsAfterRestart": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryRemovalPersistsAfterRestart",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryFlushRestoresServersAfterRestart": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryFlushRestoresServersAfterRestart",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryEvictsOldestBeyondLimit": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryEvictsOldestBeyondLimit",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryThrottlesWritesAndFlushPersistsLatestSnapshot": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryThrottlesWritesAndFlushPersistsLatestSnapshot",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDiscoveryStartIsIdempotentAndModeChangesDoNotStopIt": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testDiscoveryStartIsIdempotentAndModeChangesDoNotStopIt",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectKeepsDiscoveryEnabledAndForegroundMaintainRestartsIt": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testDisconnectKeepsDiscoveryEnabledAndForegroundMaintainRestartsIt",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryInitKeepsSevenDayBoundaryAndPersistsPruning": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryInitKeepsSevenDayBoundaryAndPersistsPruning",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerDirectoryMergePrunesExpiredAndMissingLastSeenWithoutTouchingFavorites": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/FMOPresentationStoreTestsTest.kt",
+          "test": "testServerDirectoryMergePrunesExpiredAndMissingLastSeenWithoutTouchingFavorites",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOProtocolTests.swift": {
+      "task": "M09",
+      "methods": {
+        "testBase64URLReferenceVector": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testBase64URLReferenceVector",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBase64URLRejectsMalformedInput": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testBase64URLRejectsMalformedInput",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCBORTBSMatchesReferenceVector": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCBORTBSMatchesReferenceVector",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCBORRoundTripsSupportedValues": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCBORRoundTripsSupportedValues",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCBORTextBytesEncoding": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCBORTextBytesEncoding",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCBORRejectsTruncationAndTrailingBytes": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCBORRejectsTruncationAndTrailingBytes",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCBORRejectsExcessiveNesting": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCBORRejectsExcessiveNesting",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAPRSReferenceVectors": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testAPRSReferenceVectors",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDecodesRealCertificate": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testDecodesRealCertificate",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSuppliedRealCertificateDoesNotPassCAValidation": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testSuppliedRealCertificateDoesNotPassCAValidation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCertificateRejectsTamperingAndMalformedEncodings": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCertificateRejectsTamperingAndMalformedEncodings",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCertificateFingerprintMatchesReferenceSHA256": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testCertificateFingerprintMatchesReferenceSHA256",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMQTTPasswordRejectsMismatchedDeviceKey": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testMQTTPasswordRejectsMismatchedDeviceKey",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMQTTPasswordRejectsInvalidCertificateAndFingerprint": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testMQTTPasswordRejectsInvalidCertificateAndFingerprint",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testServerIdentityUsesBaseCallsignForMQTTProof": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOProtocolTestsTest.kt",
+          "test": "testServerIdentityUsesBaseCallsignForMQTTProof",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOQSOEngineTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testMaidenheadGridAndTopicParsing": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOQSOEngineTestsTest.kt",
+          "test": "testMaidenheadGridAndTopicParsing",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOutgoingThenIncomingBecomesMutuallyConfirmed": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOQSOEngineTestsTest.kt",
+          "test": "testOutgoingThenIncomingBecomesMutuallyConfirmed",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIncomingPendingThenReplyConfirmsAndIgnoresOtherUIDAndMemberJSON": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOQSOEngineTestsTest.kt",
+          "test": "testIncomingPendingThenReplyConfirmsAndIgnoresOtherUIDAndMemberJSON",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOServerProbeCoordinatorTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testMissingIdentityDoesNotCreateProbeClient": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testMissingIdentityDoesNotCreateProbeClient",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSuccessfulCONNACKDisconnectsProbeAndDeduplicatesSnapshots": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testSuccessfulCONNACKDisconnectsProbeAndDeduplicatesSnapshots",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLastSeenAndOnlineUpdatesDoNotProbeVerifiedServerAgain": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testLastSeenAndOnlineUpdatesDoNotProbeVerifiedServerAgain",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testTransientIdentityStorageFailurePreservesVerifiedServers": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testTransientIdentityStorageFailurePreservesVerifiedServers",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAuthenticationRefusalBecomesUntrustedAndSupportsManualRetry": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testAuthenticationRefusalBecomesUntrustedAndSupportsManualRetry",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testTimeoutBecomesUnavailableAndAutomaticallyRetries": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testTimeoutBecomesUnavailableAndAutomaticallyRetries",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testQueueRunsUpToThreeProbesInParallel": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testQueueRunsUpToThreeProbesInParallel",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdentityAndFingerprintChangesAllowNewProbe": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testIdentityAndFingerprintChangesAllowNewProbe",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUserCertificateChangeWithSameIdentityAllowsNewProbe": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testUserCertificateChangeWithSameIdentityAllowsNewProbe",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProbeClientDoesNotTouchConnectedMainClient": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testProbeClientDoesNotTouchConnectedMainClient",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMainConnectionSuccessCancelsProbeAndWinsOverLateCallbacks": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testMainConnectionSuccessCancelsProbeAndWinsOverLateCallbacks",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAvailableServersDeduplicatesAndSortsByTrustThenOnlineAndName": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOServerProbeCoordinatorTestsTest.kt",
+          "test": "testAvailableServersDeduplicatesAndSortsByTrustThenOnlineAndName",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOSortingTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testServerSortingByOnlineCountUsesRecentPacketAsTieBreaker": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOSortingTestsTest.kt",
+          "test": "testServerSortingByOnlineCountUsesRecentPacketAsTieBreaker",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUserSortingByRecentPacketAndCallsign": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOSortingTestsTest.kt",
+          "test": "testUserSortingByRecentPacketAndCallsign",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOTransportReceiveGateTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testReceiveStartsOnlyOnceUntilStopped": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOTransportReceiveGateTestsTest.kt",
+          "test": "testReceiveStartsOnlyOnceUntilStopped",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/FMOVoiceSessionTests.swift": {
+      "task": "M10",
+      "methods": {
+        "testPTTRequiresActualMQTTConnection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testPTTRequiresActualMQTTConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOpusTXUsesSix40msPacketsExactTimestampsDepthAndUID": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testOpusTXUsesSix40msPacketsExactTimestampsDepthAndUID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStopFlushesPartialOpusFrameWithRepeatedLastSample": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testStopFlushesPartialOpusFrameWithRepeatedLastSample",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testPrecomputedOpusTailIsSplitIntoSixPacketFramesBeforeNewPTT": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testPrecomputedOpusTailIsSplitIntoSixPacketFramesBeforeNewPTT",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testADPCMTXAndFlushMatchReferenceBlockLayout": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testADPCMTXAndFlushMatchReferenceBlockLayout",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRXOpusDecodesEveryPacketToInjectedPCMCallback": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testRXOpusDecodesEveryPacketToInjectedPCMCallback",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRXADPCMUsesEmbeddedPredictorAndIndex": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testRXADPCMUsesEmbeddedPredictorAndIndex",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectStopsTXImmediatelyWithoutFlushAndClearsLaterInput": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testDisconnectStopsTXImmediatelyWithoutFlushAndClearsLaterInput",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReplacementConnectionInvalidatesOldRAWAndTXGeneration": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testReplacementConnectionInvalidatesOldRAWAndTXGeneration",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOldRAWQueuedBeforeDisconnectCannotReachRAWOrPCMCallbacks": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testOldRAWQueuedBeforeDisconnectCannotReachRAWOrPCMCallbacks",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLateDisconnectedAfterNewConnectedDoesNotStopNewPTT": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testLateDisconnectedAfterNewConnectedDoesNotStopNewPTT",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBlockedEncodingCannotPublishIntoReplacementConnection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testBlockedEncodingCannotPublishIntoReplacementConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBlockedStopFlushCannotPublishIntoReplacementConnection": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testBlockedStopFlushCannotPublishIntoReplacementConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCloseStopsSessionAndClearsRAWCallback": {
+          "target": "feature/fmo/src/test/kotlin/com/nrlptt/pttapp/parity/FMOVoiceSessionTestsTest.kt",
+          "test": "testCloseStopsSessionAndClearsRAWCallback",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/HomebrewDMRClientTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testHandshakeOrderAndOnlyFinalACKConnects": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testHandshakeOrderAndOnlyFinalACKConnects",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFinalACKConnectsThenSendsConfiguredOptions": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testFinalACKConnectsThenSendsConfiguredOptions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFiveSecondPingAndPong": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testFiveSecondPingAndPong",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testManualPingRequiresAuthenticatedConnection": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testManualPingRequiresAuthenticatedConnection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNAKAndMasterCloseReconnectWithNewGeneration": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testNAKAndMasterCloseReconnectWithNewGeneration",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testTransportFailureReconnectsAndStaleACKCannotAuthenticateReplacement": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testTransportFailureReconnectsAndStaleACKCannotAuthenticateReplacement",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExplicitDisconnectSendsCloseStopsReconnectAndIgnoresStaleEvents": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testExplicitDisconnectSendsCloseStopsReconnectAndIgnoresStaleEvents",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDMRDCallbackOnlyAfterAuthentication": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testDMRDCallbackOnlyAfterAuthentication",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReconnectPerformsSecondCompleteHandshakeBeforeConnected": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testReconnectPerformsSecondCompleteHandshakeBeforeConnected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectWhileStateCallbackIsBlockedDropsQueuedHandshakeStates": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testDisconnectWhileStateCallbackIsBlockedDropsQueuedHandshakeStates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectWhileDMRDCallbackIsBlockedDropsQueuedFrame": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testDisconnectWhileDMRDCallbackIsBlockedDropsQueuedFrame",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDMRDSendingIsOrderedAndDoesNotWaitForTransportCallback": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testDMRDSendingIsOrderedAndDoesNotWaitForTransportCallback",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDMRDIsDroppedImmediatelyAfterDisconnect": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testDMRDIsDroppedImmediatelyAfterDisconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConnectingHandshakeTimeoutFailsThenReconnects": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testConnectingHandshakeTimeoutFailsThenReconnects",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAuthenticatingHandshakeTimesOut": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testAuthenticatingHandshakeTimesOut",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConfiguringHandshakeTimesOut": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testConfiguringHandshakeTimesOut",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFinalACKCancelsHandshakeTimeout": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testFinalACKCancelsHandshakeTimeout",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReplacedHandshakeTimerCannotAffectNewGeneration": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testReplacedHandshakeTimerCannotAffectNewGeneration",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisconnectDuringHandshakeCancelsTimeoutAndReconnect": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testDisconnectDuringHandshakeCancelsTimeoutAndReconnect",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNAKDuringHandshakeCancelsTimeout": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewDMRClientTestsTest.kt",
+          "test": "testNAKDuringHandshakeCancelsTimeout",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/HomebrewProtocolTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testLoginKeyPingOptionsAndCloseMatchFixedBytes": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testLoginKeyPingOptionsAndCloseMatchFixedBytes",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConfigurationIsExactly302BytesWithProtocolFieldOffsets": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testConfigurationIsExactly302BytesWithProtocolFieldOffsets",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConfigurationFieldsAreSpacePaddedAndTruncated": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testConfigurationFieldsAreSpacePaddedAndTruncated",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testESSIDMappingAndOverflow": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testESSIDMappingAndOverflow",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIncomingPacketParsing": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testIncomingPacketParsing",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMalformedPacketsAreRejected": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testMalformedPacketsAreRejected",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testField": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/HomebrewProtocolTestsTest.kt",
+          "test": "testField",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/LiveActivityUpdateGateTests.swift": {
+      "task": "M14",
+      "methods": {
+        "testOnlyLatestOperationCanCommit": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/LiveActivityUpdateGateTestsTest.kt",
+          "test": "testOnlyLatestOperationCanCommit",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdleDelayIsCancelledByNewSpeaker": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/LiveActivityUpdateGateTestsTest.kt",
+          "test": "testIdleDelayIsCancelledByNewSpeaker",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEndedAndDismissedActivitiesRequireRecreation": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/LiveActivityUpdateGateTestsTest.kt",
+          "test": "testEndedAndDismissedActivitiesRequireRecreation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testActiveAndStaleActivitiesAreNotRecreated": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/LiveActivityUpdateGateTestsTest.kt",
+          "test": "testActiveAndStaleActivitiesAreNotRecreated",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRetryBackoffIsFinite": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/LiveActivityUpdateGateTestsTest.kt",
+          "test": "testRetryBackoffIsFinite",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/NRLLocalATCommandTests.swift": {
+      "task": "M12",
+      "methods": {
+        "testPublicCatalogContainsAllDocumentedCommands": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testPublicCatalogContainsAllDocumentedCommands",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCommandInputKindsMatchWebDefinitions": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testCommandInputKindsMatchWebDefinitions",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFirmwareCommandsIncludeEnumsAndRanges": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testFirmwareCommandsIncludeEnumsAndRanges",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMissingValuesStayEmptyExceptExplicitQueries": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testMissingValuesStayEmptyExceptExplicitQueries",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testParseReplyExtractsKnownCommandsAndPreservesValues": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testParseReplyExtractsKnownCommandsAndPreservesValues",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUnknownCommandsStayRawWithoutSummaryOrEnums": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testUnknownCommandsStayRawWithoutSummaryOrEnums",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDuplicateNormalizedKeysDoNotCrash": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testDuplicateNormalizedKeysDoNotCrash",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSensitiveWiFiCredentialDetectionIsCaseInsensitive": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalATCommandTestsTest.kt",
+          "test": "testSensitiveWiFiCredentialDetectionIsCaseInsensitive",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/NRLLocalDeviceTests.swift": {
+      "task": "M12",
+      "methods": {
+        "testBonjourMetadataCreatesDiscoverableDevice": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testBonjourMetadataCreatesDiscoverableDevice",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testManualHostValidationAcceptsIPAndLocalHostnameOnly": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testManualHostValidationAcceptsIPAndLocalHostnameOnly",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConfigurationURLUsesDeviceHTTPPort": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testConfigurationURLUsesDeviceHTTPPort",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUDPATPacketUsesNRLType11AndReplyMarkers": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testUDPATPacketUsesNRLType11AndReplyMarkers",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUDPResponseRejectsWrongTypeAndMarker": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testUDPResponseRejectsWrongTypeAndMarker",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testUDPClientSendsATAndWaitsForDeviceReply": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testUDPClientSendsATAndWaitsForDeviceReply",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testHTTPATUsesPort80AndFormEncodedCommand": {
+          "target": "feature/devices/src/test/kotlin/com/nrlptt/pttapp/parity/NRLLocalDeviceTestsTest.kt",
+          "test": "testHTTPATUsesPort80AndFormEncodedCommand",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/NetworkVoiceRecordTests.swift": {
+      "task": "M03",
+      "methods": {
+        "testStorePreservesMetadataAudioAndNewestOrder": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/NetworkVoiceRecordTestsTest.kt",
+          "test": "testStorePreservesMetadataAudioAndNewestOrder",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PTTInfraTests.swift": {
+      "task": "M03",
+      "methods": {
+        "testPlaceholder": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testPlaceholder",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkSelectionRawValuesAndLabels": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNetworkSelectionRawValuesAndLabels",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkSelectionDefaultsToNRL": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNetworkSelectionDefaultsToNRL",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkSelectionPersistsAndRejectsInvalidValues": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNetworkSelectionPersistsAndRejectsInvalidValues",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLaunchOnlyRestoresNRLSessionForNRLSelection": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testLaunchOnlyRestoresNRLSessionForNRLSelection",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConnectionGenerationInvalidatesPreviousRetryTokens": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testConnectionGenerationInvalidatesPreviousRetryTokens",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProfilesHaveIndependentDefaults": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testProfilesHaveIndependentDefaults",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProfileDefaultValues": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testProfileDefaultValues",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProfilesCodableRoundTrip": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testProfilesCodableRoundTrip",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLProfileDecodeMissingFieldsUsesDefaults": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLProfileDecodeMissingFieldsUsesDefaults",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDMRProfileDecodeMissingFieldsUsesDefaults": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testDMRProfileDecodeMissingFieldsUsesDefaults",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFMOProfileDecodeMissingFieldsUsesDefaults": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testFMOProfileDecodeMissingFieldsUsesDefaults",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFMOProfilePersistsAsJSON": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testFMOProfilePersistsAsJSON",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFMOProfileLoadUsesDefaultsForMissingOrInvalidJSON": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testFMOProfileLoadUsesDefaultsForMissingOrInvalidJSON",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFMOConnectionStateDescribesUnavailableWithoutConnectedCase": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testFMOConnectionStateDescribesUnavailableWithoutConnectedCase",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testEmptyStoredIdentityUsesNeutralGuestDefault": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testEmptyStoredIdentityUsesNeutralGuestDefault",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testExistingIdentityIsNotOverwrittenByGuestDefault": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testExistingIdentityIsNotOverwrittenByGuestDefault",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTSuspensionRejectsCallbacksUntilResume": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTSuspensionRejectsCallbacksUntilResume",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTReplaysCachedSpeakerAfterJoin": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTReplaysCachedSpeakerAfterJoin",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTSameChannelRefreshRetainsSpeakerForReplay": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTSameChannelRefreshRetainsSpeakerForReplay",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTLeaveClearsSpeakerAndRejectsStaleJoin": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTLeaveClearsSpeakerAndRejectsStaleJoin",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTChannelSwitchRejectsOldChannelCallbacks": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTChannelSwitchRejectsOldChannelCallbacks",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTOldChannelLeaveDoesNotCancelPendingChannel": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTOldChannelLeaveDoesNotCancelPendingChannel",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLSystemPTTLeaveWithoutActiveChannelRejectsPendingJoin": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLSystemPTTLeaveWithoutActiveChannelRejectsPendingJoin",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSystemPTTUUIDChangeRequiresStoppingCurrentTX": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testSystemPTTUUIDChangeRequiresStoppingCurrentTX",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDelayedNRLPermissionCannotStartAfterProtocolSwitch": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testDelayedNRLPermissionCannotStartAfterProtocolSwitch",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNRLPermissionContinuationRequiresConnectionAndNRLAudio": {
+          "target": "core/database/src/test/kotlin/com/nrlptt/pttapp/parity/PTTInfraTestsTest.kt",
+          "test": "testNRLPermissionContinuationRequiresConnectionAndNRLAudio",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PTTLiveActivityDisplayStateTests.swift": {
+      "task": "M14",
+      "methods": {
+        "testIdleNRLStaysStaticWithoutPeriodicUpdates": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testIdleNRLStaysStaticWithoutPeriodicUpdates",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdleDMRAndFMOUseStaticNetworkSpecificListeningText": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testIdleDMRAndFMOUseStaticNetworkSpecificListeningText",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIncomingVoiceImmediatelyOverridesIdleDisplay": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testIncomingVoiceImmediatelyOverridesIdleDisplay",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIncomingSpeakerIsHeldForThreeSecondsBeforeStaticIdle": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testIncomingSpeakerIsHeldForThreeSecondsBeforeStaticIdle",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNewIncomingDuringHoldCancelsOldExpiryImmediately": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testNewIncomingDuringHoldCancelsOldExpiryImmediately",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNetworkOrDestinationChangeClearsOldSpeaker": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testNetworkOrDestinationChangeClearsOldSpeaker",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRetainedLastHeardCallsignDoesNotImplyActiveReception": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testRetainedLastHeardCallsignDoesNotImplyActiveReception",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIncomingVoiceHasPriorityOverLocalTransmission": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testIncomingVoiceHasPriorityOverLocalTransmission",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLocalTransmissionWithoutIncomingShowsTransmitting": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testLocalTransmissionWithoutIncomingShowsTransmitting",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testBackgroundHoldDurationReducesIdleChurnBetweenSpeakers": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTLiveActivityDisplayStateTestsTest.kt",
+          "test": "testBackgroundHoldDurationReducesIdleChurnBetweenSpeakers",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PTTWidgetSnapshotTests.swift": {
+      "task": "M14",
+      "methods": {
+        "testSnapshotRoundTrip": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTWidgetSnapshotTestsTest.kt",
+          "test": "testSnapshotRoundTrip",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSnapshotWithoutReceivingFlagDecodesAsIdle": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTWidgetSnapshotTestsTest.kt",
+          "test": "testSnapshotWithoutReceivingFlagDecodesAsIdle",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSaveThrottlesRefreshesButNotUnchangedContent": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTWidgetSnapshotTestsTest.kt",
+          "test": "testSaveThrottlesRefreshesButNotUnchangedContent",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testReceivingChangeIsPersistedEvenWhenOtherContentIsUnchanged": {
+          "target": "platform/widget/src/test/kotlin/com/nrlptt/pttapp/parity/PTTWidgetSnapshotTestsTest.kt",
+          "test": "testReceivingChangeIsPersistedEvenWhenOtherContentIsUnchanged",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PttApiServiceDeviceTests.swift": {
+      "task": "M04",
+      "methods": {
+        "testMyDevicesParsesKeyedItems": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttApiServiceDeviceTestsTest.kt",
+          "test": "testMyDevicesParsesKeyedItems",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAllDevicesLoadsEveryPage": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttApiServiceDeviceTestsTest.kt",
+          "test": "testAllDevicesLoadsEveryPage",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testATCommandUsesMiniProgramAndWebRequestContract": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttApiServiceDeviceTestsTest.kt",
+          "test": "testATCommandUsesMiniProgramAndWebRequestContract",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testQuickDeviceActionsPreserveIdentityAndUpdateGroupAndStatus": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttApiServiceDeviceTestsTest.kt",
+          "test": "testQuickDeviceActionsPreserveIdentityAndUpdateGroupAndStatus",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRegistrationStatusMatchesWebContract": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttApiServiceDeviceTestsTest.kt",
+          "test": "testRegistrationStatusMatchesWebContract",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testApproveRegistrationCreatesUserWithoutInventedSSID": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttApiServiceDeviceTestsTest.kt",
+          "test": "testApproveRegistrationCreatesUserWithoutInventedSSID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/PttDeviceTests.swift": {
+      "task": "M04",
+      "methods": {
+        "testOfficialDeviceModelNamesMatchForumTable": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttDeviceTestsTest.kt",
+          "test": "testOfficialDeviceModelNamesMatchForumTable",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRemoteManagementDetailsComeFromATResponseAndDeviceParameters": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttDeviceTestsTest.kt",
+          "test": "testRemoteManagementDetailsComeFromATResponseAndDeviceParameters",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRemoteManagementFallsBackToDeviceParametersAndHardwareModel": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttDeviceTestsTest.kt",
+          "test": "testRemoteManagementFallsBackToDeviceParametersAndHardwareModel",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLegacyAndUnknownDeviceModelsRemainReadable": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/PttDeviceTestsTest.kt",
+          "test": "testLegacyAndUnknownDeviceModelsRemainReadable",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/RadioIDDatabaseTests.swift": {
+      "task": "M08",
+      "methods": {
+        "testActualHeaderBuildsIndexedRecordsAndLoadsOfflineCache": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testActualHeaderBuildsIndexedRecordsAndLoadsOfflineCache",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testHeaderVariantsQuotedCSVUnicodeAndInvalidOrDuplicateIDs": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testHeaderVariantsQuotedCSVUnicodeAndInvalidOrDuplicateIDs",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testQuotedMultilineAndSeparateNameColumns": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testQuotedMultilineAndSeparateNameColumns",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testConditionalRequestUsesValidatorsAnd304RefreshesCacheAge": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testConditionalRequestUsesValidatorsAnd304RefreshesCacheAge",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFreshCacheDoesNotDownloadAndStaleCacheDoes": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testFreshCacheDoesNotDownloadAndStaleCacheDoes",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testHTTPParseAndSizeFailuresPreservePreviousSnapshot": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testHTTPParseAndSizeFailuresPreservePreviousSnapshot",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOfflineStaleSnapshotRemainsUsableAndTemporaryFilesAreCleaned": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testOfflineStaleSnapshotRemainsUsableAndTemporaryFilesAreCleaned",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSuccessfulUpdateSwitchesGenerationAndCleansOldSnapshot": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testSuccessfulUpdateSwitchesGenerationAndCleansOldSnapshot",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMetadataFailureAfterCSVWriteKeepsOldGenerationOnReload": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testMetadataFailureAfterCSVWriteKeepsOldGenerationOnReload",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testManifestFailureAfterSnapshotWriteKeepsOldGenerationOnReload": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testManifestFailureAfterSnapshotWriteKeepsOldGenerationOnReload",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLegacySnapshotLoadsAndMigratesAfterSuccessfulUpdate": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testLegacySnapshotLoadsAndMigratesAfterSuccessfulUpdate",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdentityResolutionPreservesNonemptyServerCallsign": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testIdentityResolutionPreservesNonemptyServerCallsign",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdentityResolutionFillsBlankServerCallsignAndDirectIDOnly": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testIdentityResolutionFillsBlankServerCallsignAndDirectIDOnly",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testIdentityResolutionWithoutRecordKeepsIDUsable": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testIdentityResolutionWithoutRecordKeepsIDUsable",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCustomDownloadURLIsUsedAndPersistsAcrossInstances": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testCustomDownloadURLIsUsedAndPersistsAcrossInstances",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testLocalCSVImportReplacesCacheAndPreservesSourceFile": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testLocalCSVImportReplacesCacheAndPreservesSourceFile",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testInvalidLocalCSVPreservesExistingDatabase": {
+          "target": "feature/dmr/src/test/kotlin/com/nrlptt/pttapp/parity/RadioIDDatabaseTestsTest.kt",
+          "test": "testInvalidLocalCSVPreservesExistingDatabase",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/RecordPlaybackCrashTests.swift": {
+      "task": "M02",
+      "methods": {
+        "testShortPlaybackFinishesAndRestoresAudioEngine": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/RecordPlaybackCrashTestsTest.kt",
+          "test": "testShortPlaybackFinishesAndRestoresAudioEngine",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/RecordPlaybackLiveTests.swift": {
+      "task": "M02",
+      "methods": {
+        "testG711RecordStartsAVAudioPlayer": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/RecordPlaybackLiveTestsTest.kt",
+          "test": "testG711RecordStartsAVAudioPlayer",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRecordPlaybackStartsStoppedAudioEngine": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/RecordPlaybackLiveTestsTest.kt",
+          "test": "testRecordPlaybackStartsStoppedAudioEngine",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDisablingKeepAliveReleasesIdleBackgroundEngine": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/RecordPlaybackLiveTestsTest.kt",
+          "test": "testDisablingKeepAliveReleasesIdleBackgroundEngine",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/SpeakerPresentationStateTests.swift": {
+      "task": "M05",
+      "methods": {
+        "testSpeakerIsHeldForThreeSecondsThenExpires": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/SpeakerPresentationStateTestsTest.kt",
+          "test": "testSpeakerIsHeldForThreeSecondsThenExpires",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testNewSpeakerCancelsPreviousExpiry": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/SpeakerPresentationStateTestsTest.kt",
+          "test": "testNewSpeakerCancelsPreviousExpiry",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testResetClearsSpeakerAndPendingExpiry": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/SpeakerPresentationStateTestsTest.kt",
+          "test": "testResetClearsSpeakerAndPendingExpiry",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testProtocolSwitchResetPreventsOldExpiryFromClearingNewSpeaker": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/SpeakerPresentationStateTestsTest.kt",
+          "test": "testProtocolSwitchResetPreventsOldExpiryFromClearingNewSpeaker",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/SystemPTTChannelUUIDTests.swift": {
+      "task": "M15",
+      "methods": {
+        "testDMRChannelUUIDIsStableAndNormalizesServer": {
+          "target": "platform/push/src/test/kotlin/com/nrlptt/pttapp/parity/SystemPTTChannelUUIDTestsTest.kt",
+          "test": "testDMRChannelUUIDIsStableAndNormalizesServer",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testFMOChannelUUIDIsStableForServer": {
+          "target": "platform/push/src/test/kotlin/com/nrlptt/pttapp/parity/SystemPTTChannelUUIDTestsTest.kt",
+          "test": "testFMOChannelUUIDIsStableForServer",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDifferentNetworksServersAndTalkgroupsDoNotShareChannelUUID": {
+          "target": "platform/push/src/test/kotlin/com/nrlptt/pttapp/parity/SystemPTTChannelUUIDTestsTest.kt",
+          "test": "testDifferentNetworksServersAndTalkgroupsDoNotShareChannelUUID",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testChannelUUIDSetsVersionFiveAndRFCVariantBits": {
+          "target": "platform/push/src/test/kotlin/com/nrlptt/pttapp/parity/SystemPTTChannelUUIDTestsTest.kt",
+          "test": "testChannelUUIDSetsVersionFiveAndRFCVariantBits",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/SystemPTTSettingsTests.swift": {
+      "task": "M15",
+      "methods": {
+        "testSystemPTTDefaultsToDisabledAndPersistsChoice": {
+          "target": "platform/push/src/test/kotlin/com/nrlptt/pttapp/parity/SystemPTTSettingsTestsTest.kt",
+          "test": "testSystemPTTDefaultsToDisabledAndPersistsChoice",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSystemPTTOnlyActivatesInBackground": {
+          "target": "platform/push/src/test/kotlin/com/nrlptt/pttapp/parity/SystemPTTSettingsTestsTest.kt",
+          "test": "testSystemPTTOnlyActivatesInBackground",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/TailToneTests.swift": {
+      "task": "M01",
+      "methods": {
+        "testMDCEncoderMatchesReferencePCMVectors": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testMDCEncoderMatchesReferencePCMVectors",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/TonePrimitivesTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.TonePrimitivesTest.xml",
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testSettingsRoundTripAndMDCIDValidation": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testSettingsRoundTripAndMDCIDValidation",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCustomAudioRoundTripAndEncoding": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testCustomAudioRoundTripAndEncoding",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testWAVImportConvertsToMono16kPCM": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testWAVImportConvertsToMono16kPCM",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/TonePrimitivesTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.TonePrimitivesTest.xml",
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testPreparedCacheReusesFramesAndRejectsStalePreparation": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testPreparedCacheReusesFramesAndRejectsStalePreparation",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/TonePrimitivesTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.TonePrimitivesTest.xml",
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testNetworkProfilesAreIndependentAndAMBEIsPrecomputed": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testNetworkProfilesAreIndependentAndAMBEIsPrecomputed",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMultipleClipsCanBeNamedSelectedAndSharedAcrossNetworks": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testMultipleClipsCanBeNamedSelectedAndSharedAcrossNetworks",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMultipleMDCAndDTMFClipsStoreIndependentValues": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testMultipleMDCAndDTMFClipsStoreIndependentValues",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testDTMFContentCanBeEditedAndGeneratesDualTonePCM": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testDTMFContentCanBeEditedAndGeneratesDualTonePCM",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCWClipsGeneratePersistentMorseAudioWithIndependentSpeedAndFrequency": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testCWClipsGeneratePersistentMorseAudioWithIndependentSpeedAndFrequency",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testCWToneHasSmoothZeroBoundariesAndNoDCOffset": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testCWToneHasSmoothZeroBoundariesAndNoDCOffset",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/TonePrimitivesTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.TonePrimitivesTest.xml",
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testWAVExportRoundTripsThroughAudioImporter": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testWAVExportRoundTripsThroughAudioImporter",
+          "status": "verified",
+          "android": [
+            "core/codec/src/test/kotlin/com/nrlptt/pttapp/codec/TonePrimitivesTest.kt"
+          ],
+          "evidence": [
+            "core/codec/build/test-results/testDebugUnitTest/TEST-com.nrlptt.pttapp.codec.TonePrimitivesTest.xml",
+            "core/codec/build/outputs/androidTest-results/connected/debug/TEST-NRL_API_35(AVD) - 15-_core_codec-.xml"
+          ]
+        },
+        "testManualMDCIDOverridesLoginIDAndCanBeCleared": {
+          "target": "core/codec/src/test/kotlin/com/nrlptt/pttapp/parity/TailToneTestsTest.kt",
+          "test": "testManualMDCIDOverridesLoginIDAndCanBeCleared",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/UDPNetworkInfoTests.swift": {
+      "task": "M05",
+      "methods": {
+        "testNetworkDescriptionPrioritizesWiFiThenCellular": {
+          "target": "core/network/src/test/kotlin/com/nrlptt/pttapp/parity/UDPNetworkInfoTestsTest.kt",
+          "test": "testNetworkDescriptionPrioritizesWiFiThenCellular",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    },
+    "Packages/PTTInfra/Tests/PTTInfraTests/UnifiedAudioMixerTests.swift": {
+      "task": "M02",
+      "methods": {
+        "testMultipleSourcesUseIndependentLevels": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testMultipleSourcesUseIndependentLevels",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testRecordPlaybackFinishesWithoutStoppingOtherSources": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testRecordPlaybackFinishesWithoutStoppingOtherSources",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testG711PacketKeepsDurationWhenResampledTo48kHz": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testG711PacketKeepsDurationWhenResampledTo48kHz",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testOpusPacketKeepsDurationWhenResampledTo48kHz": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testOpusPacketKeepsDurationWhenResampledTo48kHz",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testArbitraryG711PacketSizeKeepsDuration": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testArbitraryG711PacketSizeKeepsDuration",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testSoftwareMixerCombinesIndependentSources": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testSoftwareMixerCombinesIndependentSources",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testStoppedSourceDoesNotContributeToMix": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testStoppedSourceDoesNotContributeToMix",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAttachedMixerUsesSharedAudioUnitEngine": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testAttachedMixerUsesSharedAudioUnitEngine",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testGainDefaultsToUnityAndPersists": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testGainDefaultsToUnityAndPersists",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMuteDoesNotOverwriteConfiguredGain": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testMuteDoesNotOverwriteConfiguredGain",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testMixUsesConfiguredGain": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testMixUsesConfiguredGain",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testGainSupportsUpToTwoTimesAndClampsOutliers": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testGainSupportsUpToTwoTimesAndClampsOutliers",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        },
+        "testAttachedMixerProducesNonSilentAudioUnitBuffer": {
+          "target": "core/audio/src/test/kotlin/com/nrlptt/pttapp/parity/UnifiedAudioMixerTestsTest.kt",
+          "test": "testAttachedMixerProducesNonSilentAudioUnitBuffer",
+          "status": "pending",
+          "android": [],
+          "evidence": []
+        }
+      }
+    }
+  }
+}

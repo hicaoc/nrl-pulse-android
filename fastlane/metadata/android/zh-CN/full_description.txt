@@ -1,0 +1,18 @@
+NRL互联 Android 版是面向业余无线电爱好者的多协议语音客户端，支持 NRL、DMR 和 FMO 实时通联。
+
+【核心功能】
+• G.711、Opus、AMBE+ 与 FMO 语音
+• 五种 PTT 效果、六种接收频谱和电台风格界面
+• 房间、会议、SFU、DMR 组呼、在线台站与通联记录
+• Homebrew 多种预设、双时隙监听与 RadioID 查询
+• FMO 证书、MQTT、APRS 发现、信标及 QSO 确认
+• APRS 地图、轨迹、热区和台站详情
+• ESP32/NRL 设备管理、185 项 AT 指令控制台
+• 通过兼容 NRL 桥接设备远控 Yaesu FT-DX10
+• 耳机键、锁屏控制、桌面小部件、Wear OS 和 Android Auto
+
+使用发射功能须持有合法业余无线电执照，并遵守当地无线电法规和规范通联用语。FMO、DMR 和 FCM 功能需要兼容服务器及相应账号。
+
+技术支持：https://www.nrlptt.com
+
+73! BG4QG

@@ -1,0 +1,215 @@
+package com.nrlptt.pttapp.data
+
+import android.content.Context
+import com.nrlptt.pttapp.model.AppTab
+import com.nrlptt.pttapp.model.AppUiState
+import com.nrlptt.pttapp.model.AudioCodec
+import com.nrlptt.pttapp.model.DmrConfiguration
+import com.nrlptt.pttapp.model.DmrConfigurationJson
+import com.nrlptt.pttapp.model.DmrNetworkType
+import com.nrlptt.pttapp.model.GroupSortMode
+import com.nrlptt.pttapp.model.NetworkMode
+import com.nrlptt.pttapp.model.PttEffectType
+import com.nrlptt.pttapp.model.SpectrumStyle
+import com.nrlptt.pttapp.model.ServerProfile
+import com.nrlptt.pttapp.model.TailToneSelectionState
+import com.nrlptt.pttapp.model.VoiceStyle
+import com.nrlptt.pttapp.security.KeystoreAesGcmSecretStore
+import com.nrlptt.pttapp.security.SecretStore
+import com.nrlptt.pttapp.security.ServerCredentialStore
+
+class SettingsStore(context: Context, private val secrets: SecretStore = KeystoreAesGcmSecretStore(context)) {
+    private val preferences = context.getSharedPreferences("nrl_settings", Context.MODE_PRIVATE)
+    private val credentials = ServerCredentialStore(secrets)
+
+    init { migrateLegacySecrets() }
+
+    fun load(): AppUiState {
+        migrateLegacySecrets()
+        val defaults = AppUiState()
+        val host = preferences.getString("host", defaults.selectedServer.udpHost)!!
+        val api = preferences.getString("api", defaults.selectedServer.apiUrl)!!
+        val port = preferences.getInt("port", defaults.selectedServer.udpPort)
+        val server = ServerProfile(
+            id = "$host:$port", name = preferences.getString("server_name", defaults.selectedServer.name)!!,
+            apiUrl = api, udpHost = host, udpPort = port,
+        )
+        val network = runCatching { NetworkMode.valueOf(preferences.getString("network", "NRL")!!) }.getOrDefault(NetworkMode.NRL)
+        val style = runCatching { VoiceStyle.valueOf(preferences.getString("voice_style", "RADIO")!!) }.getOrDefault(VoiceStyle.RADIO)
+        val codec = runCatching { AudioCodec.valueOf(preferences.getString("codec", "G711")!!) }.getOrDefault(AudioCodec.G711)
+        val dmrPassword = secrets.get(DMR_NAMESPACE, "password")?.toString(Charsets.UTF_8) ?: "mmdvm"
+        val legacyDmr = DmrConfiguration(
+            callsign = preferences.getString("dmr_callsign", "N0CALL")!!,
+            dmrId = preferences.getInt("dmr_id", 0),
+            password = dmrPassword,
+            server = preferences.getString("dmr_server", "dmr.nrlptt.com")!!,
+            port = preferences.getInt("dmr_port", 62031),
+            networkType = DmrNetworkType.fromRaw(preferences.getString("dmr_network_type", "nrl-dmr")!!),
+            colorCode = preferences.getInt("dmr_color", 1),
+            slot = preferences.getInt("dmr_slot", 2),
+            slot1Talkgroup = preferences.getInt("dmr_tg1", 4601),
+            slot2Talkgroup = preferences.getInt("dmr_tg2", 46001),
+            slot1Name = preferences.getString("dmr_tg1_name", "中国")!!,
+            slot2Name = preferences.getString("dmr_tg2_name", "全国中文")!!,
+            dualSlotMonitor = preferences.getBoolean("dmr_dual", true),
+            essid = preferences.getInt("dmr_essid", 0),
+            module = preferences.getString("dmr_module", "")!!,
+            bmOptions = preferences.getString("dmr_bm_options", "")!!,
+        )
+        val dmr = preferences.getString("dmr_config_json", null)?.let { json ->
+            runCatching { DmrConfigurationJson.decode(json).copy(password = dmrPassword) }.getOrNull()
+        } ?: legacyDmr
+        val tones = NetworkMode.entries.associateWith {
+            TailToneSelectionState(
+                selectedClipId = preferences.getString("tone_${it.name}_id", "builtin-cw")!!,
+                enabled = preferences.getBoolean("tone_${it.name}_enabled", false),
+            )
+        }
+        return defaults.copy(
+            selectedNetwork = network,
+            selectedTab = runCatching { AppTab.valueOf(preferences.getString("tab", "VOICE")!!) }.getOrDefault(AppTab.VOICE),
+            selectedServer = server,
+            callsign = preferences.getString("callsign", "N0CALL")!!,
+            ssid = preferences.getInt("ssid", 115).let { if (it == 1) 115 else it },
+            username = preferences.getString("username", "")!!,
+            mdcIdentity = preferences.getString("mdc_identity", "")!!,
+            isGuestMode = preferences.getBoolean("guest", false),
+            savedLoginHosts = preferences.getStringSet("saved_login_hosts", emptySet()) ?: emptySet(),
+            savedPassword = credentials.password(host).orEmpty(),
+            draftMessage = preferences.getString("draft_message", "")!!,
+            voiceStyle = style,
+            pttEffect = PttEffectType.fromRaw(preferences.getString("ptt_effect_type", null)),
+            spectrumStyle = SpectrumStyle.fromRaw(preferences.getString("ptt_spectrum_style", null)),
+            groupSortMode = runCatching { GroupSortMode.valueOf(preferences.getString("group_sort", "BY_ID")!!) }.getOrDefault(GroupSortMode.BY_ID),
+            conferenceTheme = runCatching { com.nrlptt.pttapp.model.ConferenceTheme.valueOf(preferences.getString("conference_theme", "RADIO")!!) }.getOrDefault(com.nrlptt.pttapp.model.ConferenceTheme.RADIO),
+            txCodec = codec,
+            speakerVolume = preferences.getFloat("speaker_volume", 0.8f),
+            microphoneVolume = preferences.getFloat("microphone_volume", 1f),
+            speechRecognition = preferences.getBoolean("speech", false),
+            pttExpanded = preferences.getBoolean("ptt_expanded", false),
+            appLanguage = preferences.getString("app_language", "system") ?: "system",
+            speechLanguage = preferences.getString("speech_language", "zh-CN") ?: "zh-CN",
+            dmr = dmr,
+            fmoCallsign = preferences.getString("fmo_callsign", "")!!,
+            fmoSsid = preferences.getInt("fmo_ssid", 0),
+            locationSharing = preferences.getBoolean("location_sharing", false),
+            blockedCallsigns = preferences.getStringSet("blocked", emptySet()) ?: emptySet(),
+            tailToneSelections = tones,
+        )
+    }
+
+    fun save(state: AppUiState) {
+        secrets.put(DMR_NAMESPACE, "password", state.dmr.password.toByteArray())
+        preferences.edit()
+            .putString("network", state.selectedNetwork.name)
+            .putString("tab", state.selectedTab.name)
+            .putString("host", state.selectedServer.udpHost)
+            .putString("api", state.selectedServer.apiUrl)
+            .putInt("port", state.selectedServer.udpPort)
+            .putString("server_name", state.selectedServer.name)
+            .putString("callsign", state.callsign)
+            .putInt("ssid", state.ssid)
+            .putString("username", state.username)
+            .putString("mdc_identity", state.mdcIdentity)
+            .putBoolean("guest", state.isGuestMode)
+            .putString("voice_style", state.voiceStyle.name)
+            .putString("ptt_effect_type", state.pttEffect.rawValue)
+            .putString("ptt_spectrum_style", state.spectrumStyle.rawValue)
+            .putString("draft_message", state.draftMessage)
+            .putString("group_sort", state.groupSortMode.name)
+            .putString("conference_theme", state.conferenceTheme.name)
+            .putString("codec", state.txCodec.name)
+            .putFloat("speaker_volume", state.speakerVolume)
+            .putFloat("microphone_volume", state.microphoneVolume)
+            .putBoolean("speech", state.speechRecognition)
+            .putBoolean("ptt_expanded", state.pttExpanded)
+            .putString("app_language", state.appLanguage)
+            .putString("speech_language", state.speechLanguage)
+            .putString("dmr_callsign", state.dmr.callsign)
+            .putInt("dmr_id", state.dmr.dmrId)
+            .remove("dmr_password")
+            .putString("dmr_server", state.dmr.server)
+            .putString("dmr_config_json", DmrConfigurationJson.encode(state.dmr.copy(password = "")))
+            .putString("dmr_network_type", state.dmr.networkType.rawValue)
+            .putInt("dmr_color", state.dmr.colorCode)
+            .putInt("dmr_port", state.dmr.port)
+            .putInt("dmr_slot", state.dmr.slot)
+            .putInt("dmr_tg1", state.dmr.slot1Talkgroup)
+            .putInt("dmr_tg2", state.dmr.slot2Talkgroup)
+            .putString("dmr_tg1_name", state.dmr.slot1Name)
+            .putString("dmr_tg2_name", state.dmr.slot2Name)
+            .putInt("dmr_essid", state.dmr.essid)
+            .putString("dmr_module", state.dmr.module)
+            .putString("dmr_bm_options", state.dmr.bmOptions)
+            .putBoolean("dmr_dual", state.dmr.dualSlotMonitor)
+            .putString("fmo_callsign", state.fmoCallsign)
+            .putInt("fmo_ssid", state.fmoSsid)
+            .putBoolean("location_sharing", state.locationSharing)
+            .putStringSet("blocked", state.blockedCallsigns)
+            .apply {
+                state.tailToneSelections.forEach { (network, selection) ->
+                    putString("tone_${network.name}_id", selection.selectedClipId)
+                    putBoolean("tone_${network.name}_enabled", selection.enabled)
+                }
+            }
+            .apply()
+    }
+
+    fun token(host: String): String? = credentials.token(host)
+    fun shouldRestoreConnection(): Boolean = preferences.getBoolean("restore_connection", false)
+    fun setRestoreConnection(enabled: Boolean) {
+        preferences.edit().putBoolean("restore_connection", enabled).apply()
+    }
+    fun saveToken(host: String, token: String?) {
+        if (token == null) secrets.delete(credentialsNamespace(host), "token") else credentials.saveToken(host, token)
+        updateSavedLoginHosts(host)
+    }
+    fun password(host: String): String = credentials.password(host).orEmpty()
+    fun username(host: String): String = credentials.username(host).orEmpty()
+    fun saveCredentials(host: String, username: String, password: String, remember: Boolean) {
+        credentials.saveLogin(host, username, password, remember)
+        updateSavedLoginHosts(host)
+        preferences.edit().putString("username", username).apply()
+    }
+
+    fun clearCredentials(host: String) {
+        credentials.clear(host)
+        updateSavedLoginHosts(host)
+    }
+
+    private fun updateSavedLoginHosts(host: String) {
+        val hosts = preferences.getStringSet("saved_login_hosts", emptySet()).orEmpty().toMutableSet()
+        if (credentials.token(host) != null) {
+            hosts += host.trim().lowercase()
+        } else hosts -= host.trim().lowercase()
+        preferences.edit().putStringSet("saved_login_hosts", hosts).apply()
+    }
+
+    private fun migrateLegacySecrets() {
+        val snapshot = preferences.all
+        val editor = preferences.edit()
+        snapshot.forEach { (key, value) ->
+            val secret = value as? String ?: return@forEach
+            when {
+                key.startsWith("token_") -> {
+                    credentials.saveToken(key.removePrefix("token_"), secret)
+                    editor.remove(key)
+                }
+                key.startsWith("password_") -> {
+                    val host = key.removePrefix("password_")
+                    credentials.saveLogin(host, preferences.getString("username", "").orEmpty(), secret, secret.isNotEmpty())
+                    editor.remove(key)
+                }
+                key == "dmr_password" -> {
+                    secrets.put(DMR_NAMESPACE, "password", secret.toByteArray())
+                    editor.remove(key)
+                }
+            }
+        }
+        editor.commit()
+    }
+
+    private fun credentialsNamespace(host: String) = "nrl/${host.trim().lowercase()}"
+
+    private companion object { const val DMR_NAMESPACE = "dmr/config" }
+}

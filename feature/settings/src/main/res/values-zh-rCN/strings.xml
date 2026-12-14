@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NRL 互联</string>
+    <string name="s_0737939907dc3437">全部 100%%</string>
+    <string name="s_2cd0f3be8738a86c">取消</string>
+    <string name="s_191e5a44704c3464">听筒</string>
+    <string name="s_9decbf71e41ef0f5">扬声器</string>
+    <string name="s_7eb336e42cb5076b">自动</string>
+    <string name="s_9f6fee1aba17a565">语言</string>
+    <string name="s_217cfe7db1e3d10a">跟随系统</string>
+    <string name="s_b8784c8dd5636ff2">重试</string>
+    <string name="s_df53bb702b615c68">返回</string>
+    <string name="s_dc8edc3dabc4306d">离线语音转写</string>
+    <string name="s_dcf65d2ffa0be5f1">实时接收字幕</string>
+    <string name="s_792c91dc6d9eaab7">直接识别接收的语音，不占用麦克风</string>
+    <string name="s_88fec966ad8cd4ee">识别语言</string>
+    <string name="s_7f1f4d0f988c9d0d">简体中文</string>
+    <string name="s_fe90493ecda8f6f4">中文模型</string>
+    <string name="s_48e89bf2b68f9811">英文模型</string>
+    <string name="s_8f9d049dd84228dd">已安装</string>
+    <string name="s_e145619dafba34e0">删除模型</string>
+    <string name="s_7e37d3fa81209200">下载模型</string>
+    <string name="s_7dfb427ea5ffd229">音频设置</string>
+    <string name="s_191930a7367c43f3">系统音量</string>
+    <string name="s_20bf402e4f5473cf">输出路由</string>
+    <string name="s_2f3e745103d1f655">蓝牙 HFP</string>
+    <string name="s_b0ca5f9591312c27">蓝牙 A2DP</string>
+    <string name="s_14dfd9f9e3391d51">蓝牙音频模式</string>
+    <string name="s_4fc33334f6b82402">电话 HFP</string>
+    <string name="s_c11cb435a0b3c24e">普通 A2DP</string>
+    <string name="s_56538f9fbd987705">后台保持音频会话</string>
+    <string name="s_55a89f84e8408c21">播放混音</string>
+    <string name="s_8cec32705d612378">录音回放</string>
+    <string name="s_277baf810536dbd7">可用设备</string>
+    <string name="s_a4584ae50373af8a">Vosk %%1$s · 约 %%2$d MB</string>
+    <string name="s_d5c5906ec34f16e0">下载中 %%1$d%%</string>
+    <string name="s_e4f79903767acc4c">蓝牙协议：%%1$s</string>
+</resources>

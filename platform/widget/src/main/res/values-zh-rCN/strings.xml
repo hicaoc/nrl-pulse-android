@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_open">打开</string>
+    <string name="widget_talk">讲话</string>
+    <string name="widget_stop">结束</string>
+</resources>

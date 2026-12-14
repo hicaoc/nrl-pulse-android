@@ -1,0 +1,5 @@
+• Added foreground PTT, headset controls and FCM speaking alerts
+• Improved NRL, DMR and FMO network handoff and restoration
+• Added five PTT effects and six receive spectrum styles
+• Expanded Wear OS, Android Auto, device management and Yaesu control
+• Fixed audio cleanup, invalid push token removal and LAN AT encoding

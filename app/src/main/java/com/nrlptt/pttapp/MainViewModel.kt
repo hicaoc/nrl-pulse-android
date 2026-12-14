@@ -1,0 +1,3119 @@
+package com.nrlptt.pttapp
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.nrlptt.pttapp.audio.Mdc1200Encoder
+import com.nrlptt.pttapp.audio.MultipartyMixer
+import com.nrlptt.pttapp.audio.RecordPlayer
+import com.nrlptt.pttapp.audio.PlaybackStopHandle
+import com.nrlptt.pttapp.audio.BackgroundKeepAlive
+import com.nrlptt.pttapp.audio.AudioIdleReleaseController
+import com.nrlptt.pttapp.nrl.NrlBackgroundCoordinator
+import com.nrlptt.pttapp.conference.ConferenceAudioState
+import com.nrlptt.pttapp.conference.SfuAudioReceiver
+import com.nrlptt.pttapp.conference.SfuRecordTracker
+import com.nrlptt.pttapp.audio.PttAudioEngine
+import com.nrlptt.pttapp.platform.push.PttSessionService
+import com.nrlptt.pttapp.platform.push.PttKeyBindingStore
+import com.nrlptt.pttapp.platform.push.PttKeyBindingBus
+import com.nrlptt.pttapp.platform.push.PttSessionStore
+import com.nrlptt.pttapp.platform.push.ChannelStateController
+import com.nrlptt.pttapp.platform.push.ChannelDescriptor
+import com.nrlptt.pttapp.platform.push.ChannelIds
+import com.nrlptt.pttapp.platform.push.SystemPttBus
+import com.nrlptt.pttapp.platform.push.FcmTokenBus
+import com.nrlptt.pttapp.platform.push.FcmTokenStore
+import com.nrlptt.pttapp.platform.push.PushRegistration
+import com.nrlptt.pttapp.platform.push.PushRegistrationCoordinator
+import com.nrlptt.pttapp.platform.push.SharedPreferencesPushRegistrationStore
+import com.nrlptt.pttapp.platform.push.HttpPushTokenRepository
+import com.nrlptt.pttapp.audio.ToneGenerator
+import com.nrlptt.pttapp.audio.WavDecoder
+import com.nrlptt.pttapp.audio.speech.LiveTranscriptionSession
+import com.nrlptt.pttapp.audio.speech.SpeechLanguage
+import com.nrlptt.pttapp.audio.toPcm16
+import com.nrlptt.pttapp.codec.G711Codec
+import com.nrlptt.pttapp.codec.NativeAmbePlusCodec
+import com.nrlptt.pttapp.codec.NativeOpusCodec
+import com.nrlptt.pttapp.codec.FmoOpusCodec
+import com.nrlptt.pttapp.codec.OpusRecording
+import com.nrlptt.pttapp.data.AppRepositories
+import com.nrlptt.pttapp.data.FmoServerDirectoryStore
+import com.nrlptt.pttapp.location.AprsPacket
+import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppStateReducer
+import com.nrlptt.pttapp.model.AppUiState
+import com.nrlptt.pttapp.model.AudioCodec
+import com.nrlptt.pttapp.model.CallRecord
+import com.nrlptt.pttapp.model.ChatMessage
+import com.nrlptt.pttapp.model.ConnectionStatus
+import com.nrlptt.pttapp.model.FmoServerProbeStatus
+import com.nrlptt.pttapp.model.FmoUser
+import com.nrlptt.pttapp.model.LocationPeer
+import com.nrlptt.pttapp.model.NetworkMode
+import com.nrlptt.pttapp.model.displayName
+import com.nrlptt.pttapp.model.PttDevice
+import com.nrlptt.pttapp.model.PttGroup
+import com.nrlptt.pttapp.model.SpeakerLevel
+import com.nrlptt.pttapp.model.TailToneClip
+import com.nrlptt.pttapp.model.TailToneKind
+import com.nrlptt.pttapp.network.CallsMonitorState
+import com.nrlptt.pttapp.network.DmrAudioLifecycleState
+import com.nrlptt.pttapp.network.DmrDirectSession
+import com.nrlptt.pttapp.network.DmrForegroundAction
+import com.nrlptt.pttapp.network.DmrRecordTracker
+import com.nrlptt.pttapp.network.DmrRecordedTransmission
+import com.nrlptt.pttapp.network.aprs.AprsClient
+import com.nrlptt.pttapp.network.aprs.AprsClientConfiguration
+import com.nrlptt.pttapp.network.aprs.AprsConnectionState
+import com.nrlptt.pttapp.network.aprs.NrlAprsBeaconClient
+import com.nrlptt.pttapp.location.TrackSample
+import com.nrlptt.pttapp.yaesu.YaesuController
+import com.nrlptt.pttapp.yaesu.YaesuFavoriteStore
+import com.nrlptt.pttapp.model.CompanionSnapshot
+import com.nrlptt.pttapp.model.CompanionNetwork
+import com.nrlptt.pttapp.model.CompanionConnection
+import com.nrlptt.pttapp.model.CompanionAction
+import com.nrlptt.pttapp.model.CompanionUpdateGate
+import com.nrlptt.pttapp.widget.SnapshotStore
+import com.nrlptt.pttapp.widget.CompanionActionBus
+import com.nrlptt.pttapp.widget.NrlWidgetReceiver
+import com.nrlptt.pttapp.auto.CarRepository
+import com.nrlptt.pttapp.auto.CarRoom
+import com.nrlptt.pttapp.companion.WearAudioBus
+import com.nrlptt.pttapp.companion.WearBridge
+import com.nrlptt.pttapp.network.fmo.FmoQsoConfirmationStore
+import com.nrlptt.pttapp.network.fmo.FmoBeaconSender
+import com.nrlptt.pttapp.network.fmo.FmoCertificateBeaconCredentials
+import com.nrlptt.pttapp.network.fmo.FmoDiscoveredServer
+import com.nrlptt.pttapp.network.fmo.FmoProbeState
+import com.nrlptt.pttapp.network.fmo.FmoServerDirectory
+import com.nrlptt.pttapp.network.fmo.FmoServerProbeCoordinator
+import com.nrlptt.pttapp.network.fmo.FmoVoiceMode
+import com.nrlptt.pttapp.network.fmo.FmoVoiceSession
+import com.nrlptt.pttapp.network.mqtt.MqttClient
+import com.nrlptt.pttapp.network.mqtt.MqttConfiguration
+import com.nrlptt.pttapp.network.mqtt.MqttConnectionState
+import com.nrlptt.pttapp.network.mqtt.MqttCredentials
+import com.nrlptt.pttapp.network.HomebrewClient
+import com.nrlptt.pttapp.network.HomebrewConnectionState
+import com.nrlptt.pttapp.network.HomebrewNetworkMonitor
+import com.nrlptt.pttapp.network.SessionNetworkMonitor
+import com.nrlptt.pttapp.network.HomebrewServerConfiguration
+import com.nrlptt.pttapp.network.MonitorRoomTracker
+import com.nrlptt.pttapp.network.NrlAccessToken
+import com.nrlptt.pttapp.network.NrlApi
+import com.nrlptt.pttapp.network.NrlApiException
+import com.nrlptt.pttapp.network.NrlRestorePolicy
+import com.nrlptt.pttapp.network.NrlUdpClient
+import com.nrlptt.pttapp.network.NrlSession
+import com.nrlptt.pttapp.network.NrlTxToken
+import com.nrlptt.pttapp.nrl.NrlAudioReceiver
+import com.nrlptt.pttapp.codec.TailToneEncoder
+import com.nrlptt.pttapp.network.api.NrlApiClient as CoreNrlApiClient
+import com.nrlptt.pttapp.network.api.NrlOperation
+import com.nrlptt.pttapp.network.api.NrlManagementRepository
+import com.nrlptt.pttapp.network.api.ApiError
+import com.nrlptt.pttapp.network.local.NrlLocalDiscovery
+import com.nrlptt.pttapp.network.local.NrlLocalDevice
+import com.nrlptt.pttapp.network.local.NrlLocalHttpClient
+import com.nrlptt.pttapp.network.local.NrlLocalUdpClient
+import com.nrlptt.pttapp.network.local.NrlLocalTransport
+import com.nrlptt.pttapp.protocol.at.AtReplyParser
+import com.nrlptt.pttapp.protocol.at.AtCatalog
+import com.nrlptt.pttapp.network.radioid.DmrIdentityResolver
+import com.nrlptt.pttapp.network.toConnectionStatus
+import com.nrlptt.pttapp.auth.OidcConfiguration
+import com.nrlptt.pttapp.auth.OidcServerConfiguration
+import com.nrlptt.pttapp.protocol.HomebrewProtocol
+import com.nrlptt.pttapp.protocol.FmoBase64Url
+import com.nrlptt.pttapp.protocol.FmoProtocol
+import com.nrlptt.pttapp.protocol.FmoServerIdentity
+import com.nrlptt.pttapp.protocol.HomebrewConfiguration
+import com.nrlptt.pttapp.protocol.NrlPacket
+import com.nrlptt.pttapp.protocol.NrlPacketType
+import com.nrlptt.pttapp.security.fmo.FmoCertificateSlot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val repositories = AppRepositories(application)
+    private val api = NrlApi()
+    private val udp = NrlUdpClient()
+    private val nrlSession = NrlSession(udp)
+    private val monitor = (application as NrlApplication).callsMonitor
+    private val monitorTracker = MonitorRoomTracker()
+    private val homebrew = HomebrewClient()
+    private val homebrewNetworkMonitor = HomebrewNetworkMonitor(application, homebrew)
+    private var sessionNetworkMonitor: SessionNetworkMonitor? = null
+    private var networkReconnectJob: Job? = null
+    private val dmrSession = DmrDirectSession(homebrew)
+    private val dmrRecords = DmrRecordTracker()
+    private val dmrLifecycle = DmrAudioLifecycleState()
+    private var fmoAprs: AprsClient? = null
+    private var fmoMqtt: MqttClient? = null
+    private var fmoVoice: FmoVoiceSession? = null
+    private val fmoRecords = DmrRecordTracker()
+    private val fmoQso = FmoQsoConfirmationStore()
+    private var fmoRecordSpeaker = ""
+    private var fmoRxFrames = 0uL
+    private var fmoRxTimeout: Job? = null
+    private var fmoBeaconSender: FmoBeaconSender? = null
+    private var fmoServerSwitchJob: Job? = null
+    private var lastAprsPersistMs = 0L
+    private val fmoServerDirectory = FmoServerDirectory()
+    private val fmoDirectoryStore = FmoServerDirectoryStore(application, viewModelScope)
+    private val fmoProbeCoordinator = FmoServerProbeCoordinator(
+        identityProvider = { (application as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) },
+        certificateFingerprintProvider = { runCatching { (application as NrlApplication).fmoCertificateStore.load(FmoCertificateSlot.USER) }.getOrDefault(ByteArray(0)) },
+        configurationFactory = { server, identity ->
+            val store = (application as NrlApplication).fmoCertificateStore
+            val serverIdentity = FmoServerIdentity(
+                server.callsign,
+                server.uid ?: 0u,
+                server.host,
+                server.port.toULong(),
+                server.fingerprint ?: ByteArray(0),
+            )
+            MqttConfiguration(
+                host = server.host,
+                port = server.port,
+                identity = identity,
+                serverCallsign = server.callsign,
+                credentials = { role ->
+                    val password = FmoProtocol.mqttPassword(
+                        store.load(FmoCertificateSlot.USER),
+                        store.load(FmoCertificateSlot.INTERMEDIATE),
+                        FmoBase64Url.encode(store.load(FmoCertificateSlot.DEVICE_KEY)),
+                        serverIdentity,
+                        role,
+                        (System.currentTimeMillis() / 1000).toULong(),
+                    )
+                    MqttCredentials(identity.callsign, password)
+                },
+            )
+        },
+    )
+    private val nrlAprs = NrlAprsBeaconClient()
+    private var nrlAprsAutoJob: Job? = null
+    private val localDiscovery = NrlLocalDiscovery(application)
+    private val yaesu = YaesuController(sendRadioText = { text -> nrlSession.sendText(text) })
+    private val yaesuFavoriteStore = YaesuFavoriteStore(application)
+    private var yaesuSavedCodec: AudioCodec? = null
+    private val wearBridge = WearBridge(application)
+    private var wearTxJob: Job? = null
+    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false)
+    private val receiver = NrlAudioReceiver(
+        sink = { samples, rate ->
+            WearAudioBus.playback?.invoke(samples)
+            idleRelease?.cancel()
+            val current = _state.value
+            val speaker = current.activeSpeaker
+            if (current.currentGroup?.isConference == true && speaker != null) {
+                conferenceAudio.onAudio(speaker, samples, System.currentTimeMillis())
+            }
+            if (speaker == null || current.speakerLevels.none { it.id == speaker && it.muted }) audio.playTone(samples, rate)
+        },
+        onError = { error -> showError(error.message ?: "音频解码失败") },
+    )
+    private val recordPlayer = RecordPlayer((application as NrlApplication).audioEngine)
+    private var recordStopHandle: PlaybackStopHandle? = null
+    private var backgroundKeepAlive: BackgroundKeepAlive? = null
+    private var idleRelease: AudioIdleReleaseController? = null
+    private var isAppInBackground = false
+    private val backgroundCoordinator = NrlBackgroundCoordinator(viewModelScope, onTimeout = { stopAllConnections() })
+    private val conferenceAudio = ConferenceAudioState()
+    private val sfuMixer = MultipartyMixer(output = { samples, rate, _ -> audio.playTone(samples, rate) })
+    private val sfuReceiver = SfuAudioReceiver(sink = { speaker, samples -> sfuMixer.write(speaker, samples) })
+    private val sfuRecords = SfuRecordTracker()
+    private val g711 = G711Codec()
+    private var oidcConfiguration: OidcConfiguration? = null
+    private var oidcConfigurationHost = ""
+    private val companionStore = SnapshotStore(application)
+    private val companionGate = CompanionUpdateGate()
+    private val companionToken = UUID.randomUUID().toString()
+    private var companionGeneration = 0L
+    private var systemPttJob: Job? = null
+    private var systemPttGeneration = 0L
+    private var isChannelSyncing = false
+    private var channelSyncQueued = false
+    private var lastPushKey = ""
+    private val pushStore = SharedPreferencesPushRegistrationStore(application)
+    private val sessionStore = PttSessionStore(application)
+    private val pttKeyStore = PttKeyBindingStore(application)
+    private val channelController = ChannelStateController(object : ChannelStateController.Delegate {
+        override suspend fun stopTransmission() {
+            if (_state.value.isTransmitting) finishTransmission()
+        }
+        override suspend fun leave(channel: ChannelDescriptor) { sessionStore.save(null) }
+        override suspend fun join(channel: ChannelDescriptor) { sessionStore.save(channel) }
+    }, viewModelScope)
+
+    private val _state = MutableStateFlow(repositories.settings.load().copy(
+        isRestoring = true,
+        pttKeyBinding = pttKeyStore.load(),
+        softwarePttEnabled = pttKeyStore.isSoftwarePttEnabled(),
+    ))
+    val state = _state.asStateFlow()
+    private var speakerTimeout: Job? = null
+    private var receiveStartedAt: Long? = null
+    private var receiveSpeaker = ""
+    private var receiveCodec = "G.711"
+    private var receivePacket: NrlPacket? = null
+    private var receiveAudio = ByteArrayOutputStream()
+    private var transmitStartedAt = 0L
+    private var transmitCodec = "G.711"
+    private var transmitAudio = ByteArrayOutputStream()
+    private val transcriptionMutex = Mutex()
+    private var liveTranscription: LiveTranscriptionSession? = null
+    private var transcriptionOpusDecoder: NativeOpusCodec? = null
+    private var receiveRecordId = ""
+    private var receiveGeneration = 0L
+    private var pttToken: NrlTxToken? = null
+    private var pttRequestGeneration = 0L
+    private var tailJob: Job? = null
+    private var connectionJob: Job? = null
+    private val connectionMutex = Mutex()
+    private var receiveTranscriptFinal = ""
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            fmoProbeCoordinator.states.collect { states ->
+                val mapped = states.mapValues { (_, probe) ->
+                    when (probe) {
+                        FmoProbeState.Unknown -> FmoServerProbeStatus("unknown")
+                        FmoProbeState.Probing -> FmoServerProbeStatus("probing")
+                        FmoProbeState.Connectable -> FmoServerProbeStatus("connectable")
+                        is FmoProbeState.Untrusted -> FmoServerProbeStatus("untrusted", probe.reason)
+                        is FmoProbeState.Unavailable -> FmoServerProbeStatus("unavailable", probe.reason)
+                    }
+                }
+                update { it.copy(fmoServerProbeStates = mapped) }
+                if (_state.value.selectedNetwork == NetworkMode.FMO && fmoMqtt == null) {
+                    val firstConnectable = _state.value.fmoServers.firstOrNull { mapped[it.id]?.kind == "connectable" }
+                    if (firstConnectable != null) {
+                        val store = (getApplication<Application>() as NrlApplication).fmoCertificateStore
+                        val identity = runCatching { store.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
+                        if (identity != null) {
+                            update { it.copy(fmoServer = firstConnectable) }
+                            startFmoMqtt(firstConnectable, identity)
+                        }
+                    }
+                }
+            }
+        }
+        dmrSession.onPcm = { samples ->
+            WearAudioBus.playback?.invoke(samples)
+            audio.playDmr(samples)
+            dmrRecords.append(samples)
+            val level = pcmLevel(samples)
+            if (level > 0f) update { it.copy(audioLevel = level) }
+        }
+        dmrSession.onRxStart = { source, slot, talkgroup ->
+            saveDmrRecord(dmrRecords.start(source, slot, talkgroup, isSelf = false))
+            val radioId = (getApplication<Application>() as NrlApplication).radioIds.record(source.toInt())
+            val resolved = DmrIdentityResolver.resolve("", radioId).callsign
+            val speaker = if (resolved.isNotBlank()) "$resolved ($source)" else "DMR $source"
+            update { it.copy(activeSpeaker = speaker, audioLevel = 0.2f) }
+        }
+        dmrSession.onRxEnd = {
+            saveDmrRecord(dmrRecords.finish())
+            update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+        }
+        val initial = _state.value
+        _state.value = initial.copy(
+            records = repositories.history.loadRecords(),
+            messages = repositories.history.loadMessages(),
+            tailTones = repositories.tones.load(),
+            servers = repositories.customServers.load(),
+            hasAcceptedLegal = repositories.authStorage.isConsentAccepted(),
+        )
+        val storedToken = repositories.settings.token(initial.selectedServer.udpHost)
+        val validToken = storedToken?.takeUnless(NrlAccessToken::isExpired)
+        if (storedToken != null && validToken == null) repositories.settings.saveToken(initial.selectedServer.udpHost, null)
+        api.restoreToken(validToken)
+        if (validToken != null && !initial.isGuestMode) _state.value = _state.value.copy(isLoggedIn = true)
+        audio.microphoneGain = initial.microphoneVolume
+        update { it.copy(locationSettings = repositories.locationSettings.load(), locationSharing = repositories.locationSettings.load().sharingEnabled, nrlAprsSettings = repositories.locationSettings.loadNrlAprs()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repositories.location.pruneExpired()
+            val peers = repositories.location.loadPeers()
+            val tracks = repositories.location.loadTracks()
+            update { it.copy(peers = (it.peers + peers).distinctBy { peer -> peer.id }, tracks = tracks) }
+        }
+        syncFmoState()
+        val radioIds = (application as NrlApplication).radioIds
+        update { it.copy(radioIdSourceUrl = radioIds.sourceURLString) }
+        viewModelScope.launch {
+            radioIds.status.collect { status ->
+                update {
+                    it.copy(
+                        radioIdLastUpdated = status.lastUpdated,
+                        radioIdRecordCount = status.recordCount,
+                        isUpdatingRadioId = status.isUpdating,
+                        radioIdLastError = status.lastError,
+                        radioIdSourceUrl = radioIds.sourceURLString,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            yaesu.state.collect { radio -> update { it.copy(yaesu = radio) } }
+        }
+        update { it.copy(yaesuFavorites = yaesuFavoriteStore.load()) }
+        viewModelScope.launch {
+            WearAudioBus.commands.collect { start ->
+                if (start) startWearTransmission() else {
+                    wearTxJob?.cancel()
+                    if (_state.value.isTransmitting) finishTransmission()
+                }
+            }
+        }
+        viewModelScope.launch {
+            CompanionActionBus.actions.collect { action ->
+                when (action) {
+                    CompanionAction.Talk -> dispatch(AppAction.PttDown)
+                    CompanionAction.Stop -> dispatch(AppAction.PttUp)
+                    is CompanionAction.Join -> _state.value.groups.firstOrNull { it.id.toString() == action.destination || it.name == action.destination }?.let { dispatch(AppAction.JoinGroup(it)) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            PttKeyBindingBus.bindings.collect { binding -> dispatch(AppAction.CapturePttKey(binding)) }
+        }
+        viewModelScope.launch {
+            SystemPttBus.actions.collect(::handleSystemPttRequest)
+        }
+        viewModelScope.launch {
+            FcmTokenBus.tokens.collect { token -> syncPushRegistration(token) }
+        }
+        val fcmToken = FcmTokenStore(application).token
+        if (fcmToken.isNotBlank()) syncPushRegistration(fcmToken)
+        viewModelScope.launch {
+            localDiscovery.discovered.collect { devices -> update { it.copy(localDevices = devices) } }
+        }
+        viewModelScope.launch {
+            udp.connected.collect { connected ->
+                if (_state.value.selectedNetwork == NetworkMode.NRL) {
+                    update { it.copy(connectionStatus = if (connected) ConnectionStatus.CONNECTED else it.connectionStatus) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            homebrew.state.collect { status ->
+                val mapped = status.toConnectionStatus()
+                if (_state.value.selectedNetwork == NetworkMode.DMR) {
+                    if (status != HomebrewConnectionState.CONNECTED) {
+                        dmrLifecycle.stopPtt()
+                        audio.stopTransmission()
+                        saveDmrRecord(dmrRecords.finish())
+                        update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                    }
+                    update {
+                        it.copy(
+                            connectionStatus = mapped,
+                            errorMessage = if (status == HomebrewConnectionState.ERROR) homebrew.lastError.value else it.errorMessage,
+                        )
+                    }
+                }
+            }
+        }
+        viewModelScope.launch { udp.packets.collect(::handlePacket) }
+        viewModelScope.launch {
+            monitor.audio.collect { samples ->
+                val current = _state.value
+                if (current.selectedNetwork == NetworkMode.NRL && current.activeSpeaker == null) audio.playTone(samples, 8000)
+            }
+        }
+        viewModelScope.launch {
+            monitor.state.collect { monitorState ->
+                val current = _state.value
+                val selectedRoom = current.currentGroup?.let { group -> monitorState.rooms.values.firstOrNull { it.roomId == group.id } }
+                if (current.selectedNetwork == NetworkMode.NRL && selectedRoom != null && selectedRoom.roomKey !in monitorState.subscriptions) {
+                    monitor.subscribe(listOf(selectedRoom.roomKey))
+                }
+                monitorTracker.update(monitorState.rooms.values.toList(), System.currentTimeMillis())
+                update { state -> mergeMonitorState(state, monitorState) }
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(1000)
+                monitorTracker.update(monitor.state.value.rooms.values.toList(), System.currentTimeMillis())
+                conferenceAudio.prune(System.currentTimeMillis())
+                val activeIds = monitorTracker.slots().map { it.roomId }
+                if (_state.value.activeRoomIds != activeIds) update { it.copy(activeRoomIds = activeIds) }
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(50)
+                if (_state.value.currentGroup?.isConference == true) {
+                    val speakers = conferenceAudio.speakers().map { SpeakerLevel(it.id, it.level, it.speaking, it.muted) }
+                    update { it.copy(speakerLevels = speakers) }
+                } else if (_state.value.currentGroup?.isSfu == true) {
+                    val speakers = sfuReceiver.speakers(System.currentTimeMillis()).map { SpeakerLevel(it.id, it.level, it.speaking, it.muted) }
+                    update { it.copy(speakerLevels = speakers) }
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                if (_state.value.currentGroup?.isSfu == true) {
+                    sfuReceiver.tick(System.currentTimeMillis())
+                    finishSfuRecords()
+                } else receiver.tick()
+                delay(20)
+            }
+        }
+        refreshServers()
+        refreshOidcConfiguration()
+        if (_state.value.isLoggedIn) {
+            refreshGroups()
+            loadMyDevices()
+        }
+        refreshFmoIdentity()
+        val persistedFmoServers = fmoServerDirectory.load(fmoDirectoryStore.load())
+        if (persistedFmoServers.isNotEmpty()) {
+            val uiPersisted = persistedFmoServers.map { it.toUiModel() }
+            update { state ->
+                val selected = uiPersisted.firstOrNull { it.id == state.fmoServer.id } ?: uiPersisted.first()
+                state.copy(fmoServers = uiPersisted, fmoServer = selected)
+            }
+            viewModelScope.launch(Dispatchers.IO) { fmoProbeCoordinator.reconcile(persistedFmoServers) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(60_000)
+                val nowMs = System.currentTimeMillis()
+                if (fmoServerDirectory.pruneExpired(nowMs)) {
+                    val remaining = fmoServerDirectory.snapshot()
+                    fmoDirectoryStore.saveNow(remaining)
+                    syncFmoServerDirectory()
+                    fmoProbeCoordinator.reconcile(remaining)
+                }
+                val cutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
+                if (_state.value.fmoUsers.any { it.lastSeen in 1 until cutoff }) {
+                    update { state -> state.copy(fmoUsers = state.fmoUsers.filter { it.lastSeen == 0L || it.lastSeen >= cutoff }) }
+                }
+                repositories.location.pruneExpired(nowMs)
+                val peerCutoff = nowMs - com.nrlptt.pttapp.location.LocationRepository.DEFAULT_PEER_TTL_MS
+                if (_state.value.peers.any { !it.favorite && it.id != "self" && it.lastSeen in 1 until peerCutoff }) {
+                    update { state ->
+                        val kept = state.peers.filter { it.favorite || it.id == "self" || it.lastSeen == 0L || it.lastSeen >= peerCutoff }
+                        state.copy(peers = kept)
+                    }
+                }
+            }
+        }
+        if (NrlRestorePolicy.shouldRestore(
+                repositories.settings.shouldRestoreConnection(), initial.isGuestMode, validToken != null,
+            ) && initial.selectedNetwork == NetworkMode.NRL
+        ) connectCurrentNetwork()
+        else if (initial.selectedNetwork == NetworkMode.FMO) connectFmo()
+        update { it.copy(isRestoring = false) }
+        sessionNetworkMonitor = SessionNetworkMonitor(application, ::onSessionNetworkChange)
+    }
+
+    private fun onSessionNetworkChange(available: Boolean) {
+        val current = _state.value
+        if (current.selectedNetwork == NetworkMode.DMR || current.connectionStatus == ConnectionStatus.DISCONNECTED) return
+        companionGeneration++
+        if (current.isTransmitting) finishTransmission()
+        update { it.copy(connectionStatus = if (available) ConnectionStatus.CONNECTING else ConnectionStatus.ERROR,
+            statusMessage = if (available) "网络已切换，正在恢复" else "网络连接已断开，等待恢复") }
+        networkReconnectJob?.cancel()
+        if (!available) return
+        networkReconnectJob = viewModelScope.launch {
+            delay(400)
+            when (_state.value.selectedNetwork) {
+                NetworkMode.NRL -> {
+                    nrlSession.disconnect()
+                    monitor.disconnect()
+                    connectCurrentNetwork()
+                }
+                NetworkMode.FMO -> {
+                    fmoMqtt?.onNetworkChanged()
+                    fmoAprs?.connect()
+                }
+                NetworkMode.DMR -> Unit
+            }
+        }
+    }
+
+    fun dispatch(action: AppAction) {
+        var previous = _state.value
+        val reduced = _state.updateAndGet { current ->
+            previous = current
+            AppStateReducer.reduce(current, action)
+        }
+        if (sessionIdentity(previous) != sessionIdentity(reduced)) companionGeneration++
+        repositories.settings.save(reduced)
+        audio.microphoneGain = reduced.microphoneVolume
+        when (action) {
+            AppAction.StartPttKeyLearning -> pttKeyStore.setLearning(true)
+            AppAction.CancelPttKeyLearning -> pttKeyStore.setLearning(false)
+            is AppAction.CapturePttKey -> pttKeyStore.save(action.binding)
+            AppAction.ClearPttKeyBinding -> pttKeyStore.clearBinding()
+            is AppAction.SetSoftwarePttEnabled -> pttKeyStore.setSoftwarePttEnabled(action.enabled)
+            is AppAction.SelectTab -> {
+                if (action.tab == com.nrlptt.pttapp.model.AppTab.CONNECTIONS &&
+                    reduced.selectedNetwork == NetworkMode.NRL &&
+                    (reduced.isLoggedIn || reduced.isGuestMode) &&
+                    monitor.state.value.connection == com.nrlptt.pttapp.network.CallsMonitorConnection.DISCONNECTED
+                ) {
+                    monitor.connect(reduced.selectedServer.apiUrl, if (reduced.isGuestMode) null else api.token)
+                }
+                if (action.tab == com.nrlptt.pttapp.model.AppTab.LOCATION && fmoAprs == null) {
+                    connectFmoAprsOnly()
+                }
+            }
+            is AppAction.SelectNetwork -> {
+                stopAllConnections()
+                connectCurrentNetwork()
+            }
+            is AppAction.SelectServer -> selectServer()
+            AppAction.Connect -> connectCurrentNetwork()
+            AppAction.Disconnect -> stopAllConnections()
+            is AppAction.GuestLogin -> {
+                if (!reduced.hasAcceptedLegal) showError("请先同意用户协议和隐私政策")
+                else {
+                    api.restoreToken(null)
+                    connectCurrentNetwork()
+                }
+            }
+            is AppAction.Login -> login(action.username, action.password, action.remember)
+            AppAction.Logout -> {
+                stopAllConnections()
+                repositories.settings.clearCredentials(reduced.selectedServer.udpHost)
+                api.clearToken()
+                update { it.copy(savedPassword = "", savedLoginHosts = it.savedLoginHosts - reduced.selectedServer.udpHost.lowercase()) }
+            }
+            is AppAction.LogoutServer -> {
+                val hostKey = action.server.udpHost.lowercase()
+                repositories.settings.clearCredentials(action.server.udpHost)
+                if (previous.selectedServer.id == action.server.id) {
+                    stopAllConnections()
+                    api.clearToken()
+                    update { it.copy(savedPassword = "", savedLoginHosts = it.savedLoginHosts - hostKey) }
+                } else {
+                    update { it.copy(savedLoginHosts = it.savedLoginHosts - hostKey) }
+                }
+            }
+            is AppAction.SetLegalConsent -> {
+                getApplication<Application>().getSharedPreferences("auth", android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("consent", action.accepted).apply()
+            }
+            is AppAction.AddServer -> repositories.customServers.save(action.server)
+            is AppAction.UpdateServer -> {
+                if (action.originalId != action.server.id) repositories.customServers.delete(action.originalId)
+                repositories.customServers.save(action.server)
+                if (previous.selectedServer.id == action.originalId) selectServer()
+            }
+            is AppAction.DeleteServer -> {
+                repositories.customServers.delete(action.id)
+                if (previous.selectedServer.id == action.id) {
+                    stopAllConnections()
+                    api.clearToken()
+                    refreshOidcConfiguration()
+                }
+            }
+            AppAction.RefreshServers -> refreshServers()
+            AppAction.RefreshGroups -> refreshGroups()
+            AppAction.SendText -> {
+                val message = reduced.messages.lastOrNull()
+                if (message != null && previous.messages.size != reduced.messages.size && reduced.selectedNetwork == NetworkMode.NRL) {
+                    backgroundCoordinator.activity()
+                    idleRelease?.cancel()
+                    nrlSession.sendText(message.text)
+                }
+                persistHistory()
+            }
+            AppAction.PttDown -> startTransmission()
+            AppAction.PttUp -> finishTransmission()
+            is AppAction.JoinGroup -> {
+                backgroundCoordinator.activity()
+                stopRecordPlayback()
+                pttToken?.let(nrlSession::stopPtt)
+                pttToken = null
+                finishReceiving()
+                receiver.reset()
+                sfuReceiver.reset()
+                sfuRecords.reset()
+                if (action.group.isSfu) sfuMixer.start() else sfuMixer.teardown()
+                connectCurrentNetwork()
+                if (reduced.isLoggedIn) {
+                    changeDeviceGroup(previous.callsign, previous.ssid, action.group.id)
+                    loadGroupDevices(action.group.id)
+                }
+            }
+            AppAction.LeaveRoom -> stopAllConnections()
+            is AppAction.ToggleSpeakerMute -> {
+                val muted = reduced.speakerLevels.firstOrNull { it.id == action.speaker }?.muted ?: false
+                conferenceAudio.setMuted(action.speaker, muted)
+                sfuReceiver.setMuted(action.speaker, muted)
+            }
+            is AppAction.CreateGroup -> if (reduced.isAdmin) createGroup(action.name, action.type, action.note) else showError("需要管理员权限")
+            is AppAction.UpdateGroup -> updateGroup(action.group, action.name, action.type, action.note)
+            is AppAction.DeleteGroup -> deleteGroup(action.group)
+            is AppAction.SetDeviceMute -> setDeviceMute(action.device, action.groupId, action.receive, action.muted)
+            is AppAction.SendDeviceAt -> sendDeviceAt(action.device, action.command)
+            is AppAction.UpdateDevice -> updateDevice(action)
+            is AppAction.DeleteDevice -> deleteDevice(action.device)
+            AppAction.RefreshLocalDevices -> localDiscovery.start()
+            AppAction.RefreshMyDevices -> refreshMyDevices()
+            AppAction.RefreshAllDevices -> refreshAllDevices()
+            is AppAction.AddLocalDevice -> {
+                runCatching { NrlLocalDevice(host = action.host, port = action.port, isManual = true) }.onSuccess { device ->
+                    update { it.copy(localDevices = it.localDevices.filterNot { old -> old.id == device.id } + device) }
+                }.onFailure { showError(it.message ?: "设备地址无效") }
+            }
+            is AppAction.SendLocalAt -> sendLocalAt(action.device, action.command)
+            AppAction.RefreshAdmin -> refreshAdmin()
+            is AppAction.AdminMutate -> adminMutate(action)
+            is AppAction.UpdateProfile -> updateProfile(action)
+            is AppAction.ChangeProfilePassword -> changeProfilePassword(action.oldPassword, action.newPassword)
+            is AppAction.LoadGroupDetail -> loadGroupDevices(action.group.id)
+            is AppAction.JoinDeviceToGroup -> changeDeviceGroup(action.device.callsign, action.device.ssid, action.group.id)
+            is AppAction.ToggleMonitorRoom -> toggleMonitorRoom(action.group)
+            is AppAction.SetDmrConfiguration -> {
+                if (reduced.selectedNetwork == NetworkMode.DMR && reduced.dmr.isConfigured) connectDmr(reduced.dmr)
+            }
+            is AppAction.SetDmrSlot, AppAction.ToggleDmrDualSlot, is AppAction.SetDmrTalkgroup -> {
+                dmrSession.configureSlots(
+                    reduced.dmr.slot, reduced.dmr.slot1Talkgroup.toLong(), reduced.dmr.slot2Talkgroup.toLong(), reduced.dmr.dualSlotMonitor,
+                )
+            }
+            AppAction.UpdateRadioId -> viewModelScope.launch {
+                (getApplication<Application>() as NrlApplication).radioIds.updateNow()
+            }
+            is AppAction.SetRadioIdSource -> {
+                try {
+                    val database = (getApplication<Application>() as NrlApplication).radioIds
+                    database.setSourceURL(action.url)
+                    update { it.copy(radioIdSourceUrl = database.sourceURLString) }
+                } catch (error: Exception) { showError(error.message ?: "RadioID 地址无效") }
+            }
+            AppAction.ResetRadioIdSource -> {
+                val database = (getApplication<Application>() as NrlApplication).radioIds
+                database.resetSourceURL()
+                update { it.copy(radioIdSourceUrl = database.sourceURLString) }
+            }
+            is AppAction.ImportRadioId -> importRadioId(action.uri)
+            is AppAction.SelectFmoServer -> if (reduced.selectedNetwork == NetworkMode.FMO) {
+                fmoServerSwitchJob?.cancel()
+                fmoServerSwitchJob = viewModelScope.launch(Dispatchers.IO) {
+                    delay(400)
+                    if (_state.value.fmoServer.id == action.server.id) switchFmoMqtt(action.server)
+                }
+            }
+            is AppAction.RetryFmoServerProbe -> viewModelScope.launch(Dispatchers.IO) {
+                fmoServerDirectory.snapshot().firstOrNull { it.id == action.server.id }?.let {
+                    fmoProbeCoordinator.retry(it)
+                }
+            }
+            is AppAction.ToggleFmoFavorite -> {
+                fmoServerDirectory.toggleFavorite(action.server.id)
+                syncFmoServerDirectory()
+                fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
+            }
+            is AppAction.DeleteFmoServer -> viewModelScope.launch(Dispatchers.IO) {
+                fmoServerDirectory.delete(action.server.id)
+                syncFmoServerDirectory()
+                val snapshot = fmoServerDirectory.snapshot()
+                fmoDirectoryStore.saveNow(snapshot)
+                fmoProbeCoordinator.reconcile(snapshot)
+            }
+            AppAction.RefreshFmoAprs -> connectFmo()
+            AppAction.ToggleFmoMqtt -> viewModelScope.launch(Dispatchers.IO) {
+                if (fmoMqtt != null) {
+                    disconnectFmoMqtt()
+                } else {
+                    switchFmoMqtt(_state.value.fmoServer)
+                }
+            }
+            is AppAction.FmoLogin -> viewModelScope.launch {
+                val app = getApplication<Application>() as NrlApplication
+                app.fmoActivationFlow.login(action.username, action.password)
+                syncFmoState()
+                refreshFmoIdentity()
+            }
+            AppAction.FmoLogout -> {
+                (getApplication<Application>() as NrlApplication).fmoActivationFlow.logout()
+                syncFmoState()
+            }
+            AppAction.FmoRequestCertificate -> viewModelScope.launch {
+                val app = getApplication<Application>() as NrlApplication
+                app.fmoActivationFlow.requestCertificate()
+                syncFmoState()
+                refreshFmoIdentity()
+            }
+            AppAction.FmoPresentLogin -> {
+                (getApplication<Application>() as NrlApplication).fmoActivationFlow.presentLogin()
+                syncFmoState()
+            }
+            AppAction.FmoDismissLogin -> {
+                (getApplication<Application>() as NrlApplication).fmoActivationFlow.dismissLogin()
+                syncFmoState()
+            }
+            is AppAction.ImportFmoCertificate -> importFmoCertificate(action.slot, action.uri)
+            AppAction.DeleteFmoCertificates -> {
+                runCatching { (getApplication<Application>() as NrlApplication).fmoCertificateStore.deleteAll() }
+                    .onFailure { showError(it.message ?: "证书删除失败") }
+                disconnectFmoMqtt()
+                update { it.copy(fmoCallsign = "", fmoHasValidCertificate = false) }
+                fmoProbeCoordinator.reconcile(fmoServerDirectory.snapshot())
+            }
+            is AppAction.SendFmoQso -> sendFmoQso(action)
+            is AppAction.SendFmoBeacon -> sendFmoBeacon(action.configuration)
+            is AppAction.AddTailTone -> repositories.tones.save(reduced.tailTones)
+            is AppAction.DeleteTailTone -> {
+                repositories.tones.save(reduced.tailTones)
+                repositories.tones.deleteAudio(previous.tailTones.firstOrNull { it.id == action.clipId })
+            }
+            is AppAction.ImportTailTone -> importTailTone(action.uri)
+            is AppAction.SaveRecordedTailTone -> saveRecordedTailTone(action.samples, action.name)
+            is AppAction.PlayTailTone -> playTailTone(action.clip)
+            is AppAction.ShareTailTone -> shareTailTone(action.clip)
+            is AppAction.SendTailTone -> sendQuickTailTone(action.clip)
+            is AppAction.PlayRecord -> playRecord(action.record)
+            AppAction.StopRecordPlayback -> stopRecordPlayback()
+            is AppAction.TranscribeRecord -> transcribeRecord(action.record)
+            is AppAction.ReportRecord -> reportRecord(action.record, action.reason, action.details)
+            is AppAction.SetSpeechRecognition -> if (!action.enabled) cancelLiveTranscription()
+            AppAction.StartOidc -> startOidcLogin()
+            is AppAction.CompleteOidcToken -> completeOidcToken(action.token)
+            is AppAction.OidcError -> showError(action.message)
+            is AppAction.DeleteRecord, is AppAction.DeleteRecords, is AppAction.ClearHistory -> persistHistory()
+            is AppAction.ToggleFavorite -> _state.value.peers.firstOrNull { it.id == action.peerId }?.let { peer ->
+                viewModelScope.launch(Dispatchers.IO) { repositories.location.savePeer(peer) }
+            }
+            AppAction.OpenYaesu -> {
+                yaesuSavedCodec = reduced.txCodec.takeIf { it != AudioCodec.OPUS }
+                update { it.copy(txCodec = AudioCodec.OPUS) }
+                yaesu.attach()
+            }
+            AppAction.CloseYaesu -> closeYaesu()
+            is AppAction.YaesuCommand -> handleYaesuCommand(action)
+            AppAction.AddYaesuFavorite -> update {
+                it.copy(yaesuFavorites = yaesuFavoriteStore.add(it.yaesuFavorites, it.yaesu.frequencyHz, it.yaesu.mode))
+            }
+            is AppAction.DeleteYaesuFavorite -> update { it.copy(yaesuFavorites = yaesuFavoriteStore.delete(it.yaesuFavorites, action.id)) }
+            is AppAction.SelectYaesuFavorite -> {
+                yaesu.setFrequency(action.favorite.frequencyHz)
+                yaesu.setMode(action.favorite.mode)
+            }
+            is AppAction.SetLocationSettings -> repositories.locationSettings.save(action.settings)
+            is AppAction.ClearTrack -> viewModelScope.launch(Dispatchers.IO) { repositories.location.clearTrack(action.peerId) }
+            is AppAction.SetNrlAprsSettings -> {
+                repositories.locationSettings.saveNrlAprs(action.settings)
+                nrlAprsAutoJob?.cancel()
+                if (action.settings.enabled) {
+                    runCatching { nrlAprs.connect(action.settings) }.onFailure { showError(it.message ?: "APRS 配置无效") }
+                    nrlAprsAutoJob = viewModelScope.launch(Dispatchers.IO) {
+                        while (isActive) {
+                            delay(15_000)
+                            val current = _state.value.nrlAprsSettings
+                            val elapsed = nrlAprs.lastSentAt?.let { System.currentTimeMillis() / 1000 - it } ?: Long.MAX_VALUE
+                            if (current.enabled && elapsed >= maxOf(60, current.intervalSeconds)) {
+                                runCatching { nrlAprs.sendNow() }.onSuccess { update { it.copy(nrlAprsLastSent = System.currentTimeMillis() / 1000) } }
+                            }
+                        }
+                    }
+                } else nrlAprs.disconnect()
+            }
+            AppAction.SendNrlAprsBeacon -> viewModelScope.launch(Dispatchers.IO) {
+                runCatching { nrlAprs.sendNow() }.onSuccess { update { it.copy(nrlAprsLastSent = System.currentTimeMillis() / 1000) } }
+                    .onFailure { showError(it.message ?: "APRS 信标发送失败") }
+            }
+            is AppAction.ToggleTrack -> Unit
+            is AppAction.SetLocationSharing -> updateLocationSharing(reduced.locationSharing)
+            else -> Unit
+        }
+    }
+
+    private fun closeYaesu() {
+        if (_state.value.yaesu.isTransmitting) yaesu.setManualPtt(false)
+        yaesu.detach()
+        yaesuSavedCodec?.let { codec -> update { it.copy(txCodec = codec) } }
+        yaesuSavedCodec = null
+    }
+
+    private fun handleYaesuCommand(action: AppAction.YaesuCommand) {
+        when (action.operation) {
+            "frequency" -> yaesu.setFrequency(action.value.toLongOrNull() ?: return)
+            "mode" -> yaesu.setMode(action.value)
+            "param" -> yaesu.setParam(action.value, action.secondaryValue.toIntOrNull() ?: action.secondaryValue.toBooleanStrictOrNull() ?: action.secondaryValue)
+            "getParam" -> yaesu.getParam(action.value)
+            "ptt" -> {
+                val on = action.value.toBoolean()
+                yaesu.setManualPtt(on)
+                if (on) startTransmission() else finishTransmission()
+            }
+            "cat" -> yaesu.sendRawCat(action.value)
+            "tune" -> {
+                val range = _state.value.yaesu.frequencyRange.let { if (it.first > 0) it else 30_000L..56_000_000L }
+                val frequency = com.nrlptt.pttapp.yaesu.YaesuTuner.tune(_state.value.yaesu.frequencyHz, action.value, action.secondaryValue.toIntOrNull() ?: 0, range)
+                yaesu.setFrequency(frequency)
+            }
+        }
+    }
+
+    private fun startOidcLogin() {
+        if (!_state.value.hasAcceptedLegal) {
+            showError("请先同意用户协议和隐私政策")
+            return
+        }
+        update { it.copy(isLoggingIn = true) }
+        viewModelScope.launch {
+            try {
+                val server = _state.value.selectedServer
+                val configuration = oidcConfiguration?.takeIf { oidcConfigurationHost == server.apiUrl }
+                    ?: queryOidcConfiguration(server).first
+                if (configuration == null) {
+                    update { it.copy(oidcEnabled = false) }
+                    showError("当前服务器未启用 OIDC")
+                    return@launch
+                }
+                (getApplication<Application>() as NrlApplication).oidc.begin(configuration, serverOrigin = server.apiUrl)
+                update { it.copy(isLoggingIn = false) }
+            } catch (error: Exception) { showError(error.message ?: "OIDC 登录失败") }
+        }
+    }
+
+    private fun refreshOidcConfiguration() {
+        val server = _state.value.selectedServer
+        oidcConfiguration = null
+        oidcConfigurationHost = server.apiUrl
+        update { it.copy(oidcEnabled = false, oidcButtonName = "") }
+        viewModelScope.launch {
+            val presentation = runCatching { queryOidcPresentation(server) }.getOrNull() ?: return@launch
+            if (_state.value.selectedServer.apiUrl != server.apiUrl) return@launch
+            oidcConfiguration = presentation.configuration
+            oidcConfigurationHost = server.apiUrl
+            update { it.copy(oidcEnabled = presentation.enabled, oidcButtonName = presentation.buttonName) }
+        }
+    }
+
+    private suspend fun queryOidcPresentation(server: com.nrlptt.pttapp.model.ServerProfile): com.nrlptt.pttapp.auth.OidcServerPresentation {
+        val response = CoreNrlApiClient(server.apiUrl).call(NrlOperation.OIDC_CONFIG)
+        return OidcServerConfiguration.parse(response.json, server.apiUrl)
+    }
+
+    private suspend fun queryOidcConfiguration(server: com.nrlptt.pttapp.model.ServerProfile): Pair<OidcConfiguration?, String> {
+        val presentation = queryOidcPresentation(server)
+        return presentation.configuration to presentation.buttonName
+    }
+
+    private fun completeOidcToken(accessToken: String) {
+        viewModelScope.launch {
+            try {
+                val server = _state.value.selectedServer
+                val host = server.udpHost
+                repositories.settings.saveToken(host, accessToken)
+                api.restoreToken(accessToken)
+                val user = runCatching { api.userInfo(server) }.getOrNull()
+                val groups = runCatching { api.groups(server) }.getOrDefault(emptyList())
+                val savedGroup = _state.value.currentGroup
+                update {
+                    it.copy(
+                        isLoggedIn = true,
+                        isGuestMode = false,
+                        isLoggingIn = false,
+                        isAdmin = user?.let(::isAdminUser) ?: it.isAdmin,
+                        callsign = user?.optString("callsign")?.ifBlank { null } ?: it.callsign,
+                        ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
+                        dmrIdentity = user?.optString("dmrid") ?: it.dmrIdentity,
+                        mdcIdentity = user?.optString("mdcid", it.mdcIdentity) ?: it.mdcIdentity,
+                        groups = groups.ifEmpty { it.groups },
+                        currentGroup = groups.firstOrNull { g -> g.id == savedGroup?.id } ?: groups.firstOrNull() ?: it.currentGroup,
+                        savedLoginHosts = it.savedLoginHosts + host.lowercase(),
+                        connectionStatus = ConnectionStatus.DISCONNECTED,
+                    )
+                }
+                repositories.settings.save(_state.value)
+                loadMyDevices()
+                connectCurrentNetwork()
+            } catch (error: Exception) {
+                update { it.copy(isLoggingIn = false) }
+                showError(error.message ?: "OIDC 登录失败")
+            }
+        }
+    }
+
+    fun completeOidcCallback(callback: Uri) {
+        viewModelScope.launch {
+            try {
+                val tokens = (getApplication<Application>() as NrlApplication).oidc.complete(callback)
+                require(tokens.serverOrigin == _state.value.selectedServer.apiUrl) { "OIDC 服务器已切换，请重新登录" }
+                val host = _state.value.selectedServer.udpHost
+                repositories.settings.saveToken(host, tokens.accessToken)
+                api.restoreToken(tokens.accessToken)
+                update {
+                    it.copy(
+                        isLoggedIn = true, isGuestMode = false, isLoggingIn = false,
+                        savedLoginHosts = it.savedLoginHosts + host.lowercase(),
+                        connectionStatus = ConnectionStatus.DISCONNECTED,
+                    )
+                }
+                refreshGroups()
+                loadMyDevices()
+                connectCurrentNetwork()
+            } catch (error: Exception) { showError(error.message ?: "OIDC 登录失败") }
+        }
+    }
+
+    private fun login(username: String, password: String, remember: Boolean) {
+        if (!_state.value.hasAcceptedLegal) {
+            showError("请先同意用户协议和隐私政策")
+            return
+        }
+        if (username.isBlank() || password.isBlank()) {
+            showError("请输入用户名和密码")
+            return
+        }
+        val server = _state.value.selectedServer
+        update { it.copy(connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val token = api.login(server, username.trim(), password)
+                repositories.settings.saveToken(server.udpHost, token)
+                repositories.settings.saveCredentials(server.udpHost, username.trim(), password, remember)
+                val user = api.userInfo(server)
+                val groups = api.groups(server)
+                val savedGroup = _state.value.currentGroup
+                update {
+                    it.copy(
+                        isLoggedIn = true, isGuestMode = false, isLoggingIn = false, username = username.trim(),
+                        isAdmin = isAdminUser(user),
+                        savedPassword = if (remember) password else "",
+                        savedLoginHosts = it.savedLoginHosts + server.udpHost.lowercase(),
+                        callsign = user.optString("callsign", it.callsign), ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
+                        dmrIdentity = user.optString("dmrid"), mdcIdentity = user.optString("mdcid", it.mdcIdentity), groups = groups,
+                        currentGroup = groups.firstOrNull { group -> group.id == savedGroup?.id } ?: groups.firstOrNull(),
+                        connectionStatus = ConnectionStatus.DISCONNECTED,
+                    )
+                }
+                repositories.settings.save(_state.value)
+                loadMyDevices()
+                connectCurrentNetwork()
+            } catch (error: Exception) {
+                update { it.copy(isLoggingIn = false) }
+                showError(error.message ?: "登录失败")
+            }
+        }
+    }
+
+    fun handleSystemPttRequest(start: Boolean) {
+        val request = ++systemPttGeneration
+        systemPttJob?.cancel()
+        if (!start) {
+            if (_state.value.isTransmitting) dispatch(AppAction.PttUp)
+            return
+        }
+        if (_state.value.connectionStatus == ConnectionStatus.CONNECTED) {
+            dispatch(AppAction.PttDown)
+            return
+        }
+        repositories.settings.setRestoreConnection(true)
+        connectCurrentNetwork()
+        systemPttJob = viewModelScope.launch {
+            val connected = withTimeoutOrNull(15_000) {
+                state.filter { it.connectionStatus == ConnectionStatus.CONNECTED }.first()
+            }
+            if (connected != null && request == systemPttGeneration) dispatch(AppAction.PttDown)
+        }
+    }
+
+    private fun sessionIdentity(state: AppUiState): List<Any?> = listOf(
+        state.selectedNetwork, state.selectedServer.apiUrl, state.currentGroup?.id,
+        state.dmr.serverAddress, state.dmr.currentTalkgroup, state.fmoServer.host,
+    )
+
+    private fun syncSystemChannel() {
+        if (isChannelSyncing) { channelSyncQueued = true; return }
+        val current = _state.value
+        val channel = if (current.connectionStatus != ConnectionStatus.CONNECTED) null else when (current.selectedNetwork) {
+            NetworkMode.NRL -> current.currentGroup?.let { ChannelDescriptor(ChannelIds.nrl(current.selectedServer.apiUrl, it.id), it.name) }
+            NetworkMode.DMR -> ChannelDescriptor(ChannelIds.dmr(current.dmr.serverAddress, current.dmr.currentTalkgroup.toLong()), "DMR · TG${current.dmr.currentTalkgroup}")
+            NetworkMode.FMO -> ChannelDescriptor(ChannelIds.fmo(current.fmoServer.host), "FMO · ${current.fmoServer.name.ifBlank { current.fmoServer.host }}")
+        }
+        if (channel == channelController.state.value.active) return
+        isChannelSyncing = true
+        viewModelScope.launch {
+            try {
+                if (channel == null) channelController.deactivate() else channelController.activate(channel)
+            } catch (error: Exception) {
+                android.util.Log.w("PTT", "系统频道切换失败", error)
+            } finally {
+                isChannelSyncing = false
+                if (channelSyncQueued) { channelSyncQueued = false; syncSystemChannel() }
+            }
+        }
+    }
+
+    private fun syncPushRegistration(fcmToken: String = FcmTokenStore(getApplication<Application>()).token) {
+        val current = _state.value
+        val accessToken = api.token
+        val group = current.currentGroup
+        val eligible = current.selectedNetwork == NetworkMode.NRL && current.connectionStatus == ConnectionStatus.CONNECTED &&
+            current.isLoggedIn && !current.isGuestMode && group != null && fcmToken.isNotBlank() && !accessToken.isNullOrBlank()
+        if (!eligible) {
+            if (pushStore.load() != null && !accessToken.isNullOrBlank()) {
+                lastPushKey = ""
+                viewModelScope.launch(Dispatchers.IO) {
+                    val url = pushServiceUrl(current.selectedServer.apiUrl)
+                    runCatching { PushRegistrationCoordinator(pushStore, HttpPushTokenRepository(url)).deactivated(accessToken) }
+                }
+            }
+            return
+        }
+        val key = listOf(current.selectedServer.apiUrl, group!!.id, fcmToken, companionGeneration).joinToString(":")
+        if (key == lastPushKey) return
+        lastPushKey = key
+        val registration = PushRegistration(fcmToken, current.selectedServer.apiUrl,
+            ChannelIds.nrl(current.selectedServer.apiUrl, group.id), group.id.toString(), companionGeneration,
+            current.callsign, current.dmrIdentity)
+        viewModelScope.launch(Dispatchers.IO) {
+            val url = pushServiceUrl(current.selectedServer.apiUrl)
+            runCatching { PushRegistrationCoordinator(pushStore, HttpPushTokenRepository(url)).activated(registration, accessToken!!) }
+                .onFailure { android.util.Log.w("Push", "注册失败: ${it.message}") }
+        }
+    }
+
+    private fun pushServiceUrl(serverUrl: String): String = getApplication<Application>()
+        .getSharedPreferences("push_service", android.content.Context.MODE_PRIVATE)
+        .getString("url", serverUrl)!!.trimEnd('/')
+
+    private fun selectServer() {
+        val shouldResume = repositories.settings.shouldRestoreConnection()
+        stopAllConnections()
+        val current = _state.value
+        val host = current.selectedServer.udpHost
+        val hostKey = host.trim().lowercase()
+        val token = repositories.settings.token(host)
+            ?.takeUnless(NrlAccessToken::isExpired)
+        api.restoreToken(token)
+        if (token == null) repositories.settings.saveToken(host, null)
+        update {
+            it.copy(
+                isLoggedIn = token != null,
+                isGuestMode = if (token != null) false else it.isGuestMode,
+                isAdmin = false,
+                username = repositories.settings.username(host),
+                savedPassword = repositories.settings.password(host),
+                savedLoginHosts = if (token != null) it.savedLoginHosts + hostKey else it.savedLoginHosts - hostKey,
+                oidcEnabled = false,
+                oidcButtonName = "",
+                groups = emptyList(),
+                currentGroup = null,
+                playingRecordId = null,
+            )
+        }
+        repositories.settings.save(_state.value)
+        if (token != null) {
+            val targetServer = current.selectedServer
+            viewModelScope.launch {
+                runCatching { api.userInfo(targetServer) }.onSuccess { user ->
+                    if (_state.value.selectedServer.id == targetServer.id) {
+                        update {
+                            it.copy(
+                                isAdmin = isAdminUser(user),
+                                callsign = user.optString("callsign").ifBlank { it.callsign },
+                                dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
+                                mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
+                            )
+                        }
+                        repositories.settings.save(_state.value)
+                    }
+                }
+            }
+            refreshGroups()
+            loadMyDevices()
+        }
+        refreshOidcConfiguration()
+        if (shouldResume && (current.isGuestMode || token != null)) connectCurrentNetwork()
+    }
+
+    private fun refreshServers() {
+        update { it.copy(isLoadingServers = true) }
+        viewModelScope.launch {
+            runCatching { api.platformServers() }
+                .onSuccess { servers -> update { it.copy(servers = servers + it.servers.filter { server -> server.isCustom }, isLoadingServers = false) } }
+                .onFailure { error ->
+                    update { it.copy(isLoadingServers = false) }
+                    if (_state.value.servers.isEmpty()) update { it.copy(errorMessage = "服务器列表加载失败：${error.message}") }
+                }
+        }
+    }
+
+    private fun mergeMonitorState(state: com.nrlptt.pttapp.model.AppUiState, monitorState: CallsMonitorState): com.nrlptt.pttapp.model.AppUiState {
+        val activeIds = monitorTracker.slots().map { it.roomId }
+        val base = if (state.isGuestMode) {
+            monitorState.rooms.values.map { room ->
+                state.groups.firstOrNull { it.id == room.roomId } ?: PttGroup(room.roomId, room.roomName, room.roomType)
+            }
+        } else state.groups
+        return state.copy(
+            groups = base.map { group ->
+                val room = monitorState.rooms.values.firstOrNull { it.roomId == group.id }
+                if (room == null) group else group.copy(
+                    name = room.roomName.ifBlank { group.name }, type = room.roomType,
+                    onlineCount = room.onlineDevNumber, deviceCount = room.totalDevNumber,
+                    isActive = group.id in activeIds, lastSpeaker = room.speakerText,
+                )
+            },
+            activeRoomIds = activeIds,
+            liveSpeakingRoomIds = monitorState.rooms.values.filter { it.active }.map { it.roomId }.toSet(),
+            monitorConnected = monitorState.connection == com.nrlptt.pttapp.network.CallsMonitorConnection.CONNECTED,
+            monitorableRoomIds = monitorState.rooms.values.map { it.roomId }.toSet(),
+            monitorSubscriptions = monitorState.subscriptions,
+            monitoredRoomIds = monitorState.rooms.values.filter { it.roomKey in monitorState.subscriptions }.map { it.roomId }.toSet(),
+        )
+    }
+
+    private fun toggleMonitorRoom(group: PttGroup) {
+        val roomKey = monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey ?: return
+        if (roomKey in monitor.state.value.subscriptions) monitor.unsubscribe(listOf(roomKey)) else monitor.subscribe(listOf(roomKey))
+    }
+
+    private fun refreshGroups() {
+        val current = _state.value
+        if (current.isGuestMode) {
+            monitor.connect(current.selectedServer.apiUrl, null)
+            update { it.copy(isLoadingGroups = false) }
+            return
+        }
+        if (!current.isLoggedIn) {
+            update { it.copy(isLoadingGroups = false) }
+            return
+        }
+        update { it.copy(isLoadingGroups = true) }
+        viewModelScope.launch {
+            try {
+                val groups = api.groups(_state.value.selectedServer)
+                update { state ->
+                    state.copy(groups = groups, isLoadingGroups = false, currentGroup = groups.firstOrNull { it.id == state.currentGroup?.id } ?: state.currentGroup ?: groups.firstOrNull())
+                }
+            } catch (error: Exception) {
+                update { it.copy(isLoadingGroups = false) }
+                handleApiError(error)
+            }
+        }
+    }
+
+    private fun updateGroup(group: PttGroup, name: String, type: Int, note: String) {
+        if (!_state.value.isAdmin || name.isBlank()) return
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val response = repository.group(org.json.JSONObject().put("group_id", group.id.toString()))
+                val raw = response.json.optJSONObject("data")
+                    ?: com.nrlptt.pttapp.network.api.ApiModels.items(response.json).firstOrNull()
+                    ?: throw ApiError("Group not found")
+                raw.put("id", group.id).put("name", name.trim()).put("type", type).put("note", note.trim())
+                repository.updateGroup(raw)
+                refreshGroups()
+            } catch (error: Exception) {
+                handleApiError(error)
+            } finally { repository.close() }
+        }
+    }
+
+    private fun deleteGroup(group: PttGroup) {
+        if (!_state.value.isAdmin) return
+        if (_state.value.currentGroup?.id == group.id) stopAllConnections()
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                repository.deleteGroup(org.json.JSONObject().put("id", group.id))
+                refreshGroups()
+            } catch (error: Exception) {
+                handleApiError(error)
+            } finally { repository.close() }
+        }
+    }
+
+    private fun setDeviceMute(device: PttDevice, groupId: Int, receive: Boolean, muted: Boolean) {
+        val current = _state.value
+        if (!current.isAdmin && current.myDevices.none { it.callsign == device.callsign && it.ssid == device.ssid }) return
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(current.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                repository.mutateDevice(org.json.JSONObject().put("callsign", device.callsign).put("ssid", device.ssid)) { raw ->
+                    val bit = if (receive) 1 else 2
+                    val status = raw.optInt("status")
+                    raw.put("status", if (muted) status or bit else status and bit.inv())
+                }
+                loadGroupDevices(groupId)
+            } catch (error: Exception) {
+                handleApiError(error)
+            } finally { repository.close() }
+        }
+    }
+
+    private fun sendDeviceAt(device: PttDevice, command: String) {
+        val current = _state.value
+        if (command.isBlank() || (!current.isAdmin && current.myDevices.none { it.callsign == device.callsign && it.ssid == device.ssid })) return
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(current.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val trimmed = command.trim()
+                val full = if (trimmed.uppercase().startsWith("AT+")) trimmed else "AT+$trimmed"
+                val eq = full.indexOf('=')
+                val atCmd = (if (eq >= 0) full.substring(0, eq) else full).uppercase()
+                val atData = if (eq >= 0) full.substring(eq + 1) else ""
+                val atType = if (atData == "?" || atCmd == "AT+READ") 1 else 2
+                val query = org.json.JSONObject().put("callsign", device.callsign).put("ssid", device.ssid)
+                val beforeAt = runCatching {
+                    repository.devices(NrlOperation.DEVICE_GET, query).firstOrNull()?.raw?.optJSONObject("last_atcommand")?.toString()
+                }.getOrNull()
+                val response = repository.sendAt(org.json.JSONObject()
+                    .put("callsign", device.callsign).put("ssid", device.ssid)
+                    .put("atcommand", atCmd).put("data", atData)
+                    .put("type", atType))
+                val data = response.json.optJSONObject("data")
+                var reply = data?.optString("response")?.ifBlank { null }
+                    ?: data?.optString("message")?.ifBlank { null }
+                if (reply == null) {
+                    repeat(10) {
+                        delay(600)
+                        val latest = runCatching {
+                            repository.devices(NrlOperation.DEVICE_GET, query).firstOrNull()?.raw?.optJSONObject("last_atcommand")
+                        }.getOrNull()
+                        if (latest != null && latest.toString() != beforeAt) {
+                            val atmap = latest.optJSONObject("atmap")
+                            reply = if (atmap != null && atmap.length() > 0) {
+                                buildList {
+                                    for (key in atmap.keys()) add("$key=${atmap.optString(key)}")
+                                }.sorted().joinToString("\n")
+                            } else latest.toString()
+                            return@repeat
+                        }
+                    }
+                }
+                val finalReply = reply ?: response.json.optString("message").ifBlank { "OK" }
+                val safeReply = AtReplyParser.redact(finalReply)
+                val identity = "${device.callsign}-${device.ssid}"
+                update {
+                    it.copy(
+                        deviceAtReplies = it.deviceAtReplies + (identity to safeReply),
+                        deviceAtHistories = it.deviceAtHistories + (identity to (it.deviceAtHistories[identity].orEmpty() + AtReplyParser.redact(command)).takeLast(100)),
+                    )
+                }
+            } catch (error: Exception) {
+                handleApiError(error)
+            } finally { repository.close() }
+        }
+    }
+
+    private fun updateDevice(action: AppAction.UpdateDevice) {
+        if (action.priority !in 0..255) return showError("优先级必须为 0–255")
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                repository.mutateDevice(org.json.JSONObject().put("callsign", action.device.callsign).put("ssid", action.device.ssid)) {
+                    it.put("name", action.name)
+                        .put("qth", action.qth)
+                        .put("dmrid", action.dmrId.trim().toIntOrNull() ?: 0)
+                        .put("priority", action.priority)
+                }
+                loadMyDevices()
+                _state.value.currentGroup?.let { loadGroupDevices(it.id) }
+            } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
+        }
+    }
+
+    private fun deleteDevice(device: PttDevice) {
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val query = org.json.JSONObject().put("callsign", device.callsign).put("ssid", device.ssid)
+                val resolvedId = if (device.id > 0) device.id else runCatching {
+                    repository.devices(NrlOperation.DEVICE_QUERY, query).firstOrNull()?.raw?.optInt("id") ?: 0
+                }.getOrDefault(0)
+                repository.deleteDevice(org.json.JSONObject()
+                    .put("id", resolvedId)
+                    .put("callsign", device.callsign)
+                    .put("ssid", device.ssid)
+                    .put("name", device.name)
+                    .put("status", device.status))
+                loadMyDevices()
+                _state.value.currentGroup?.let { loadGroupDevices(it.id) }
+            } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
+        }
+    }
+
+    private fun sendLocalAt(device: NrlLocalDevice, command: String) {
+        val ownDevice = device.callsign.isBlank() || _state.value.myDevices.any { it.callsign == device.callsign && it.ssid == device.ssid }
+        if (!ownDevice && AtCatalog.isSensitive(command)) return showError("不能查看其他设备的 Wi-Fi 凭据")
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val reply = if (device.transport == NrlLocalTransport.UDP) NrlLocalUdpClient().sendAt(device.host, 60050, command)
+                else NrlLocalHttpClient().sendAt(device.host, device.port, device.atPath, command)
+                update { it.copy(localAtReplies = it.localAtReplies + (device.id to AtReplyParser.redact(reply))) }
+            } catch (error: Exception) { showError(error.message ?: "局域网 AT 发送失败") }
+        }
+    }
+
+    private fun refreshMyDevices() {
+        val current = _state.value
+        if (!current.isLoggedIn) return
+        update { it.copy(isLoadingDevices = true) }
+        viewModelScope.launch {
+            try {
+                val list = api.myDevices(current.selectedServer)
+                update { it.copy(myDevices = list, isLoadingDevices = false) }
+            } catch (error: Exception) {
+                update { it.copy(isLoadingDevices = false) }
+                handleApiError(error)
+            }
+        }
+    }
+
+    private fun refreshAllDevices() {
+        val current = _state.value
+        if (!current.isLoggedIn || !current.isAdmin) return
+        update { it.copy(isLoadingDevices = true) }
+        viewModelScope.launch {
+            try {
+                val list = api.allDevices(current.selectedServer)
+                update { it.copy(allDevices = list, isLoadingDevices = false) }
+            } catch (error: Exception) {
+                update { it.copy(isLoadingDevices = false) }
+                handleApiError(error)
+            }
+        }
+    }
+
+    private fun refreshAdmin() {
+        if (!_state.value.isAdmin) return
+        update { it.copy(isLoadingAdmin = true) }
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val users = runCatching { repository.users() }.getOrElse { _state.value.adminUsers }
+                val registrations = runCatching { repository.registrations() }.getOrElse { _state.value.adminRegistrations }
+                val nodes = runCatching { repository.nodes() }.getOrElse { _state.value.adminNodes }
+                update { it.copy(adminUsers = users, adminRegistrations = registrations, adminNodes = nodes, isLoadingAdmin = false) }
+            } catch (error: Exception) {
+                update { it.copy(isLoadingAdmin = false) }
+                handleApiError(error)
+            } finally { repository.close() }
+        }
+    }
+
+    private fun adminMutate(action: AppAction.AdminMutate) {
+        if (!_state.value.isAdmin) return
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val existing = when {
+                    action.operation.startsWith("user_update") -> _state.value.adminUsers.firstOrNull { it.id == action.id }?.raw
+                    action.operation.startsWith("node_update") -> _state.value.adminNodes.firstOrNull { it.id == action.id }?.raw
+                    action.operation.startsWith("registration_add") -> _state.value.adminRegistrations.firstOrNull { it.id == action.id }?.raw
+                    else -> null
+                }
+                val body = existing?.let { org.json.JSONObject(it.toString()) } ?: org.json.JSONObject()
+                if (action.id > 0) body.put("id", action.id)
+                val stringOnlyKeys = setOf("password", "phone", "username", "callsign", "name", "note", "dns_name", "ip_addr", "udp_port", "Address", "Mail", "license_path", "op_cert_path")
+                action.fields.forEach { (key, value) ->
+                    when {
+                        key == "roles" -> {
+                            val arr = org.json.JSONArray()
+                            value.removePrefix("[").removeSuffix("]").split(",")
+                                .map { it.trim().trim('"') }
+                                .filter { it.isNotBlank() }
+                                .forEach(arr::put)
+                            body.put(key, arr)
+                        }
+                        key in stringOnlyKeys -> body.put(key, value)
+                        else -> body.put(key, value.toIntOrNull() ?: value)
+                    }
+                }
+                when (action.operation) {
+                    "user_create" -> repository.createUser(body)
+                    "user_update" -> repository.updateUser(body)
+                    "user_delete" -> repository.deleteUser(body)
+                    "registration_add" -> repository.addRegistration(body)
+                    "registration_delete" -> repository.deleteRegistration(body)
+                    "node_create" -> repository.createNode(body)
+                    "node_update" -> repository.updateNode(body)
+                    "node_delete" -> repository.deleteNode(body)
+                    else -> throw IllegalArgumentException("未知管理操作")
+                }
+                refreshAdmin()
+            } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
+        }
+    }
+
+    private fun updateProfile(action: AppAction.UpdateProfile) {
+        if (action.callsign.isBlank() || action.dmrId.toIntOrNull()?.let { it !in 0..0xffffff } == true) return showError("个人资料格式无效")
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val current = repository.userInfo() ?: org.json.JSONObject()
+                current.put("callsign", action.callsign).put("ssid", action.ssid).put("dmrid", action.dmrId).put("mdcid", action.mdcId)
+                repository.updateUser(current)
+            } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
+        }
+    }
+
+    private fun changeProfilePassword(oldPassword: String, newPassword: String) {
+        if (oldPassword.isBlank() || newPassword.length < 6) return showError("新密码至少 6 位")
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token })
+            try {
+                val user = repository.userInfo() ?: throw IllegalStateException("无法获取用户信息")
+                val userId = user.optInt("id")
+                require(userId > 0) { "无效用户 ID" }
+                repository.changePassword(org.json.JSONObject().put("id", userId).put("password", newPassword))
+                repositories.settings.saveCredentials(_state.value.selectedServer.udpHost, _state.value.username, newPassword, true)
+                update { it.copy(savedPassword = newPassword) }
+            } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
+        }
+    }
+
+    private fun createGroup(name: String, type: Int, note: String) {
+        if (name.isBlank()) { showError("请输入群组名称"); return }
+        viewModelScope.launch {
+            try {
+                api.createGroup(_state.value.selectedServer, name.trim(), type, note.trim())
+                refreshGroups()
+            } catch (error: Exception) { handleApiError(error) }
+        }
+    }
+
+    private fun isAdminUser(user: org.json.JSONObject): Boolean {
+        val roles = user.optJSONArray("roles")
+        if (roles != null) {
+            for (index in 0 until roles.length()) {
+                if (roles.optString(index).lowercase() in setOf("admin", "super")) return true
+            }
+        }
+        return user.optString("role").lowercase() in setOf("admin", "super") ||
+            user.optInt("is_admin", user.optInt("admin")) == 1 ||
+            user.optInt("role") == 1
+    }
+
+    private fun loadMyDevices() {
+        viewModelScope.launch {
+            runCatching {
+                val server = _state.value.selectedServer
+                api.userInfo(server) to api.myDevices(server)
+            }.onSuccess { (user, devices) ->
+                update {
+                    it.copy(
+                        myDevices = devices,
+                        isAdmin = isAdminUser(user),
+                        callsign = user.optString("callsign", it.callsign),
+                        ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
+                        dmrIdentity = user.optString("dmrid", it.dmrIdentity),
+                        mdcIdentity = user.optString("mdcid", it.mdcIdentity),
+                    )
+                }
+            }.onFailure(::handleApiError)
+        }
+    }
+
+    private fun changeDeviceGroup(callsign: String, ssid: Int, groupId: Int) {
+        val server = _state.value.selectedServer
+        viewModelScope.launch {
+            val repository = NrlManagementRepository(CoreNrlApiClient(server.apiUrl).apply { token = api.token })
+            try {
+                repository.mutateDevice(org.json.JSONObject().put("callsign", callsign).put("ssid", ssid)) {
+                    it.put("group_id", groupId)
+                }
+                loadGroupDevices(groupId)
+                loadMyDevices()
+            } catch (error: Exception) {
+                handleApiError(error)
+            } finally {
+                repository.close()
+            }
+        }
+    }
+
+    private fun loadGroupDevices(groupId: Int) {
+        viewModelScope.launch {
+            runCatching {
+                val client = CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token }
+                NrlManagementRepository(client).use { repository ->
+                    repository.devices(NrlOperation.GROUP_GET, org.json.JSONObject().put("group_id", groupId.toString()))
+                        .map {
+                            PttDevice(
+                                callsign = it.callsign, ssid = it.ssid, name = it.name, dmrId = it.dmrId,
+                                qth = it.qth, model = it.model, isOnline = it.online,
+                                status = it.raw.optInt("status"), groupId = it.raw.optInt("group_id"),
+                            )
+                        }
+                }
+            }
+                .onSuccess { devices -> update { it.copy(devices = devices) } }
+                .onFailure(::handleApiError)
+        }
+    }
+
+    private fun com.nrlptt.pttapp.model.DmrConfiguration.toHomebrewConfiguration(): HomebrewServerConfiguration {
+        val mappedEssid = HomebrewProtocol.essid(dmrId.toLong(), essid)
+        return HomebrewServerConfiguration(
+            host = server, port = port, essid = mappedEssid, password = password, callsign = callsign,
+            colorCode = colorCode, options = bmOptions,
+            protocol = HomebrewConfiguration(
+                essid = mappedEssid, callsign = callsign, colorCode = colorCode,
+                location = "Android", description = "NRL Android",
+            ),
+        )
+    }
+
+    private fun connectDmr(configuration: com.nrlptt.pttapp.model.DmrConfiguration) {
+        dmrLifecycle.activate()
+        viewModelScope.launch { (getApplication<Application>() as NrlApplication).radioIds.updateIfStale() }
+        dmrSession.connect(
+            configuration.toHomebrewConfiguration(), configuration.dmrId.toLong(), configuration.currentTalkgroup.toLong(),
+            configuration.slot, configuration.colorCode,
+        )
+        dmrSession.configureSlots(
+            configuration.slot, configuration.slot1Talkgroup.toLong(), configuration.slot2Talkgroup.toLong(), configuration.dualSlotMonitor,
+        )
+    }
+
+    private fun connectCurrentNetwork() {
+        val current = _state.value
+        when (current.selectedNetwork) {
+            NetworkMode.NRL -> {
+                if (!current.isGuestMode && !current.isLoggedIn) return
+                if (current.isLoggedIn && api.token?.let(NrlAccessToken::isExpired) == true) {
+                    handleApiError(NrlApiException("登录已过期，请重新登录", true))
+                    return
+                }
+                update { it.copy(connectionStatus = ConnectionStatus.CONNECTING, statusMessage = "连接中") }
+                connectionJob?.cancel()
+                connectionJob = viewModelScope.launch(Dispatchers.IO) {
+                    connectionMutex.withLock {
+                        try {
+                            nrlSession.connect(current.selectedServer.udpHost, current.selectedServer.udpPort, current.callsign, current.ssid)
+                            ensureActive()
+                            backgroundCoordinator.activity()
+                            repositories.settings.setRestoreConnection(true)
+                            val roomKey = current.currentGroup?.let { group -> monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey }
+                            monitor.connect(current.selectedServer.apiUrl, if (current.isGuestMode) null else api.token)
+                            monitor.setSubscriptions(listOfNotNull(roomKey))
+                            if (current.currentGroup?.isSfu == true) sfuMixer.start()
+                            getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            nrlSession.disconnect()
+                            throw error
+                        } catch (error: Exception) {
+                            android.util.Log.e("NRL", "Connection failed", error)
+                            showError("NRL 连接失败：${error.message ?: error.javaClass.simpleName}")
+                        }
+                    }
+                }
+            }
+            NetworkMode.DMR -> {
+                if (current.dmr.isConfigured) connectDmr(current.dmr)
+                else update { it.copy(connectionStatus = ConnectionStatus.DISCONNECTED) }
+            }
+            NetworkMode.FMO -> connectFmo()
+        }
+    }
+
+    private fun stopAllConnections() {
+        companionGeneration++
+        connectionJob?.cancel()
+        connectionJob = null
+        networkReconnectJob?.cancel()
+        repositories.settings.setRestoreConnection(false)
+        backgroundCoordinator.foreground()
+        stopRecordPlayback()
+        idleRelease?.close()
+        idleRelease = null
+        backgroundKeepAlive?.stop()
+        backgroundKeepAlive = null
+        pttRequestGeneration++
+        wearTxJob?.cancel()
+        wearBridge.sendStop()
+        tailJob?.cancel()
+        pttToken = null
+        receiver.reset()
+        sfuReceiver.reset()
+        sfuRecords.reset()
+        sfuMixer.teardown()
+        conferenceAudio.reset()
+        speakerTimeout?.cancel()
+        audio.stopTransmission()
+        audio.stopPlayback()
+        audio.resetOpusDecoder()
+        transcriptionOpusDecoder?.close()
+        transcriptionOpusDecoder = null
+        cancelLiveTranscription()
+        if (_state.value.showYaesu) {
+            closeYaesu()
+            update { it.copy(showYaesu = false) }
+        }
+        nrlSession.disconnect()
+        monitor.disconnect()
+        saveDmrRecord(dmrRecords.finish())
+        dmrLifecycle.deactivate()
+        dmrSession.disconnect()
+        closeFmoRuntime()
+        runCatching { getApplication<Application>().stopService(Intent(getApplication(), PttSessionService::class.java)) }
+        update { it.copy(isTransmitting = false, activeSpeaker = null, audioLevel = 0f, connectionStatus = ConnectionStatus.DISCONNECTED, roomJoinedAt = null, speakerLevels = emptyList()) }
+    }
+
+    private fun aprsStateLabel(state: AprsConnectionState): String = when (state) {
+        AprsConnectionState.DISCONNECTED -> "未连接"
+        AprsConnectionState.CONNECTING -> "连接中"
+        AprsConnectionState.CONNECTED -> "已连接"
+        AprsConnectionState.LISTEN_ONLY -> "只读监听"
+        AprsConnectionState.VERIFIED -> "已验证"
+        AprsConnectionState.RECONNECTING -> "重连中"
+    }
+
+    private fun FmoDiscoveredServer.toUiModel() = com.nrlptt.pttapp.model.FmoServer(
+        id = id,
+        name = name.ifBlank { callsign },
+        callsign = callsign,
+        host = host,
+        port = port,
+        online = online,
+        total = total,
+        uid = uid?.toLong() ?: 0L,
+        fingerprint = fingerprint?.let(FmoBase64Url::encode).orEmpty(),
+        lastSeen = lastSeen,
+        favorite = favorite,
+    )
+
+    private fun syncFmoServerDirectory() {
+        val list = fmoServerDirectory.snapshot().map { it.toUiModel() }
+        if (list.isEmpty()) return
+        val current = _state.value.fmoServer
+        val selected = list.firstOrNull { it.id == current.id } ?: list.first()
+        update { it.copy(fmoServers = list, fmoServer = selected) }
+    }
+
+    private fun switchFmoMqtt(server: com.nrlptt.pttapp.model.FmoServer) {
+        disconnectFmoMqtt()
+        val app = getApplication<Application>() as NrlApplication
+        val identity = runCatching { app.fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
+        if (identity == null) {
+            showError("请先在 FMO 设置中导入并校验完整四证")
+            return
+        }
+        if (server.uid <= 0 || server.fingerprint.isBlank()) {
+            showError("所选服务器缺少 UID 或证书指纹，请选择带证书广播的服务器")
+            return
+        }
+        startFmoMqtt(server, identity)
+    }
+
+    private fun disconnectFmoMqtt() {
+        fmoRxTimeout?.cancel()
+        fmoRxTimeout = null
+        saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
+        fmoRecordSpeaker = ""
+        fmoRxFrames = 0u
+        fmoVoice?.close()
+        fmoVoice = null
+        fmoMqtt?.close()
+        fmoMqtt = null
+        update {
+            it.copy(
+                connectionStatus = if (it.selectedNetwork == NetworkMode.FMO) ConnectionStatus.DISCONNECTED else it.connectionStatus,
+                fmoMqttState = "未连接",
+                fmoMqttDetail = "",
+                activeSpeaker = if (it.selectedNetwork == NetworkMode.FMO) null else it.activeSpeaker,
+            )
+        }
+    }
+
+    private fun connectFmoAprsOnly() {
+        if (fmoAprs != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (fmoAprs != null) return@launch
+            val aprsCallsign = _state.value.fmoCallsign.ifBlank { _state.value.callsign.ifBlank { "N0CALL" } }
+            val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", com.nrlptt.pttapp.security.fmo.FmoIdentity(aprsCallsign, 0u), _state.value.fmoSsid))
+            fmoAprs = aprs
+            viewModelScope.launch(Dispatchers.IO) {
+                aprs.snapshot.collect { snapshot ->
+                    if (fmoAprs !== aprs) return@collect
+                    val locationPeers = snapshot.devices.map { device ->
+                        val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
+                        LocationPeer(
+                            id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
+                            network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
+                            networkLabel = device.network.name, deviceKind = device.deviceKind.name,
+                            rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
+                        )
+                    }
+                    if (locationPeers.isNotEmpty()) {
+                        var toPersist: List<LocationPeer> = emptyList()
+                        update { state ->
+                            val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
+                            val preservedPeers = locationPeers.map { peer ->
+                                if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
+                            }
+                            toPersist = preservedPeers
+                            val ids = preservedPeers.map(LocationPeer::id).toSet()
+                            val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
+                                val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
+                                tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
+                            }
+                            state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
+                        }
+                        persistAprsPeersThrottled(toPersist)
+                    }
+                }
+            }
+            aprs.connect()
+        }
+    }
+
+    private fun persistAprsPeersThrottled(peers: List<LocationPeer>) {
+        if (peers.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastAprsPersistMs < 5_000L) return
+        lastAprsPersistMs = nowMs
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repositories.location.savePeers(peers)
+                repositories.location.pruneExpired(nowMs)
+            }
+        }
+    }
+
+    private fun connectFmo() {
+        closeFmoRuntime()
+        update { it.copy(errorMessage = null, fmoAprsReaderState = "连接中") }
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>() as NrlApplication
+            val validIdentity = runCatching { app.fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
+            val hasCert = validIdentity != null
+            val aprsIdentity = validIdentity ?: com.nrlptt.pttapp.security.fmo.FmoIdentity("N0CALL", 0u)
+            update {
+                it.copy(
+                    fmoHasValidCertificate = hasCert,
+                    fmoCallsign = validIdentity?.callsign ?: it.fmoCallsign,
+                    fmoAprsUplinkState = if (hasCert) "连接中" else "只读模式",
+                )
+            }
+            val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", aprsIdentity, _state.value.fmoSsid))
+            fmoAprs = aprs
+            fmoBeaconSender = FmoBeaconSender(aprs)
+            viewModelScope.launch {
+                aprs.state.collect { aprsState ->
+                    if (fmoAprs !== aprs) return@collect
+                    update {
+                        it.copy(
+                            fmoAprsReaderState = aprsStateLabel(aprsState.reader),
+                            fmoAprsUplinkState = if (it.fmoHasValidCertificate) aprsStateLabel(aprsState.uplink) else "只读模式",
+                            fmoAprsReaderError = aprsState.readerError,
+                            fmoAprsUplinkError = aprsState.uplinkError,
+                        )
+                    }
+                }
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                aprs.snapshot.collect { snapshot ->
+                    if (fmoAprs !== aprs) return@collect
+                    val locationPeers = snapshot.devices.map { device ->
+                        val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
+                        LocationPeer(
+                            id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
+                            network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
+                            networkLabel = device.network.name, deviceKind = device.deviceKind.name,
+                            rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
+                        )
+                    }
+                    if (locationPeers.isNotEmpty()) {
+                        var toPersist: List<LocationPeer> = emptyList()
+                        update { state ->
+                            val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
+                            val preservedPeers = locationPeers.map { peer ->
+                                if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
+                            }
+                            toPersist = preservedPeers
+                            val ids = preservedPeers.map(LocationPeer::id).toSet()
+                            val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
+                                val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
+                                tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
+                            }
+                            state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
+                        }
+                        persistAprsPeersThrottled(toPersist)
+                    }
+                    val nowMs = System.currentTimeMillis()
+                    val userCutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
+                    val users = snapshot.clients
+                        .filter { it.lastSeen == 0L || it.lastSeen >= userCutoff }
+                        .map { record ->
+                            FmoUser(
+                                callsign = record.callsign,
+                                uid = record.uid?.toLong(),
+                                subtype = record.subtype?.name.orEmpty(),
+                                rig = record.rig.orEmpty(),
+                                frequencyMHz = record.frequencyMHz,
+                                statusText = record.statusText.orEmpty(),
+                                lastSeen = record.lastSeen,
+                            )
+                        }.sortedByDescending { it.lastSeen }
+                    val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
+                    val uiServers = directoryServers.map { it.toUiModel() }
+                    update { state ->
+                        val selected = uiServers.firstOrNull { it.id == state.fmoServer.id }
+                            ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
+                            ?: uiServers.firstOrNull()
+                            ?: state.fmoServer
+                        state.copy(
+                            fmoUsers = users,
+                            fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers,
+                            fmoServer = selected,
+                        )
+                    }
+                    if (directoryServers.isNotEmpty()) {
+                        fmoDirectoryStore.scheduleSave(directoryServers)
+                        fmoProbeCoordinator.reconcile(directoryServers)
+                    }
+                }
+            }
+            aprs.connect(readOnly = !hasCert)
+            if (validIdentity != null) {
+                viewModelScope.launch {
+                    while (isActive && fmoAprs === aprs) {
+                        delay(15_000)
+                        val config = _state.value.fmoBeacon
+                        val sender = fmoBeaconSender
+                        val last = sender?.lastSentAt
+                        val elapsed = last?.let { System.currentTimeMillis() / 1000 - it } ?: Long.MAX_VALUE
+                        if (config.enabled && sender != null && elapsed >= maxOf(60, config.intervalSeconds)) {
+                            runCatching { sender.sendNow(config, validIdentity, _state.value.fmoSsid, FmoCertificateBeaconCredentials(app.fmoCertificateStore)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startFmoMqtt(server: com.nrlptt.pttapp.model.FmoServer, identity: com.nrlptt.pttapp.security.fmo.FmoIdentity) {
+        if (fmoMqtt != null || server.uid <= 0 || server.fingerprint.isBlank()) return
+        val app = getApplication<Application>() as NrlApplication
+        try {
+            val fingerprint = FmoBase64Url.decode(server.fingerprint)
+            val serverIdentity = FmoServerIdentity(server.callsign, server.uid.toULong(), server.host, server.port.toULong(), fingerprint)
+            val store = app.fmoCertificateStore
+            val mqtt = MqttClient()
+            fmoMqtt = mqtt
+            val voice = FmoVoiceSession(mqtt, identity)
+            fmoVoice = voice
+            voice.onPcm = { samples ->
+                WearAudioBus.playback?.invoke(samples)
+                audio.playFmo(samples)
+                fmoRecords.append(samples)
+                fmoRxTimeout?.cancel()
+                fmoRxTimeout = viewModelScope.launch {
+                    delay(2000)
+                    saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
+                    fmoRecordSpeaker = ""
+                    update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+                }
+            }
+            viewModelScope.launch {
+                mqtt.state.collect { status ->
+                    if (fmoMqtt !== mqtt) return@collect
+                    if (_state.value.selectedNetwork == NetworkMode.FMO) {
+                        val mapped = when (status) {
+                            MqttConnectionState.Connected -> ConnectionStatus.CONNECTED
+                            MqttConnectionState.Connecting -> ConnectionStatus.CONNECTING
+                            MqttConnectionState.Disconnected -> ConnectionStatus.DISCONNECTED
+                            is MqttConnectionState.Failed -> ConnectionStatus.ERROR
+                        }
+                        val mqttLabel = when (status) {
+                            MqttConnectionState.Connected -> "已连接"
+                            MqttConnectionState.Connecting -> "连接中"
+                            MqttConnectionState.Disconnected -> "未连接"
+                            is MqttConnectionState.Failed -> "连接失败"
+                        }
+                        val detail = if (status is MqttConnectionState.Failed) status.reason else "${server.host}:${server.port}"
+                        if (status == MqttConnectionState.Connected) {
+                            fmoServerDirectory.snapshot().firstOrNull { it.id == server.id }?.let {
+                                fmoProbeCoordinator.markConnectable(it)
+                            }
+                        }
+                        update {
+                            it.copy(
+                                connectionStatus = mapped,
+                                fmoMqttState = mqttLabel,
+                                fmoMqttDetail = detail,
+                            )
+                        }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                voice.statistics.collect { stats ->
+                    if (fmoVoice !== voice) return@collect
+                    if (stats.rxFrames > fmoRxFrames) {
+                        if (fmoRecordSpeaker != stats.activeSpeaker) {
+                            saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
+                            saveFmoRecord(fmoRecords.start(stats.activeUid.toLong(), 0, 0, false), stats.activeSpeaker)
+                            fmoRecordSpeaker = stats.activeSpeaker
+                        }
+                        fmoRxFrames = stats.rxFrames
+                        val level = audio.outputLevel(com.nrlptt.pttapp.audio.AudioSource.FMO).coerceIn(0.15f, 1f)
+                        update { it.copy(activeSpeaker = stats.activeSpeaker, audioLevel = level) }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                mqtt.incomingPackets.collect { (topic, payload) ->
+                    if (topic.startsWith("FMO/QSO/UID/")) {
+                        fmoQso.ingestIncoming(topic, payload, identity.uid, identity.callsign) { callsign ->
+                            _state.value.fmoUsers.firstOrNull { it.callsign.equals(callsign, true) && (it.uid ?: 0L) > 0L }?.uid?.toULong()
+                                ?: _state.value.fmoServers.firstOrNull { it.callsign.equals(callsign, true) }?.uid?.toULong()
+                        }
+                        update { it.copy(fmoQsoRecords = fmoQso.records.toList(), fmoPendingQso = fmoQso.pendingIncoming) }
+                    }
+                }
+            }
+            val configuration = MqttConfiguration(
+                host = server.host, port = server.port, identity = identity, serverCallsign = server.callsign,
+                credentials = { role ->
+                    val password = FmoProtocol.mqttPassword(
+                        store.load(com.nrlptt.pttapp.security.fmo.FmoCertificateSlot.USER),
+                        store.load(com.nrlptt.pttapp.security.fmo.FmoCertificateSlot.INTERMEDIATE),
+                        FmoBase64Url.encode(store.load(com.nrlptt.pttapp.security.fmo.FmoCertificateSlot.DEVICE_KEY)),
+                        serverIdentity, role, (System.currentTimeMillis() / 1000).toULong(),
+                    )
+                    MqttCredentials(identity.callsign, password)
+                },
+            )
+            mqtt.connect(configuration)
+        } catch (error: Exception) {
+            fmoVoice?.close(); fmoVoice = null
+            fmoMqtt?.close(); fmoMqtt = null
+            update {
+                it.copy(
+                    connectionStatus = if (it.selectedNetwork == NetworkMode.FMO) ConnectionStatus.ERROR else it.connectionStatus,
+                    fmoMqttState = "连接失败",
+                    fmoMqttDetail = error.message ?: "FMO 配置无效",
+                )
+            }
+        }
+    }
+
+    private fun saveFmoRecord(recorded: DmrRecordedTransmission?, speaker: String = fmoRecordSpeaker) {
+        if (recorded == null) return
+        val current = _state.value
+        val record = CallRecord(
+            id = recorded.id, callsign = if (recorded.isSelf) current.fmoCallsign else speaker.ifBlank { "UID ${recorded.sourceId}" },
+            startedAt = recorded.startedAt, durationSeconds = recorded.durationSeconds, codec = "FMO PCM",
+            network = NetworkMode.FMO, server = current.fmoServer.host, dmrId = recorded.sourceId.toString(),
+            deviceName = "FMO UID ${recorded.sourceId}", isSelf = recorded.isSelf,
+        )
+        val path = repositories.history.savePcm(record.id, recorded.pcm)
+        val saved = record.copy(audioFile = path)
+        update { state ->
+            val sameServer = { item: CallRecord -> item.network == NetworkMode.FMO && item.server == saved.server }
+            val retained = (state.records.filter(sameServer) + saved).takeLast(30)
+            state.copy(records = state.records.filterNot(sameServer) + retained)
+        }
+        persistHistory()
+    }
+
+    private fun closeFmoRuntime() {
+        fmoRxTimeout?.cancel()
+        fmoRxTimeout = null
+        saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
+        fmoRecordSpeaker = ""
+        fmoRxFrames = 0u
+        fmoVoice?.close()
+        fmoVoice = null
+        fmoMqtt?.close()
+        fmoMqtt = null
+        fmoAprs?.close()
+        fmoAprs = null
+        fmoBeaconSender = null
+    }
+
+    private fun startWearTransmission() {
+        if (_state.value.isTransmitting) return
+        val current = _state.value
+        when (current.selectedNetwork) {
+            NetworkMode.NRL -> viewModelScope.launch {
+                val token = nrlSession.requestPtt { true } ?: return@launch
+                pttToken = token
+                transmitStartedAt = System.currentTimeMillis()
+                transmitAudio = ByteArrayOutputStream()
+                val opus = current.currentGroup?.isSfu == true
+                transmitCodec = if (opus) AudioCodec.OPUS.label else AudioCodec.G711.label
+                val encoder = if (opus) NativeOpusCodec() else null
+                update { it.copy(isTransmitting = true) }
+                wearTxJob = viewModelScope.launch(Dispatchers.IO) {
+                    try {
+                        WearAudioBus.pcm.collect { samples ->
+                            if (opus) {
+                                val frame = encoder!!.encode(samples)
+                                if (nrlSession.sendOpusFrame(token, frame)) OpusRecording.appendFrame(transmitAudio, frame)
+                            } else {
+                                val frame = g711.encode(TailToneEncoder.downsampleTo8k(samples))
+                                if (nrlSession.sendVoiceFrame(token, frame)) transmitAudio.write(frame)
+                            }
+                        }
+                    } finally { encoder?.close() }
+                }
+            }
+            NetworkMode.DMR -> {
+                if (!dmrSession.startPtt()) return
+                saveDmrRecord(dmrRecords.start(current.dmr.dmrId.toLong(), current.dmr.slot, current.dmr.currentTalkgroup.toLong(), true))
+                update { it.copy(isTransmitting = true) }
+                wearTxJob = viewModelScope.launch(Dispatchers.IO) {
+                    WearAudioBus.pcm.collect { samples ->
+                        val pcm = TailToneEncoder.downsampleTo8k(samples)
+                        dmrSession.appendPcm(pcm)
+                        dmrRecords.append(pcm)
+                    }
+                }
+            }
+            NetworkMode.FMO -> {
+                val voice = fmoVoice ?: return
+                voice.startPtt()
+                update { it.copy(isTransmitting = true) }
+                wearTxJob = viewModelScope.launch(Dispatchers.IO) {
+                    WearAudioBus.pcm.collect { samples ->
+                        val pcm = TailToneEncoder.downsampleTo8k(samples)
+                        voice.feedPcm(pcm)
+                        fmoRecords.append(pcm)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startTransmission() {
+        backgroundCoordinator.activity()
+        idleRelease?.cancel()
+        val request = ++pttRequestGeneration
+        tailJob?.cancel()
+        pttToken?.let(nrlSession::stopPtt)
+        pttToken = null
+        val current = _state.value
+        if (ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            showError("需要麦克风权限才能发射语音")
+            return
+        }
+        if (current.selectedNetwork == NetworkMode.DMR) {
+            startDmrTransmission(current, request)
+            return
+        }
+        if (current.selectedNetwork == NetworkMode.FMO) {
+            startFmoTransmission(current, request)
+            return
+        }
+        if (current.selectedNetwork != NetworkMode.NRL) {
+            showError("当前协议的语音编码器尚未就绪")
+            return
+        }
+        if (!current.isGuestMode && !current.isLoggedIn) {
+            showError("请先登录或使用访客呼号")
+            return
+        }
+        if (current.connectionStatus == ConnectionStatus.DISCONNECTED) connectCurrentNetwork()
+        val effectiveCodec = when {
+            current.currentGroup?.isConference == true -> AudioCodec.G711
+            current.currentGroup?.isSfu == true -> AudioCodec.OPUS
+            else -> current.txCodec
+        }
+        transmitCodec = effectiveCodec.label
+        update { it.copy(txCodec = effectiveCodec) }
+        viewModelScope.launch {
+            val token = nrlSession.requestPtt { true }
+            if (token == null || request != pttRequestGeneration || !_state.value.isTransmitting) {
+                token?.let(nrlSession::stopPtt)
+                update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                return@launch
+            }
+            pttToken = token
+            transmitStartedAt = System.currentTimeMillis()
+            transmitAudio = ByteArrayOutputStream()
+            runCatching {
+                if (effectiveCodec == AudioCodec.OPUS) {
+                    audio.startOpusTransmission(
+                        onFrame = { frame ->
+                            if (nrlSession.sendOpusFrame(token, frame)) OpusRecording.appendFrame(transmitAudio, frame)
+                        },
+                        onLevel = { level -> update { it.copy(audioLevel = level) } },
+                    )
+                } else {
+                    audio.startTransmission(
+                        onFrame = { frame -> if (nrlSession.sendVoiceFrame(token, frame)) transmitAudio.write(frame) },
+                        onLevel = { level -> update { it.copy(audioLevel = level) } },
+                    )
+                }
+                val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
+                getApplication<Application>().startForegroundService(intent)
+            }.onFailure { error ->
+                nrlSession.stopPtt(token)
+                pttToken = null
+                update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                showError("无法启动麦克风：${error.message}")
+            }
+        }
+    }
+
+    private fun startDmrTransmission(current: AppUiState, request: Long) {
+        if (current.connectionStatus != ConnectionStatus.CONNECTED || !current.dmr.isConfigured) {
+            update { it.copy(isTransmitting = false, audioLevel = 0f) }
+            showError("请先连接 DMR 服务器")
+            return
+        }
+        if (!audio.canTransmit) runCatching { (getApplication<Application>() as NrlApplication).audioEngine.start() }
+        if (!audio.canTransmit) {
+            update { it.copy(isTransmitting = false, audioLevel = 0f) }
+            showError("当前音频设备无法启动麦克风")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val selection = current.tailToneSelections[NetworkMode.DMR]
+                val clip = if (selection?.enabled == true) current.tailTones.firstOrNull { it.id == selection.selectedClipId } else null
+                val tailFrames = clip?.let { tone ->
+                    val samples = TailToneEncoder.downsampleTo8k(tailToneSamples(tone))
+                    NativeAmbePlusCodec().use { codec -> TailToneEncoder.ambeFrames(samples, codec) }
+                }.orEmpty()
+                if (request != pttRequestGeneration || _state.value.selectedNetwork != NetworkMode.DMR) return@launch
+                if (!dmrSession.startPtt()) {
+                    update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                    showError("无法开始 DMR 发射")
+                    return@launch
+                }
+                dmrSession.setTailToneFrames(tailFrames)
+                dmrLifecycle.startPtt()
+                saveDmrRecord(dmrRecords.start(current.dmr.dmrId.toLong(), current.dmr.slot, current.dmr.currentTalkgroup.toLong(), isSelf = true))
+                if (request != pttRequestGeneration) {
+                    dmrSession.stopPtt()
+                    saveDmrRecord(dmrRecords.finish())
+                    return@launch
+                }
+                transmitCodec = "AMBE+"
+                audio.startPcmTransmission(
+                    onPcm = { samples ->
+                        dmrSession.appendPcm(samples)
+                        dmrRecords.append(samples)
+                    },
+                    onLevel = { level -> update { it.copy(audioLevel = level) } },
+                )
+                val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
+                getApplication<Application>().startForegroundService(intent)
+            } catch (error: Exception) {
+                audio.stopTransmission()
+                dmrSession.stopPtt()
+                saveDmrRecord(dmrRecords.finish())
+                update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                showError("无法启动 DMR 麦克风：${error.message}")
+            }
+        }
+    }
+
+    private fun finishDmrTransmission() {
+        if (!audio.isTransmitting && !_state.value.isTransmitting) return
+        audio.stopTransmission()
+        saveDmrRecord(dmrRecords.finish())
+        dmrSession.stopPtt()
+        dmrLifecycle.stopPtt()
+        update { it.copy(isTransmitting = false, audioLevel = 0f) }
+        scheduleBackgroundIdleRelease()
+        getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+    }
+
+    private fun saveDmrRecord(recorded: DmrRecordedTransmission?) {
+        if (recorded == null) return
+        val current = _state.value
+        val databaseRecord = (getApplication<Application>() as NrlApplication).radioIds.record(recorded.sourceId.toInt())
+        val identity = DmrIdentityResolver.resolve(if (recorded.isSelf) current.dmr.callsign else "", databaseRecord)
+        val fallbackCallsign = if (recorded.isSelf) current.dmr.callsign else "DMR ${recorded.sourceId}"
+        val record = CallRecord(
+            id = recorded.id,
+            callsign = identity.callsign.ifBlank { fallbackCallsign },
+            ssid = recorded.slot,
+            startedAt = recorded.startedAt,
+            durationSeconds = recorded.durationSeconds,
+            codec = "AMBE+",
+            network = NetworkMode.DMR,
+            server = current.dmr.serverAddress,
+            groupId = recorded.talkgroup.toInt(),
+            qth = identity.location,
+            deviceName = identity.name.ifBlank { "DMR ${recorded.sourceId}" },
+            dmrId = recorded.sourceId.toString(),
+            isSelf = recorded.isSelf,
+        )
+        val path = repositories.history.savePcm(record.id, recorded.pcm)
+        val saved = record.copy(audioFile = path)
+        update { state ->
+            val sameServer = { item: CallRecord -> item.network == NetworkMode.DMR && item.server == saved.server }
+            val retained = (state.records.filter(sameServer) + saved).takeLast(30)
+            state.copy(records = state.records.filterNot(sameServer) + retained)
+        }
+        persistHistory()
+    }
+
+    private fun startFmoTransmission(current: AppUiState, request: Long) {
+        val voice = fmoVoice
+        if (voice != null && current.connectionStatus == ConnectionStatus.CONNECTED && !audio.canTransmit) {
+            runCatching { (getApplication<Application>() as NrlApplication).audioEngine.start() }
+        }
+        if (voice == null || current.connectionStatus != ConnectionStatus.CONNECTED || !audio.canTransmit) {
+            update { it.copy(isTransmitting = false, audioLevel = 0f) }
+            showError("请先连接 FMO 服务器并检查麦克风")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val selection = current.tailToneSelections[NetworkMode.FMO]
+                val clip = if (selection?.enabled == true) current.tailTones.firstOrNull { it.id == selection.selectedClipId } else null
+                val tail = clip?.let {
+                    val samples = TailToneEncoder.downsampleTo8k(tailToneSamples(it))
+                    FmoOpusCodec().use { codec -> TailToneEncoder.framesOpus(samples, codec) }
+                }.orEmpty()
+                if (request != pttRequestGeneration) return@launch
+                voice.startPtt(FmoVoiceMode.OPUS)
+                voice.setTailTonePackets(tail)
+                val identity = (getApplication<Application>() as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000)
+                saveFmoRecord(fmoRecords.start(identity.uid.toLong(), 0, 0, true), identity.callsign)
+                audio.startPcmTransmission(
+                    onPcm = { samples -> voice.feedPcm(samples); fmoRecords.append(samples) },
+                    onLevel = { level -> update { it.copy(audioLevel = level) } },
+                )
+                getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH))
+            } catch (error: Exception) {
+                audio.stopTransmission()
+                voice.stopPtt()
+                saveFmoRecord(fmoRecords.finish(), current.fmoCallsign)
+                update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                showError(error.message ?: "无法启动 FMO 发射")
+            }
+        }
+    }
+
+    private fun finishFmoTransmission() {
+        if (!audio.isTransmitting && !_state.value.isTransmitting) return
+        audio.stopTransmission()
+        fmoVoice?.stopPtt()
+        saveFmoRecord(fmoRecords.finish(), _state.value.fmoCallsign)
+        update { it.copy(isTransmitting = false, audioLevel = 0f) }
+        getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+    }
+
+    private fun finishTransmission() {
+        backgroundCoordinator.activity()
+        pttRequestGeneration++
+        if (_state.value.selectedNetwork == NetworkMode.DMR) {
+            finishDmrTransmission()
+            return
+        }
+        if (_state.value.selectedNetwork == NetworkMode.FMO) {
+            finishFmoTransmission()
+            return
+        }
+        if (!audio.isTransmitting && transmitStartedAt == 0L) return
+        audio.stopTransmission()
+        val owner = pttToken
+        val codec = if (transmitCodec == AudioCodec.OPUS.label) AudioCodec.OPUS else AudioCodec.G711
+        val duration = (System.currentTimeMillis() - transmitStartedAt) / 1000.0
+        val bytes = transmitAudio.toByteArray()
+        if (transmitStartedAt > 0 && duration >= 0.1 && bytes.isNotEmpty()) {
+            val current = _state.value
+            val record = CallRecord(
+                callsign = current.callsign, ssid = current.ssid, startedAt = transmitStartedAt,
+                durationSeconds = duration, codec = transmitCodec, network = NetworkMode.NRL,
+                server = current.selectedServer.udpHost, groupId = current.currentGroup?.id ?: 0,
+                deviceName = "Android", deviceModel = android.os.Build.MODEL, dmrId = current.dmrIdentity, isSelf = true,
+            )
+            val path = repositories.history.saveAudio(record.id, bytes)
+            update { it.copy(records = it.records + record.copy(audioFile = path)) }
+            persistHistory()
+        }
+        transmitStartedAt = 0
+        transmitAudio.reset()
+        tailJob = viewModelScope.launch {
+            try {
+                if (owner != null) sendTailTone(owner, codec)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showError(error.message ?: "无法发送尾音")
+            } finally {
+                owner?.let(nrlSession::stopPtt)
+                if (pttToken == owner) pttToken = null
+                scheduleBackgroundIdleRelease()
+            }
+        }
+        getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+    }
+
+    private suspend fun sendTailTone(owner: NrlTxToken, codec: AudioCodec) {
+        val state = _state.value
+        val selection = state.tailToneSelections[NetworkMode.NRL] ?: return
+        if (!selection.enabled) return
+        val clip = state.tailTones.firstOrNull { it.id == selection.selectedClipId } ?: return
+        sendTailTone(owner, codec, clip)
+    }
+
+    private suspend fun sendTailTone(owner: NrlTxToken, codec: AudioCodec, clip: TailToneClip) {
+        val samples = tailToneSamples(clip)
+        val frames = withContext(Dispatchers.IO) {
+            if (codec == AudioCodec.OPUS) NativeOpusCodec().use { TailToneEncoder.framesOpus(samples, it) }
+            else TailToneEncoder.framesG711(samples, 16_000)
+        }
+        for (frame in frames) {
+            val sent = if (codec == AudioCodec.OPUS) nrlSession.sendOpusFrame(owner, frame)
+            else nrlSession.sendVoiceFrame(owner, frame)
+            if (!sent) break
+            delay(20)
+        }
+    }
+
+    private fun handlePacket(packet: NrlPacket) {
+        val current = _state.value
+        when (packet.type) {
+            NrlPacketType.VOICE, NrlPacketType.SERVER_VOICE, NrlPacketType.OPUS -> {
+                backgroundCoordinator.activity()
+                idleRelease?.cancel()
+                if (packet.callsign.equals(current.callsign, true) && packet.ssid == current.ssid) return
+                if (current.blockedCallsigns.any { it.equals(packet.displayCallsign, ignoreCase = true) }) return
+                if (current.currentGroup?.isSfu == true) {
+                    handleSfuVoice(packet)
+                    return
+                }
+                val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
+                receiver.accept(packet)
+                if (receiveSpeaker != speaker) {
+                    finishReceiving()
+                    audio.resetOpusDecoder()
+                    transcriptionOpusDecoder?.close()
+                    transcriptionOpusDecoder = null
+                }
+                if (receiveStartedAt == null) {
+                    receiveStartedAt = System.currentTimeMillis()
+                    receiveSpeaker = speaker
+                    receiveCodec = if (packet.type == NrlPacketType.OPUS) "Opus" else "G.711"
+                    receiveRecordId = UUID.randomUUID().toString()
+                    receiveGeneration++
+                    receiveTranscriptFinal = ""
+                    update { it.copy(liveTranscript = "") }
+                    receiveAudio = ByteArrayOutputStream()
+                }
+                receivePacket = packet
+                var level = 0.2f
+                if (packet.type != NrlPacketType.OPUS) {
+                    val decoded = g711.decode(packet.payload)
+                    level = pcmLevel(decoded)
+                    feedTranscription(decoded, speaker, receiveGeneration)
+                    receiveAudio.write(packet.payload)
+                } else {
+                    OpusRecording.appendFrame(receiveAudio, packet.payload)
+                    val decoder = transcriptionOpusDecoder ?: NativeOpusCodec(decoderOnly = true).also { transcriptionOpusDecoder = it }
+                    runCatching { decoder.decode(packet.payload) }.getOrNull()?.let {
+                        level = pcmLevel(it)
+                        feedTranscription(it, speaker, receiveGeneration, 16_000)
+                    }
+                }
+                update { it.copy(activeSpeaker = speaker, audioLevel = level, connectionStatus = ConnectionStatus.CONNECTED) }
+                speakerTimeout?.cancel()
+                speakerTimeout = viewModelScope.launch {
+                    delay(700)
+                    finishReceiving()
+                }
+            }
+            NrlPacketType.TEXT -> {
+                val rawText = String(packet.payload, Charsets.UTF_8).trim('\u0000')
+                if (yaesu.handleIncoming(rawText)) return
+                backgroundCoordinator.activity()
+                val message = NrlTextMessageService.incoming(
+                    packet, current.callsign, current.ssid, current.blockedCallsigns,
+                    groupId = current.currentGroup?.id ?: 0,
+                ) ?: return
+                update { it.copy(messages = it.messages + message) }
+                persistHistory()
+            }
+            NrlPacketType.HEARTBEAT -> {
+                val lat = packet.latitude ?: return
+                val lon = packet.longitude ?: return
+                val id = "${packet.displayCallsign}-${packet.displaySsid}"
+                val old = _state.value.peers.firstOrNull { it.id == id }
+                val peer = LocationPeer(id, id, lat.toDouble(), lon.toDouble(), favorite = old?.favorite == true)
+                val sample = TrackSample(lat.toDouble(), lon.toDouble(), System.currentTimeMillis())
+                update { state ->
+                    state.copy(
+                        peers = state.peers.filterNot { it.id == id } + peer,
+                        tracks = state.tracks + (id to (state.tracks[id].orEmpty() + sample).takeLast(5000)),
+                    )
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    repositories.location.savePeer(peer)
+                    repositories.location.appendTrack(id, sample, NetworkMode.NRL)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun handleSfuVoice(packet: NrlPacket) {
+        if (packet.type != NrlPacketType.OPUS) return
+        val now = System.currentTimeMillis()
+        val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
+        sfuReceiver.accept(packet, now)
+        sfuRecords.accept(packet, now)
+        val level = audio.outputLevel(com.nrlptt.pttapp.audio.AudioSource.NRL).coerceIn(0.15f, 1f)
+        update { it.copy(activeSpeaker = speaker, audioLevel = level, connectionStatus = ConnectionStatus.CONNECTED) }
+        speakerTimeout?.cancel()
+        speakerTimeout = viewModelScope.launch {
+            delay(700)
+            update { state ->
+                if (state.activeSpeaker == speaker) state.copy(activeSpeaker = null, audioLevel = 0f) else state
+            }
+        }
+    }
+
+    private fun finishSfuRecords() {
+        val completed = sfuRecords.finishIdle(System.currentTimeMillis())
+        if (completed.isEmpty()) return
+        val current = _state.value
+        completed.forEach { transmission ->
+            val record = NrlRecordService.fromPacket(
+                transmission.packet, transmission.id, transmission.startedAt, transmission.durationSeconds,
+                NetworkMode.NRL, current.selectedServer.udpHost, current.currentGroup?.id ?: 0, current.devices,
+            )
+            val path = repositories.history.saveAudio(record.id, transmission.audio)
+            update { it.copy(records = it.records + record.copy(audioFile = path)) }
+        }
+        persistHistory()
+    }
+
+    private fun feedTranscription(samples: ShortArray, speaker: String, generation: Long, sampleRate: Int = 8000) {
+        if (!_state.value.speechRecognition) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val session = transcriptionMutex.withLock {
+                    if (generation != receiveGeneration || speaker != receiveSpeaker) return@launch
+                    liveTranscription ?: run {
+                        val current = _state.value
+                        val language = SpeechLanguage.entries.firstOrNull { it.id == current.speechLanguage } ?: SpeechLanguage.ZH_CN
+                        val app = getApplication<Application>() as NrlApplication
+                        if (!app.speechModels.isReady(language)) throw com.nrlptt.pttapp.audio.speech.SpeechModelMissingException(language)
+                        LiveTranscriptionSession(com.nrlptt.pttapp.audio.speech.VoskSpeechTranscriber(app.speechModels.modelDirectory(language)), sampleRate, speaker)
+                            .also { liveTranscription = it }
+                    }
+                }
+                val segments = session.append(samples)
+                if (segments.isNotEmpty()) update {
+                    var text = it.liveTranscript
+                    segments.forEach { segment ->
+                        text = if (segment.isFinal) {
+                            receiveTranscriptFinal = listOf(receiveTranscriptFinal, segment.text).filter(String::isNotBlank).joinToString(" ")
+                            receiveTranscriptFinal
+                        } else listOf(receiveTranscriptFinal, segment.text).filter(String::isNotBlank).joinToString(" ")
+                    }
+                    if (generation == receiveGeneration) it.copy(liveTranscript = text) else it
+                }
+            } catch (error: Exception) {
+                if (generation == receiveGeneration) update { it.copy(liveTranscript = "转写不可用：${error.message}") }
+            }
+        }
+    }
+
+    private fun cancelLiveTranscription() {
+        val session = liveTranscription
+        liveTranscription = null
+        if (session != null) viewModelScope.launch(Dispatchers.IO) { transcriptionMutex.withLock { session.cancel() } }
+        update { it.copy(liveTranscript = "") }
+    }
+
+    private fun reportRecord(record: CallRecord, reason: String, details: String) {
+        val state = _state.value
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${NrlReportContract.SUPPORT_EMAIL}"))
+            .putExtra(Intent.EXTRA_SUBJECT, NrlReportContract.subject(record))
+            .putExtra(Intent.EXTRA_TEXT, NrlReportContract.content(state, record, reason, details))
+        try {
+            getApplication<Application>().startActivity(Intent.createChooser(intent, NrlReportContract.subject(record)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (error: Exception) {
+            showError("没有可用的邮件客户端：${error.message}")
+        }
+    }
+
+    private fun transcribeRecord(record: CallRecord) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>() as NrlApplication
+            val language = SpeechLanguage.entries.firstOrNull { it.id == _state.value.speechLanguage } ?: SpeechLanguage.ZH_CN
+            val audio = repositories.history.readAudio(record.audioFile ?: return@launch showError("这条记录没有本地音频"))
+                ?: return@launch showError("录音文件已不存在")
+            val pcm = runCatching {
+                when {
+                    record.codec in setOf("AMBE+", "FMO PCM") -> audio.toPcm16()
+                    record.codec.contains("711") -> g711.decode(audio)
+                    else -> NativeOpusCodec(decoderOnly = true).use { codec -> OpusRecording.decodePcm(audio, codec) }
+                }
+            }.getOrElse { showError(it.message ?: "无法解码录音"); return@launch }
+            val file = File.createTempFile("transcribe-${record.id}", ".pcm", app.cacheDir)
+            try {
+                file.writeBytes(pcm.toPcm16())
+                app.transcriptions.transcribeRecord(record.id, file, if (record.codec == AudioCodec.OPUS.label) 16000 else 8000, language)
+                    .collect { }
+                val transcript = app.transcriptions.transcript(record.id).orEmpty()
+                update { state -> state.copy(records = state.records.map { if (it.id == record.id) it.copy(transcript = transcript) else it }) }
+                persistHistory()
+            } catch (error: Exception) {
+                showError(error.message ?: "录音转写失败")
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    private fun finishReceiving() {
+        val started = receiveStartedAt ?: return
+        val current = _state.value
+        val packet = receivePacket
+        val record = if (packet == null) CallRecord(
+            id = receiveRecordId,
+            callsign = receiveSpeaker.substringBeforeLast("-"), ssid = receiveSpeaker.substringAfterLast("-").toIntOrNull() ?: 1,
+            startedAt = started, durationSeconds = (System.currentTimeMillis() - started) / 1000.0,
+            codec = receiveCodec, network = NetworkMode.NRL, server = current.selectedServer.udpHost,
+            groupId = current.currentGroup?.id ?: 0,
+        ) else NrlRecordService.fromPacket(
+            packet, receiveRecordId, started, (System.currentTimeMillis() - started) / 1000.0,
+            NetworkMode.NRL, current.selectedServer.udpHost, current.currentGroup?.id ?: 0, current.devices,
+        )
+        val audioPath = receiveAudio.toByteArray().takeIf { it.isNotEmpty() }?.let { repositories.history.saveAudio(record.id, it) }
+        val generation = receiveGeneration
+        conferenceAudio.finish(receiveSpeaker, System.currentTimeMillis())
+        val transcription = liveTranscription
+        liveTranscription = null
+        receiveStartedAt = null
+        receivePacket = null
+        receiveSpeaker = ""
+        receiveTranscriptFinal = ""
+        receiveAudio.reset()
+        update { it.copy(activeSpeaker = null, audioLevel = 0f, records = it.records + record.copy(audioFile = audioPath)) }
+        if (transcription != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val result = runCatching { transcriptionMutex.withLock { transcription.finish() } }.getOrNull()
+                if (result != null) {
+                    (getApplication<Application>() as NrlApplication).transcriptions.saveTranscript(record.id, result.text)
+                    update { state ->
+                        state.copy(
+                            records = state.records.map { if (it.id == record.id) it.copy(transcript = result.text) else it },
+                            liveTranscript = if (receiveGeneration == generation) result.text else state.liveTranscript,
+                        )
+                    }
+                    persistHistory()
+                }
+            }
+        }
+        persistHistory()
+        scheduleBackgroundIdleRelease()
+    }
+
+    private fun sendQuickTailTone(clip: TailToneClip) {
+        val current = _state.value
+        if (current.selectedNetwork == NetworkMode.FMO) {
+            sendQuickFmoTailTone(clip)
+            return
+        }
+        if (current.selectedNetwork == NetworkMode.DMR) {
+            sendQuickDmrTailTone(clip)
+            return
+        }
+        if (current.selectedNetwork != NetworkMode.NRL || current.connectionStatus == ConnectionStatus.DISCONNECTED) {
+            showError("请先连接 NRL 房间")
+            return
+        }
+        if (pttToken != null || current.isTransmitting) {
+            showError("当前发射尚未结束")
+            return
+        }
+        val request = ++pttRequestGeneration
+        val codec = when {
+            current.currentGroup?.isConference == true -> AudioCodec.G711
+            current.currentGroup?.isSfu == true -> AudioCodec.OPUS
+            else -> current.txCodec
+        }
+        tailJob = viewModelScope.launch {
+            val owner = nrlSession.requestPtt { true }
+            if (owner == null || request != pttRequestGeneration) {
+                owner?.let(nrlSession::stopPtt)
+                showError("无法开始尾音发射")
+                return@launch
+            }
+            pttToken = owner
+            update { it.copy(isTransmitting = true) }
+            try {
+                sendTailTone(owner, codec, clip)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showError(error.message ?: "无法发送尾音")
+            } finally {
+                nrlSession.stopPtt(owner)
+                if (pttToken == owner) pttToken = null
+                update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                scheduleBackgroundIdleRelease()
+            }
+        }
+    }
+
+    private fun playTailTone(clip: TailToneClip) {
+        val samples = runCatching { tailToneSamples(clip) }
+            .getOrElse { showError(it.message ?: "无法播放尾音"); return }
+        audio.playTone(samples)
+    }
+
+    private fun shareTailTone(clip: TailToneClip) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val samples = tailToneSamples(clip)
+                val intent = com.nrlptt.pttapp.codec.TailToneShare.createIntent(
+                    getApplication(), samples, "tail-tone-${clip.id}.wav",
+                )
+                getApplication<Application>().startActivity(Intent.createChooser(intent, clip.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (error: Exception) {
+                showError(error.message ?: "无法导出尾音")
+            }
+        }
+    }
+
+    private fun sendQuickFmoTailTone(clip: TailToneClip) {
+        val voice = fmoVoice
+        if (voice == null || _state.value.connectionStatus != ConnectionStatus.CONNECTED) {
+            showError("请先连接 FMO 服务器")
+            return
+        }
+        if (_state.value.isTransmitting || voice.isTransmitting) {
+            showError("当前发射尚未结束")
+            return
+        }
+        tailJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val samples = TailToneEncoder.downsampleTo8k(tailToneSamples(clip))
+                val frames = FmoOpusCodec().use { codec -> TailToneEncoder.framesOpus(samples, codec) }
+                voice.startPtt()
+                update { it.copy(isTransmitting = true) }
+                voice.setTailTonePackets(frames)
+                voice.stopPtt()
+                delay((frames.size + 5) / 6 * 120L + 80)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showError(error.message ?: "无法发送尾音")
+            } finally { update { it.copy(isTransmitting = false, audioLevel = 0f) } }
+        }
+    }
+
+    private fun sendQuickDmrTailTone(clip: TailToneClip) {
+        val current = _state.value
+        if (current.connectionStatus != ConnectionStatus.CONNECTED) {
+            showError("请先连接 DMR 服务器")
+            return
+        }
+        if (current.isTransmitting || dmrSession.isTransmitting) {
+            showError("当前发射尚未结束")
+            return
+        }
+        val request = ++pttRequestGeneration
+        tailJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val samples = TailToneEncoder.downsampleTo8k(tailToneSamples(clip))
+                val frames = NativeAmbePlusCodec().use { codec -> TailToneEncoder.ambeFrames(samples, codec) }
+                if (request != pttRequestGeneration || !dmrSession.startPtt()) {
+                    showError("无法开始尾音发射")
+                    return@launch
+                }
+                update { it.copy(isTransmitting = true) }
+                dmrSession.setTailToneFrames(frames)
+                dmrSession.stopPtt()
+                while (dmrSession.isTransmitting && request == pttRequestGeneration) delay(20)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                showError(error.message ?: "无法发送尾音")
+            } finally {
+                if (request == pttRequestGeneration) update { it.copy(isTransmitting = false, audioLevel = 0f) }
+            }
+        }
+    }
+
+    private fun tailToneSamples(clip: TailToneClip): ShortArray = when (clip.kind) {
+        TailToneKind.MDC -> Mdc1200Encoder(16_000, unitId = clip.value.toInt(16)).samples()
+        TailToneKind.DTMF -> ToneGenerator.dtmf(clip.value)
+        TailToneKind.CW -> ToneGenerator.morse(clip.value, clip.wordsPerMinute, clip.frequencyHz)
+        TailToneKind.AUDIO -> repositories.tones.readPcm(clip) ?: throw IllegalArgumentException("找不到尾音文件")
+    }
+
+    private fun sendFmoQso(action: AppAction.SendFmoQso) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val mqtt = fmoMqtt ?: throw IllegalStateException("请先连接 FMO 服务器")
+                val identity = (getApplication<Application>() as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000)
+                val outgoing = fmoQso.makeOutgoingConfirmation(
+                    action.peer, action.peerUid.toULong(), identity.callsign, action.grid, action.comment,
+                    action.frequencyHz.toULong(), _state.value.fmoServer.name, _state.value.fmoServer.callsign,
+                )
+                if (!mqtt.publish(outgoing.topic, outgoing.payload)) throw IllegalStateException("MQTT 未连接")
+                update { it.copy(fmoQsoRecords = fmoQso.records.toList(), fmoPendingQso = fmoQso.pendingIncoming) }
+            } catch (error: Exception) { showError(error.message ?: "QSO 发送失败") }
+        }
+    }
+
+    private fun sendFmoBeacon(configuration: com.nrlptt.pttapp.network.fmo.FmoBeaconConfiguration) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val sender = fmoBeaconSender ?: throw IllegalStateException("请先连接 APRS")
+                val app = getApplication<Application>() as NrlApplication
+                val identity = app.fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000)
+                sender.sendNow(configuration, identity, _state.value.fmoSsid, FmoCertificateBeaconCredentials(app.fmoCertificateStore))
+                update { it.copy(fmoBeacon = configuration, fmoActivationMessage = "个人信标已发送") }
+            } catch (error: Exception) { showError(error.message ?: "信标发送失败") }
+        }
+    }
+
+    private fun syncFmoState() {
+        val flow = (getApplication<Application>() as NrlApplication).fmoActivationFlow
+        update {
+            it.copy(
+                fmoAuthenticatedCallsign = flow.authenticatedCallsign,
+                fmoSavedUsername = flow.savedUsername.orEmpty(),
+                fmoIsLoggingIn = flow.isLoggingIn,
+                fmoIsRequestingCertificate = flow.isRequestingCertificate,
+                fmoLoginPresented = flow.isLoginPresented,
+                fmoActivationMessage = flow.activationMessage,
+                fmoActivationError = flow.activationError,
+                fmoActivationRequiresAuthentication = flow.certificateActivationRequiresAuthentication,
+            )
+        }
+    }
+
+    private fun refreshFmoIdentity() {
+        val store = (getApplication<Application>() as NrlApplication).fmoCertificateStore
+        val identity = runCatching { store.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
+        update {
+            it.copy(
+                fmoHasValidCertificate = identity != null,
+                fmoCallsign = identity?.callsign ?: it.fmoCallsign,
+            )
+        }
+        fmoProbeCoordinator.reconcile(fmoServerDirectory.snapshot())
+    }
+
+    private fun importFmoCertificate(slot: String, uri: String) {
+        val target = when (slot) {
+            "user" -> FmoCertificateSlot.USER
+            "intermediate" -> FmoCertificateSlot.INTERMEDIATE
+            "root" -> FmoCertificateSlot.ROOT
+            "deviceKey" -> FmoCertificateSlot.DEVICE_KEY
+            else -> return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val data = getApplication<Application>().contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size <= 1024 * 1024) { "证书文件过大" }
+                    bytes
+                } ?: throw IllegalArgumentException("无法读取证书")
+                (getApplication<Application>() as NrlApplication).fmoCertificateStore.importCertificate(target, data, System.currentTimeMillis() / 1000)
+                refreshFmoIdentity()
+                update { it.copy(fmoActivationMessage = "证书导入成功：${target.name}") }
+            } catch (error: Exception) { showError(error.message ?: "证书导入失败") }
+        }
+    }
+
+    private fun importRadioId(uri: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val maximum = 64 * 1024 * 1024
+                val resolver = getApplication<Application>().contentResolver
+                resolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { descriptor ->
+                    require(descriptor.length < 0 || descriptor.length <= maximum) { "RadioID 数据库超过 64 MB 限制" }
+                }
+                val data = resolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size() + count <= maximum) { "RadioID 数据库超过 64 MB 限制" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalArgumentException("无法读取 RadioID CSV")
+                (getApplication<Application>() as NrlApplication).radioIds.importCsv(data)
+            } catch (error: Exception) {
+                showError(error.message ?: "RadioID 导入失败")
+            }
+        }
+    }
+
+    private fun importTailTone(uri: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val resolver = getApplication<Application>().contentResolver
+                resolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { descriptor ->
+                    require(descriptor.length < 0 || descriptor.length <= 64 * 1024 * 1024) { "音频文件过大" }
+                }
+                val bytes = resolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    val data = input.readBytes()
+                    require(data.size <= 64 * 1024 * 1024) { "音频文件过大" }
+                    data
+                } ?: throw IllegalArgumentException("无法读取音频")
+                val samples = runCatching { WavDecoder.resampleTo16k(WavDecoder.decode(bytes)) }
+                    .getOrElse { com.nrlptt.pttapp.codec.MediaAudioImporter.decode(getApplication(), Uri.parse(uri)) }
+                require(samples.size in 1600..240_000) { "尾音长度需为 0.1–15 秒" }
+                val name = Uri.parse(uri).lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "导入尾音"
+                val clip = repositories.tones.savePcm(samples, name)
+                update { it.copy(tailTones = it.tailTones + clip) }
+                repositories.tones.save(_state.value.tailTones)
+            } catch (error: Exception) {
+                showError(error.message ?: "尾音导入失败")
+            }
+        }
+    }
+
+    private fun saveRecordedTailTone(samples: ShortArray, name: String) {
+        if (samples.size !in 1600..240_000) { showError("尾音长度需为 0.1–15 秒"); return }
+        if (_state.value.isTransmitting) { showError("发射期间不能录制尾音"); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val clip = repositories.tones.savePcm(samples, name.ifBlank { "录制尾音" })
+            update { it.copy(tailTones = it.tailTones + clip) }
+            repositories.tones.save(_state.value.tailTones)
+        }
+    }
+
+    private fun playRecord(record: CallRecord) {
+        backgroundCoordinator.activity()
+        idleRelease?.cancel()
+        stopRecordPlayback()
+        val path = record.audioFile
+        if (path == null) return showError("这条记录没有本地音频")
+        val bytes = repositories.history.readAudio(path)
+        if (bytes == null) return showError("录音文件已不存在")
+        runCatching {
+            if (record.codec in setOf("AMBE+", "FMO PCM")) {
+                bytes.toPcm16() to 8_000
+            } else if (record.codec == AudioCodec.OPUS.label) {
+                val pcm = NativeOpusCodec(decoderOnly = true).use { OpusRecording.decodePcm(bytes, it) }
+                pcm to 16_000
+            } else g711.decode(bytes) to 8_000
+        }.onSuccess { (samples, rate) ->
+            update { it.copy(playingRecordId = record.id) }
+            recordPlayer.play(samples, rate) {
+                if (_state.value.playingRecordId == record.id) update { it.copy(playingRecordId = null) }
+                recordStopHandle = null
+                scheduleBackgroundIdleRelease()
+            }
+            recordStopHandle = recordPlayer.currentStopHandle()
+            idleRelease?.cancel()
+        }.onFailure {
+            stopRecordPlayback()
+            showError(it.message ?: "无法解码录音")
+        }
+    }
+
+    private fun stopRecordPlayback() {
+        recordStopHandle?.stop()
+        recordStopHandle = null
+        recordPlayer.stop()
+        if (_state.value.playingRecordId != null) update { it.copy(playingRecordId = null) }
+        scheduleBackgroundIdleRelease()
+    }
+
+    fun onAppBackground() {
+        isAppInBackground = true
+        val current = _state.value
+        dmrLifecycle.enterBackground()
+        if (current.selectedNetwork == NetworkMode.DMR && current.isTransmitting) finishDmrTransmission()
+        if (current.selectedNetwork == NetworkMode.FMO && current.isTransmitting) finishFmoTransmission()
+        if (current.selectedNetwork != NetworkMode.NRL || current.connectionStatus == ConnectionStatus.DISCONNECTED) {
+            backgroundCoordinator.foreground()
+            return
+        }
+        backgroundCoordinator.background()
+        val app = getApplication<Application>() as NrlApplication
+        if (app.audioSettings.isKeepAliveEnabled()) {
+            backgroundKeepAlive?.stop()
+            backgroundKeepAlive = BackgroundKeepAlive(app.audioEngine).also { it.start() }
+        } else scheduleBackgroundIdleRelease()
+    }
+
+    fun onAppForeground() {
+        isAppInBackground = false
+        backgroundCoordinator.foreground()
+        idleRelease?.cancel()
+        backgroundKeepAlive?.stop()
+        backgroundKeepAlive = null
+        val current = _state.value
+        val app = getApplication<Application>() as NrlApplication
+        val dmrForegroundAction = dmrLifecycle.foregroundAction(app.audioEngine.isRunning)
+        val nrlNeedsRestart = current.selectedNetwork == NetworkMode.NRL && current.connectionStatus != ConnectionStatus.DISCONNECTED
+        if ((nrlNeedsRestart || dmrForegroundAction == DmrForegroundAction.RESTART_PLAYBACK) && !app.audioEngine.isRunning) {
+            app.audioEngine.start()
+        }
+        if (current.isLoggedIn && !current.isGuestMode) refreshGroups()
+    }
+
+    private fun scheduleBackgroundIdleRelease() {
+        if (!isAppInBackground) return
+        val app = getApplication<Application>() as NrlApplication
+        if (app.audioSettings.isKeepAliveEnabled()) return
+        if (idleRelease == null) idleRelease = AudioIdleReleaseController(app.audioEngine.sessionState, keepAliveEnabled = { false })
+        idleRelease?.schedule(
+            shouldRelease = {
+                !_state.value.isTransmitting && _state.value.activeSpeaker == null && _state.value.playingRecordId == null
+            },
+            onReleased = { app.audioEngine.stop() },
+        )
+    }
+
+    fun updateLocation(latitude: Double, longitude: Double) {
+        if (_state.value.locationSharing) nrlSession.updateLocation(latitude, longitude)
+        nrlAprs.updateCoordinates(latitude, longitude)
+        val sample = TrackSample(latitude, longitude, System.currentTimeMillis())
+        if (_state.value.locationSettings.trackingEnabled) {
+            update { state ->
+                val points = (state.tracks["self"].orEmpty() + sample).takeLast(5000)
+                state.copy(tracks = state.tracks + ("self" to points))
+            }
+            viewModelScope.launch(Dispatchers.IO) { repositories.location.appendTrack("self", sample, _state.value.selectedNetwork) }
+        }
+        val callsign = _state.value.identity
+        val peer = LocationPeer("self", callsign, latitude, longitude, _state.value.selectedNetwork)
+        update { it.copy(peers = it.peers.filterNot { existing -> existing.id == "self" } + peer) }
+        viewModelScope.launch(Dispatchers.IO) { repositories.location.savePeer(peer) }
+    }
+
+    private fun updateLocationSharing(enabled: Boolean) {
+        if (!enabled) nrlSession.updateLocation(null, null)
+    }
+
+    private fun persistHistory() {
+        val current = _state.value
+        viewModelScope.launch(Dispatchers.IO) { repositories.history.save(current.records, current.messages) }
+    }
+
+    private fun handleApiError(error: Throwable) {
+        if ((error is NrlApiException && error.authenticationFailed) || (error is ApiError && error.authenticationFailed)) {
+            repositories.settings.saveToken(_state.value.selectedServer.udpHost, null)
+            api.clearToken()
+            stopAllConnections()
+            update { it.copy(isLoggedIn = false, isAdmin = false, groups = emptyList(), currentGroup = null) }
+        }
+        showError(error.message ?: "网络请求失败")
+    }
+
+    private fun showError(message: String) = update { it.copy(errorMessage = message, isLoggingIn = false, connectionStatus = if (it.connectionStatus == ConnectionStatus.CONNECTING) ConnectionStatus.ERROR else it.connectionStatus) }
+    private fun update(transform: (AppUiState) -> AppUiState) {
+        _state.update(transform)
+        publishCompanionSnapshot()
+    }
+
+    private fun publishCompanionSnapshot() {
+        syncSystemChannel()
+        syncPushRegistration()
+        val state = _state.value
+        val now = System.currentTimeMillis()
+        val snapshot = CompanionSnapshot(
+            network = CompanionNetwork.valueOf(state.selectedNetwork.name),
+            destination = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.currentGroup?.name ?: state.selectedServer.displayName(getApplication<Application>().getString(R.string.s_cbf02cab259fbc00))
+                NetworkMode.DMR -> "TG${state.dmr.currentTalkgroup}"
+                NetworkMode.FMO -> state.fmoServer.name
+            },
+            speaker = state.activeSpeaker.orEmpty(),
+            connection = CompanionConnection.valueOf(state.connectionStatus.name),
+            isTransmitting = state.isTransmitting,
+            isReceiving = state.activeSpeaker != null,
+            generation = companionGeneration,
+            updatedAt = now,
+            actionToken = companionToken,
+            actionExpiresAt = now + 300_000,
+        )
+        if (!companionGate.shouldUpdate(snapshot, now)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            companionStore.save(snapshot)
+            CarRepository(getApplication()).saveRooms(state.groups.map {
+                CarRoom(it.id, it.name, it.onlineCount, it.id in state.activeRoomIds || it.id == state.currentGroup?.id, it.lastSpeaker)
+            })
+            NrlWidgetReceiver.refresh(getApplication())
+            wearBridge.publish(snapshot)
+            if (state.connectionStatus == ConnectionStatus.CONNECTED) {
+                runCatching {
+                    getApplication<Application>().startService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH))
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        companionGeneration++
+        systemPttJob?.cancel()
+        connectionJob?.cancel()
+        speakerTimeout?.cancel()
+        tailJob?.cancel()
+        backgroundCoordinator.close()
+        stopRecordPlayback()
+        idleRelease?.close()
+        backgroundKeepAlive?.stop()
+        saveDmrRecord(dmrRecords.finish())
+        dmrSession.close()
+        fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
+        closeFmoRuntime()
+        fmoProbeCoordinator.close()
+        nrlAprs.close()
+        localDiscovery.close()
+        wearBridge.close()
+        audio.close()
+        sfuReceiver.close()
+        sfuMixer.close()
+        sfuRecords.reset()
+        receiver.close()
+        yaesu.close()
+        nrlSession.close()
+        monitor.disconnect()
+        networkReconnectJob?.cancel()
+        sessionNetworkMonitor?.close()
+        homebrewNetworkMonitor.close()
+        homebrew.close()
+        transcriptionOpusDecoder?.close()
+        cancelLiveTranscription()
+        persistHistory()
+        super.onCleared()
+    }
+
+    private fun pcmLevel(samples: ShortArray): Float {
+        if (samples.isEmpty()) return 0f
+        var sum = 0.0
+        for (s in samples) {
+            val v = s.toDouble() / Short.MAX_VALUE
+            sum += v * v
+        }
+        val rms = kotlin.math.sqrt(sum / samples.size).toFloat()
+        return (rms * 3.5f).coerceIn(0f, 1f)
+    }
+}

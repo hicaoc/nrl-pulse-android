@@ -1,0 +1,1594 @@
+{
+  "请输入用户名和密码": {
+    "en": "Enter a username and password",
+    "zh": "请输入用户名和密码",
+    "name": "s_5761fb344a6a01e8",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "登录失败": {
+    "en": "Login failed",
+    "zh": "登录失败",
+    "name": "s_68f2db01271508b6",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "需要麦克风权限才能发射语音": {
+    "en": "Microphone permission is required to transmit voice",
+    "zh": "需要麦克风权限才能发射语音",
+    "name": "s_32e5c0e7c1337551",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "当前协议的语音编码器尚未就绪": {
+    "en": "The voice codec for this protocol is not ready",
+    "zh": "当前协议的语音编码器尚未就绪",
+    "name": "s_1155f7998781f45c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "Opus 发射尚未启用，请在 NRL 设置中切换为 G.711": {
+    "en": "Opus transmission is unavailable; select G.711 in NRL settings",
+    "zh": "Opus 发射尚未启用，请在 NRL 设置中切换为 G.711",
+    "name": "s_6b5729407511f509",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "请先登录或使用访客呼号": {
+    "en": "Log in or use a guest callsign first",
+    "zh": "请先登录或使用访客呼号",
+    "name": "s_f1568ea82ef98348",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "这条记录没有本地音频": {
+    "en": "This record has no local audio",
+    "zh": "这条记录没有本地音频",
+    "name": "s_875a4c8f1e1eb42b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "录音文件已不存在": {
+    "en": "The recording no longer exists",
+    "zh": "录音文件已不存在",
+    "name": "s_69af26c91c36b617",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无法解码录音": {
+    "en": "Could not decode the recording",
+    "zh": "无法解码录音",
+    "name": "s_65bbc41bc705f05e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "录音转写失败": {
+    "en": "Recording transcription failed",
+    "zh": "录音转写失败",
+    "name": "s_e2ba04b0187978a7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "找不到尾音文件": {
+    "en": "Tail-tone file not found",
+    "zh": "找不到尾音文件",
+    "name": "s_258e7aedfb035ec7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无法播放尾音": {
+    "en": "Could not play tail tone",
+    "zh": "无法播放尾音",
+    "name": "s_03d3b4d41dbebb64",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无法读取音频": {
+    "en": "Could not read audio",
+    "zh": "无法读取音频",
+    "name": "s_764b10639b63924c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "尾音长度需为 0.1–15 秒": {
+    "en": "Tail tone must be 0.1–15 seconds long",
+    "zh": "尾音长度需为 0.1–15 秒",
+    "name": "s_3b47596fe37a5b13",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "尾音导入失败": {
+    "en": "Tail-tone import failed",
+    "zh": "尾音导入失败",
+    "name": "s_c85766682de0c771",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "网络请求失败": {
+    "en": "Network request failed",
+    "zh": "网络请求失败",
+    "name": "s_1d3dc2af5c6df142",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "音频与音量": {
+    "en": "Audio and Volume",
+    "zh": "音频与音量",
+    "name": "s_ceadbd87841071bd",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "刷新": {
+    "en": "Refresh",
+    "zh": "刷新",
+    "name": "s_3e73fa60b9ec5ecd",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "添加服务器": {
+    "en": "Add Server",
+    "zh": "添加服务器",
+    "name": "s_669c62e4cdd40a9e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "登录当前服务器": {
+    "en": "Log In to Current Server",
+    "zh": "登录当前服务器",
+    "name": "s_34c07bf08dcc34cb",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "名称": {
+    "en": "Name",
+    "zh": "名称",
+    "name": "s_c2b85176ed3ac81e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "UDP 主机": {
+    "en": "UDP Host",
+    "zh": "UDP 主机",
+    "name": "s_b78682facce26821",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "管理平台 URL": {
+    "en": "Management Platform URL",
+    "zh": "管理平台 URL",
+    "name": "s_b1ae190f85892116",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "账号登录": {
+    "en": "Account Login",
+    "zh": "账号登录",
+    "name": "s_fe88da3ecd0391aa",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "访客通联": {
+    "en": "Guest Voice",
+    "zh": "访客通联",
+    "name": "s_51bd266d1c0e266c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "使用业余无线电呼号接入公共房间，设备与群组管理仍需账号登录。": {
+    "en": "Use an amateur-radio callsign to join public rooms. Device and group management still require an account.",
+    "zh": "使用业余无线电呼号接入公共房间，设备与群组管理仍需账号登录。",
+    "name": "s_ae7386d989a6c485",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "以访客身份连接": {
+    "en": "Connect as Guest",
+    "zh": "以访客身份连接",
+    "name": "s_22ee46ef80dfcd95",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "用户名 / 手机号": {
+    "en": "Username / Phone Number",
+    "zh": "用户名 / 手机号",
+    "name": "s_91929c6fb7b5b138",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "记住密码": {
+    "en": "Remember Password",
+    "zh": "记住密码",
+    "name": "s_08bc44ce223391d5",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "登录中...": {
+    "en": "Logging in...",
+    "zh": "登录中...",
+    "name": "s_162585bb696fc017",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "没有账号？使用访客通联": {
+    "en": "No account? Use guest voice",
+    "zh": "没有账号？使用访客通联",
+    "name": "s_c9fa42966e754287",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "通联须遵守业余无线电管理法规和服务器规则。": {
+    "en": "Contacts must comply with amateur-radio regulations and server rules.",
+    "zh": "通联须遵守业余无线电管理法规和服务器规则。",
+    "name": "s_e3993781e8342402",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "返回": {
+    "en": "Back",
+    "zh": "返回",
+    "name": "s_df53bb702b615c68",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "停止 %.1fs": {
+    "en": "Stop %.1fs",
+    "zh": "停止 %.1fs",
+    "name": "s_e24b02bdfc96bdf3",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "更多": {
+    "en": "More",
+    "zh": "更多",
+    "name": "s_adaae172779b2f3c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "重命名": {
+    "en": "Rename",
+    "zh": "重命名",
+    "name": "s_724476c4dd66de67",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无": {
+    "en": "None",
+    "zh": "无",
+    "name": "s_5de6bdbea41feeb8",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "删除尾音": {
+    "en": "Delete Tail Tone",
+    "zh": "删除尾音",
+    "name": "s_d3ab8c074a5db2ac",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "CW 莫尔斯": {
+    "en": "CW Morse",
+    "zh": "CW 莫尔斯",
+    "name": "s_b4e1842b17012155",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "重命名尾音": {
+    "en": "Rename Tail Tone",
+    "zh": "重命名尾音",
+    "name": "s_10277c8b3fba638f",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "4 位十六进制 ID": {
+    "en": "4-Digit Hexadecimal ID",
+    "zh": "4 位十六进制 ID",
+    "name": "s_212ab39e8914b93a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "拨号序列": {
+    "en": "Dial Sequence",
+    "zh": "拨号序列",
+    "name": "s_5547551f7dd8cfdc",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "双时隙守听：开": {
+    "en": "Dual-Slot Monitoring: On",
+    "zh": "双时隙守听：开",
+    "name": "s_83f890f760a93301",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "单时隙守听": {
+    "en": "Single-Slot Monitoring",
+    "zh": "单时隙守听",
+    "name": "s_0927e1ca19f14c53",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "主用": {
+    "en": "Primary",
+    "zh": "主用",
+    "name": "s_227979c080a51f82",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "切换 TG": {
+    "en": "Switch TG",
+    "zh": "切换 TG",
+    "name": "s_5327a1d452efc5ed",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "Talkgroup ID": {
+    "en": "Talkgroup ID",
+    "zh": "Talkgroup ID",
+    "name": "s_1b0e28cffab36d02",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": true
+  },
+  "选择 FMO 服务器": {
+    "en": "Select FMO Server",
+    "zh": "选择 FMO 服务器",
+    "name": "s_e2ce8b1170c649d9",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "搜索呼号或位置": {
+    "en": "Search callsign or location",
+    "zh": "搜索呼号或位置",
+    "name": "s_e2fdfc48c1b307f6",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "筛选": {
+    "en": "Filter",
+    "zh": "筛选",
+    "name": "s_ba6f93ba78ccd7da",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "全部网络": {
+    "en": "All Networks",
+    "zh": "全部网络",
+    "name": "s_97bbf30137272c2c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "显示全部": {
+    "en": "Show All",
+    "zh": "显示全部",
+    "name": "s_cdec35d15f2eb315",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "仅看收藏": {
+    "en": "Favorites Only",
+    "zh": "仅看收藏",
+    "name": "s_369572cf1e14ba07",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "没有匹配的呼号": {
+    "en": "No matching callsigns",
+    "zh": "没有匹配的呼号",
+    "name": "s_7cd1bf3be0246ecb",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "放大": {
+    "en": "Zoom In",
+    "zh": "放大",
+    "name": "s_aa7b374837459ace",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "缩小": {
+    "en": "Zoom Out",
+    "zh": "缩小",
+    "name": "s_3081451677291fdc",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "我的位置": {
+    "en": "My Location",
+    "zh": "我的位置",
+    "name": "s_934cb98429c0d194",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "地图类型": {
+    "en": "Map Type",
+    "zh": "地图类型",
+    "name": "s_2df316ced7b19921",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "位置与 APRS": {
+    "en": "Location and APRS",
+    "zh": "位置与 APRS",
+    "name": "s_c06b73c1d4b39e79",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "共享本机位置": {
+    "en": "Share This Station's Location",
+    "zh": "共享本机位置",
+    "name": "s_b66c211fc4488108",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "通过当前网络发送 APRS 位置信标": {
+    "en": "Send APRS location beacons over the current network",
+    "zh": "通过当前网络发送 APRS 位置信标",
+    "name": "s_a97d912f34b3cfb9",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "输出、音量、混音和静音保活": {
+    "en": "Output, volume, mixing, mute, and background keep-alive",
+    "zh": "输出、音量、混音和静音保活",
+    "name": "s_a44337a782699738",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "离线语音转写": {
+    "en": "Offline Speech Transcription",
+    "zh": "离线语音转写",
+    "name": "s_dc8edc3dabc4306d",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "中文/英文模型、实时字幕与录音转文字": {
+    "en": "Chinese/English models, live captions, and recording transcription",
+    "zh": "中文/英文模型、实时字幕与录音转文字",
+    "name": "s_87c33378a2a2d550",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "支持按模式分别清除": {
+    "en": "Clear by network mode",
+    "zh": "支持按模式分别清除",
+    "name": "s_7b5b16a4a8293d00",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "跟随系统 · 简体中文": {
+    "en": "System Default · Simplified Chinese",
+    "zh": "跟随系统 · 简体中文",
+    "name": "s_d6a3e915259bba48",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "退出登录": {
+    "en": "Log Out",
+    "zh": "退出登录",
+    "name": "s_89e18efc9817a9d7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "退出访客模式": {
+    "en": "Exit Guest Mode",
+    "zh": "退出访客模式",
+    "name": "s_e9921f278ae557fb",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "NRL 互联 v3.3.16": {
+    "en": "NRL v3.3.16",
+    "zh": "NRL 互联 v3.3.16",
+    "name": "s_ea81669e88e5b3c0",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "选择要清除的范围": {
+    "en": "Select what to clear",
+    "zh": "选择要清除的范围",
+    "name": "s_848d0f9f49a86ea4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "NRL 互联用户协议": {
+    "en": "NRL User Agreement",
+    "zh": "NRL 互联用户协议",
+    "name": "s_f81f57314d8507cd",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "使用本应用进行业余无线电通联需持有合法电台执照，并遵守所在国家或地区的无线电管理法规。\\n\\n请使用规范呼号和通联用语，不得发送违法、有害或干扰正常通联的内容。群组管理员有权依据服务器规则处理违规账号。\\n\\n语音、位置与管理数据仅用于提供所选服务。退出登录或清除记录前，请确认需要保留的本地内容。": {
+    "en": "You must hold a valid station license and comply with radio regulations in your country or region.\\n\\nUse proper callsigns and operating practices. Do not transmit unlawful, harmful, or disruptive content. Group administrators may act on accounts that violate server rules.\\n\\nVoice, location, and management data are used only to provide the selected services. Preserve any local content you need before logging out or clearing history.",
+    "zh": "使用本应用进行业余无线电通联需持有合法电台执照，并遵守所在国家或地区的无线电管理法规。\\n\\n请使用规范呼号和通联用语，不得发送违法、有害或干扰正常通联的内容。群组管理员有权依据服务器规则处理违规账号。\\n\\n语音、位置与管理数据仅用于提供所选服务。退出登录或清除记录前，请确认需要保留的本地内容。",
+    "name": "s_d2ac293f37b9e872",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "输出与输入": {
+    "en": "Output and Input",
+    "zh": "输出与输入",
+    "name": "s_b941fdac77c25c72",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "音频输出": {
+    "en": "Audio Output",
+    "zh": "音频输出",
+    "name": "s_c6b456b9e40a98e8",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "跟随系统 · 支持蓝牙耳机": {
+    "en": "System Default · Bluetooth headsets supported",
+    "zh": "跟随系统 · 支持蓝牙耳机",
+    "name": "s_1554bb88b0db8208",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "语音增强": {
+    "en": "Voice Enhancement",
+    "zh": "语音增强",
+    "name": "s_536f0acc08cc3e47",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "接收语音时显示实时字幕": {
+    "en": "Show live captions for received voice",
+    "zh": "接收语音时显示实时字幕",
+    "name": "s_849a5f3c61b914ce",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "Opus · 当前构建尚未启用": {
+    "en": "Opus · Unavailable in this build",
+    "zh": "Opus · 当前构建尚未启用",
+    "name": "s_ae2e6e33a00963a4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "G.711 · 8kHz 兼容模式": {
+    "en": "G.711 · 8 kHz compatibility mode",
+    "zh": "G.711 · 8kHz 兼容模式",
+    "name": "s_bb6c3d7b50d0124b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "当前身份": {
+    "en": "Current Identity",
+    "zh": "当前身份",
+    "name": "s_2181f8e55df2331a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "尚未连接": {
+    "en": "Not Connected",
+    "zh": "尚未连接",
+    "name": "s_a4d8f9c8f88facb6",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "身份与服务器": {
+    "en": "Identity and Server",
+    "zh": "身份与服务器",
+    "name": "s_3043b83b85ed4989",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "色码": {
+    "en": "Color Code",
+    "zh": "色码",
+    "name": "s_ff685830fc1e3e71",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "TS1 名称": {
+    "en": "TS1 Name",
+    "zh": "TS1 名称",
+    "name": "s_318d021206758f5a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "TS2 名称": {
+    "en": "TS2 Name",
+    "zh": "TS2 名称",
+    "name": "s_ad05af953bb17a8a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "保存并连接": {
+    "en": "Save and Connect",
+    "zh": "保存并连接",
+    "name": "s_e00611b81d5ae447",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "独立 SSID": {
+    "en": "Independent SSID",
+    "zh": "独立 SSID",
+    "name": "s_e2b8c8006056d9fb",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "保存身份": {
+    "en": "Save Identity",
+    "zh": "保存身份",
+    "name": "s_8a0826341764594d",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "证书与激活": {
+    "en": "Certificate and Activation",
+    "zh": "证书与激活",
+    "name": "s_dbeb517bfc3b7730",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "证书状态": {
+    "en": "Certificate Status",
+    "zh": "证书状态",
+    "name": "s_884f19d78d03fb5b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "未配置 · 当前为只读模式": {
+    "en": "Not Configured · Read-only mode",
+    "zh": "未配置 · 当前为只读模式",
+    "name": "s_c6d54ed904935e7e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "激活 FMO": {
+    "en": "Activate FMO",
+    "zh": "激活 FMO",
+    "name": "s_9d78ee4f12734c49",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "使用官方服务器签发的证书登录": {
+    "en": "Log in with a certificate issued by the official server",
+    "zh": "使用官方服务器签发的证书登录",
+    "name": "s_89717ea99a0a37ad",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "位置信标": {
+    "en": "Location Beacon",
+    "zh": "位置信标",
+    "name": "s_f7cf42ea0a0aeeeb",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "已开启": {
+    "en": "Enabled",
+    "zh": "已开启",
+    "name": "s_8690043482770e57",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "解除屏蔽": {
+    "en": "Unblock",
+    "zh": "解除屏蔽",
+    "name": "s_35eab055b51cf969",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "NRL 互联需要以下权限": {
+    "en": "NRL requires these permissions",
+    "zh": "NRL 互联需要以下权限",
+    "name": "s_3d69f642439252fd",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "• 麦克风：按住 PTT 时采集并发送语音。\\n\\n• 扬声器与蓝牙：播放其他台站语音，并选择系统音频路由。\\n\\n• 网络：连接 NRL、DMR、FMO 和 APRS 服务。\\n\\n• 位置：在地图上显示本机并发送可选的 APRS 位置信标。\\n\\n• 通知与前台服务：保持通联状态并显示麦克风使用情况。\\n\\n可在 Android 系统设置的应用信息中管理这些权限。": {
+    "en": "• Microphone: captures and sends voice while PTT is held.\\n\\n• Speaker and Bluetooth: plays other stations and selects the system audio route.\\n\\n• Network: connects to NRL, DMR, FMO, and APRS services.\\n\\n• Location: shows this station on the map and sends optional APRS beacons.\\n\\n• Notifications and foreground service: maintains the session and shows microphone use.\\n\\nManage these permissions in Android app settings.",
+    "zh": "• 麦克风：按住 PTT 时采集并发送语音。\\n\\n• 扬声器与蓝牙：播放其他台站语音，并选择系统音频路由。\\n\\n• 网络：连接 NRL、DMR、FMO 和 APRS 服务。\\n\\n• 位置：在地图上显示本机并发送可选的 APRS 位置信标。\\n\\n• 通知与前台服务：保持通联状态并显示麦克风使用情况。\\n\\n可在 Android 系统设置的应用信息中管理这些权限。",
+    "name": "s_9d2ba0e5ff3e3d5b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "1. 登录账号，或使用管理员分配的访客呼号。\\n2. 在连接页选择服务器和群组。\\n3. 返回通联页，按住大按钮说话，松开发送；短按可锁定或结束发射。\\n4. 输入框可发送文本消息，通话记录支持本地回放。\\n\\n常见问题\\n\\n听不到声音：检查媒体音量、音频路由和当前群组。\\n\\n对方听不到：检查麦克风权限、呼号配置与网络状态。\\n\\nG.711 语音每分钟约使用 480KB 流量，建议在稳定网络下使用。\\n\\n技术支持：cnlghui@outlook.com": {
+    "en": "1. Log in or use the guest callsign assigned by an administrator.\\n2. Select a server and group on Connections.\\n3. Return to Voice, hold the large button to talk, and release to send. Tap briefly to lock or end transmission.\\n4. Use the input field for text messages; call records support local playback.\\n\\nFAQ\\n\\nNo received audio: check media volume, audio route, and current group.\\n\\nOthers cannot hear you: check microphone permission, callsign configuration, and network state.\\n\\nG.711 uses about 480 KB per minute. A stable network is recommended.\\n\\nSupport: cnlghui@outlook.com",
+    "zh": "1. 登录账号，或使用管理员分配的访客呼号。\\n2. 在连接页选择服务器和群组。\\n3. 返回通联页，按住大按钮说话，松开发送；短按可锁定或结束发射。\\n4. 输入框可发送文本消息，通话记录支持本地回放。\\n\\n常见问题\\n\\n听不到声音：检查媒体音量、音频路由和当前群组。\\n\\n对方听不到：检查麦克风权限、呼号配置与网络状态。\\n\\nG.711 语音每分钟约使用 480KB 流量，建议在稳定网络下使用。\\n\\n技术支持：cnlghui@outlook.com",
+    "name": "s_89c3db70ab7eea02",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "Android v3.3.16": {
+    "en": "Android v3.3.16",
+    "zh": "Android v3.3.16",
+    "name": "s_d4f63ddc0812174a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": true
+  },
+  "面向业余无线电爱好者的多协议语音互联客户端。提供 NRL、DMR、FMO、APRS、G.711、MDC1200、DTMF 和 CW 相关功能。": {
+    "en": "A multi-protocol voice client for amateur-radio operators, with NRL, DMR, FMO, APRS, G.711, MDC1200, DTMF, and CW features.",
+    "zh": "面向业余无线电爱好者的多协议语音互联客户端。提供 NRL、DMR、FMO、APRS、G.711、MDC1200、DTMF 和 CW 相关功能。",
+    "name": "s_de62f69a73f88580",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "© 2024-2026 刘光辉 (BG4QG)\\n技术支持：https://www.nrlptt.com\\n\\n73! BG4QG": {
+    "en": "© 2024-2026 Liu Guanghui (BG4QG)\\nSupport: https://www.nrlptt.com\\n\\n73! BG4QG",
+    "zh": "© 2024-2026 刘光辉 (BG4QG)\\n技术支持：https://www.nrlptt.com\\n\\n73! BG4QG",
+    "name": "s_1379f974c9c89c27",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "搜索群组名称或编号": {
+    "en": "Search group name or ID",
+    "zh": "搜索群组名称或编号",
+    "name": "s_27671e419af833fc",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "活跃群组": {
+    "en": "Active Groups",
+    "zh": "活跃群组",
+    "name": "s_d351edc56e57c087",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "登录后查看和管理群组": {
+    "en": "Log in to view and manage groups",
+    "zh": "登录后查看和管理群组",
+    "name": "s_22fffa2023f1a7cc",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "也可以先使用访客呼号进行公共房间通联": {
+    "en": "You can also use a guest callsign for public rooms",
+    "zh": "也可以先使用访客呼号进行公共房间通联",
+    "name": "s_2f9837e8044934c6",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "公共房间将通过网络监听自动显示": {
+    "en": "Public rooms appear automatically through network monitoring",
+    "zh": "公共房间将通过网络监听自动显示",
+    "name": "s_a52415c3cd972cbe",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "点击右上角刷新或创建群组": {
+    "en": "Use the upper-right controls to refresh or create a group",
+    "zh": "点击右上角刷新或创建群组",
+    "name": "s_35126e12224e881f",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "群组详情": {
+    "en": "Group Details",
+    "zh": "群组详情",
+    "name": "s_cb01e7f39db2b2b8",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "加入群组后加载成员信息": {
+    "en": "Join a group to load member information",
+    "zh": "加入群组后加载成员信息",
+    "name": "s_d8c816f890d6664a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "描述": {
+    "en": "Description",
+    "zh": "描述",
+    "name": "s_54b05ff7bf7095ea",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "公共": {
+    "en": "Public",
+    "zh": "公共",
+    "name": "s_0db9a7e32c5c9754",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "全双工": {
+    "en": "Full Duplex",
+    "zh": "全双工",
+    "name": "s_429b489b39b08fa2",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "创建": {
+    "en": "Create",
+    "zh": "创建",
+    "name": "s_5d1facc48db5e116",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "Homebrew 网络": {
+    "en": "Homebrew Network",
+    "zh": "Homebrew 网络",
+    "name": "s_54d148c5f9cff2ff",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "身份": {
+    "en": "Identity",
+    "zh": "身份",
+    "name": "s_572b3d6a0be95328",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "主用时隙": {
+    "en": "Primary Slot",
+    "zh": "主用时隙",
+    "name": "s_635e49d555cbe9d7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "连接 DMR": {
+    "en": "Connect DMR",
+    "zh": "连接 DMR",
+    "name": "s_7fdbfbf724e1a59f",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "切换时隙": {
+    "en": "Switch Slot",
+    "zh": "切换时隙",
+    "name": "s_e84c1aa3b5171f04",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "请先在“设置 → DMR 设置”中填写呼号和 DMR ID。": {
+    "en": "Enter your callsign and DMR ID in Settings → DMR Settings first.",
+    "zh": "请先在“设置 → DMR 设置”中填写呼号和 DMR ID。",
+    "name": "s_cde3b8daefe91ae8",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "守听配置": {
+    "en": "Monitoring Configuration",
+    "zh": "守听配置",
+    "name": "s_fd37f9fa92da7ad7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "双时隙守听": {
+    "en": "Dual-Slot Monitoring",
+    "zh": "双时隙守听",
+    "name": "s_9b44a4647a75e4fa",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "搜索服务器或呼号": {
+    "en": "Search server or callsign",
+    "zh": "搜索服务器或呼号",
+    "name": "s_35f6ec89c1678a19",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "刷新 / 重连": {
+    "en": "Refresh / Reconnect",
+    "zh": "刷新 / 重连",
+    "name": "s_29b83aa654d8407b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "异常": {
+    "en": "Error",
+    "zh": "异常",
+    "name": "s_5b2a3f8e6faa9f65",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "发送消息": {
+    "en": "Send Message",
+    "zh": "发送消息",
+    "name": "s_9f511dcd97ff98ea",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "经典": {
+    "en": "Classic",
+    "zh": "经典",
+    "name": "s_e574a5a971f13df4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "对讲": {
+    "en": "Radio",
+    "zh": "对讲",
+    "name": "s_98ef1ba9e954753a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "双守": {
+    "en": "Dual Watch",
+    "zh": "双守",
+    "name": "s_59dea2a13852fe4a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "连接异常": {
+    "en": "Connection Error",
+    "zh": "连接异常",
+    "name": "s_0ef048ba6dff629b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "通联记录": {
+    "en": "Call History",
+    "zh": "通联记录",
+    "name": "s_47f680b0e527927c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "%.1f 秒": {
+    "en": "%.1f seconds",
+    "zh": "%.1f 秒",
+    "name": "s_dc55073c74046a4d",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "服务器请求失败": {
+    "en": "Server request failed",
+    "zh": "服务器请求失败",
+    "name": "s_3cea28eb71f4f28e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "请先登录": {
+    "en": "Log in first",
+    "zh": "请先登录",
+    "name": "s_d2a8ebfa0d792424",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "登录已过期，请重新登录": {
+    "en": "Your session has expired. Log in again.",
+    "zh": "登录已过期，请重新登录",
+    "name": "s_ac61ec58d02cd789",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无法获取音频焦点": {
+    "en": "Could not acquire audio focus",
+    "zh": "无法获取音频焦点",
+    "name": "s_c4093007b06d5a9b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "NRL 通联": {
+    "en": "NRL Voice",
+    "zh": "NRL 通联",
+    "name": "s_d883e1e42c6b959b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "正在发射语音": {
+    "en": "Transmitting voice",
+    "zh": "正在发射语音",
+    "name": "s_513192820a1835b6",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "正在保持通联连接": {
+    "en": "Keeping the voice session connected",
+    "zh": "正在保持通联连接",
+    "name": "s_d75ba1f3a51165ed",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "不是有效的 WAV 文件": {
+    "en": "Invalid WAV file",
+    "zh": "不是有效的 WAV 文件",
+    "name": "s_fc2f7dd7a77625a4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "WAV 数据块损坏": {
+    "en": "Corrupt WAV data chunk",
+    "zh": "WAV 数据块损坏",
+    "name": "s_ef6c91b439220e56",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "仅支持单声道 16 位 PCM WAV": {
+    "en": "Only mono 16-bit PCM WAV is supported",
+    "zh": "仅支持单声道 16 位 PCM WAV",
+    "name": "s_9cbf323012d1b4d4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "WAV 文件没有音频数据": {
+    "en": "WAV file contains no audio data",
+    "zh": "WAV 文件没有音频数据",
+    "name": "s_c2e7e1a6742de6af",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "中国": {
+    "en": "China",
+    "zh": "中国",
+    "name": "s_55ed80e34e507ace",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "全国中文": {
+    "en": "Nationwide Chinese",
+    "zh": "全国中文",
+    "name": "s_2cfdb38b1b9fa7f5",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "洛凯网络集群": {
+    "en": "Luokai Network",
+    "zh": "洛凯网络集群",
+    "name": "s_5531767363ab98d7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无效的 DTMF": {
+    "en": "Invalid DTMF",
+    "zh": "无效的 DTMF",
+    "name": "s_f0ad45e76cdd3534",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "请输入 CW 内容": {
+    "en": "Enter CW text",
+    "zh": "请输入 CW 内容",
+    "name": "s_ee0bd9df03bbc1ff",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无法完成迁移快照": {
+    "en": "Could not complete migration snapshot",
+    "zh": "无法完成迁移快照",
+    "name": "s_924e2a7a4f0c0d06",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "不支持的迁移快照版本": {
+    "en": "Unsupported migration snapshot version",
+    "zh": "不支持的迁移快照版本",
+    "name": "s_dec06de4b9ffdda6",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "迁移文件校验失败": {
+    "en": "Migration file verification failed",
+    "zh": "迁移文件校验失败",
+    "name": "s_91d28f0d2023a778",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无法恢复设置": {
+    "en": "Could not restore settings",
+    "zh": "无法恢复设置",
+    "name": "s_5a02fe64d60d2d0e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无效的迁移设置键": {
+    "en": "Invalid migrated setting key",
+    "zh": "无效的迁移设置键",
+    "name": "s_e27b38aa51f4715e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "无效的迁移设置类型": {
+    "en": "Invalid migrated setting type",
+    "zh": "无效的迁移设置类型",
+    "name": "s_64d295c029cf87e8",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "不支持的设置类型": {
+    "en": "Unsupported setting type",
+    "zh": "不支持的设置类型",
+    "name": "s_8f3d3a2040822d7f",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "实时接收字幕": {
+    "en": "Live Received Captions",
+    "zh": "实时接收字幕",
+    "name": "s_dcf65d2ffa0be5f1",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "直接识别接收的语音，不占用麦克风": {
+    "en": "Recognizes received PCM directly without using the microphone",
+    "zh": "直接识别接收的语音，不占用麦克风",
+    "name": "s_792c91dc6d9eaab7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "识别语言": {
+    "en": "Recognition Language",
+    "zh": "识别语言",
+    "name": "s_88fec966ad8cd4ee",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "简体中文": {
+    "en": "Simplified Chinese",
+    "zh": "简体中文",
+    "name": "s_7f1f4d0f988c9d0d",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "中文模型": {
+    "en": "Chinese Model",
+    "zh": "中文模型",
+    "name": "s_fe90493ecda8f6f4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "英文模型": {
+    "en": "English Model",
+    "zh": "英文模型",
+    "name": "s_48e89bf2b68f9811",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "已安装": {
+    "en": "Installed",
+    "zh": "已安装",
+    "name": "s_8f9d049dd84228dd",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "删除模型": {
+    "en": "Delete Model",
+    "zh": "删除模型",
+    "name": "s_e145619dafba34e0",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "下载模型": {
+    "en": "Download Model",
+    "zh": "下载模型",
+    "name": "s_7e37d3fa81209200",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "音频设置": {
+    "en": "Audio Settings",
+    "zh": "音频设置",
+    "name": "s_7dfb427ea5ffd229",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "系统音量": {
+    "en": "System Volume",
+    "zh": "系统音量",
+    "name": "s_191930a7367c43f3",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "输出路由": {
+    "en": "Output Route",
+    "zh": "输出路由",
+    "name": "s_20bf402e4f5473cf",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "蓝牙 HFP": {
+    "en": "Bluetooth HFP",
+    "zh": "蓝牙 HFP",
+    "name": "s_2f3e745103d1f655",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "蓝牙 A2DP": {
+    "en": "Bluetooth A2DP",
+    "zh": "蓝牙 A2DP",
+    "name": "s_b0ca5f9591312c27",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "蓝牙音频模式": {
+    "en": "Bluetooth Audio Mode",
+    "zh": "蓝牙音频模式",
+    "name": "s_14dfd9f9e3391d51",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "电话 HFP": {
+    "en": "Phone HFP",
+    "zh": "电话 HFP",
+    "name": "s_4fc33334f6b82402",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "普通 A2DP": {
+    "en": "Standard A2DP",
+    "zh": "普通 A2DP",
+    "name": "s_c11cb435a0b3c24e",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "后台保持音频会话": {
+    "en": "Keep Audio Session Active in Background",
+    "zh": "后台保持音频会话",
+    "name": "s_56538f9fbd987705",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "播放混音": {
+    "en": "Playback Mix",
+    "zh": "播放混音",
+    "name": "s_55a89f84e8408c21",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "录音回放": {
+    "en": "Recording Playback",
+    "zh": "录音回放",
+    "name": "s_8cec32705d612378",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "可用设备": {
+    "en": "Available Devices",
+    "zh": "可用设备",
+    "name": "s_277baf810536dbd7",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "在线 %1$s": {
+    "en": "Online %1$s",
+    "zh": "在线 %1$s",
+    "name": "s_4c9ba40ec70bcb0a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "CH-%1$d · %2$d 在线": {
+    "en": "CH-%1$d · %2$d online",
+    "zh": "CH-%1$d · %2$d 在线",
+    "name": "s_4d9805e79e36bf17",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "%1$d 条": {
+    "en": "%1$d items",
+    "zh": "%1$d 条",
+    "name": "s_103f49552b680521",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "将删除“%1$s”。已选择它的协议会自动改用其它尾音。": {
+    "en": "Deletes “%1$s”. Networks using it will switch to another tail tone.",
+    "zh": "将删除“%1$s”。已选择它的协议会自动改用其它尾音。",
+    "name": "s_fbc8d3c729b8ebc3",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "速度 %1$d WPM": {
+    "en": "Speed %1$d WPM",
+    "zh": "速度 %1$d WPM",
+    "name": "s_884089a683b936a4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "频率 %1$d Hz": {
+    "en": "Frequency %1$d Hz",
+    "zh": "频率 %1$d Hz",
+    "name": "s_b37aff82b10f4e3d",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "设置 TS%1$d 通话组": {
+    "en": "Set TS%1$d Talkgroup",
+    "zh": "设置 TS%1$d 通话组",
+    "name": "s_4a254480a02cb258",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "%1$d 条记录": {
+    "en": "%1$d records",
+    "zh": "%1$d 条记录",
+    "name": "s_6051d6ef7e5bb489",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "已屏蔽 %1$d 人": {
+    "en": "%1$d users blocked",
+    "zh": "已屏蔽 %1$d 人",
+    "name": "s_2351f9da3179ce30",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "CH-%1$d · %2$d 在线 / %3$d 设备": {
+    "en": "CH-%1$d · %2$d online / %3$d devices",
+    "zh": "CH-%1$d · %2$d 在线 / %3$d 设备",
+    "name": "s_461517c9077df08f",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "CH-%1$d · 类型 %2$d · %3$d 在线": {
+    "en": "CH-%1$d · Type %2$d · %3$d online",
+    "zh": "CH-%1$d · 类型 %2$d · %3$d 在线",
+    "name": "s_27564659d0d38477",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "在线 %1$d 台设备": {
+    "en": "%1$d devices online",
+    "zh": "在线 %1$d 台设备",
+    "name": "s_77700035939e111b",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "双时隙守听：TS%1$d TG%2$d": {
+    "en": "Dual-slot monitoring: TS%1$d TG%2$d",
+    "zh": "双时隙守听：TS%1$d TG%2$d",
+    "name": "s_24d39358e128d0b4",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "%1$s · 在线 %2$d": {
+    "en": "%1$s · %2$d online",
+    "zh": "%1$s · 在线 %2$d",
+    "name": "s_b6e42a4882f6f1c2",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "本机 %1$s": {
+    "en": "This station %1$s",
+    "zh": "本机 %1$s",
+    "name": "s_882a86e960105f15",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "Vosk %1$s · 约 %2$d MB": {
+    "en": "Vosk %1$s · About %2$d MB",
+    "zh": "Vosk %1$s · 约 %2$d MB",
+    "name": "s_a4584ae50373af8a",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "下载中 %1$d%%": {
+    "en": "Downloading %1$d%%",
+    "zh": "下载中 %1$d%%",
+    "name": "s_d5c5906ec34f16e0",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "蓝牙协议：%1$s": {
+    "en": "Bluetooth protocol: %1$s",
+    "zh": "蓝牙协议：%1$s",
+    "name": "s_e4f79903767acc4c",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "纬度 %1$.5f\n经度 %2$.5f": {
+    "en": "Latitude %1$.5f\nLongitude %2$.5f",
+    "zh": "纬度 %1$.5f\n经度 %2$.5f",
+    "name": "s_8002bc271c233441",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "APRS 台站": {
+    "en": "APRS Station",
+    "zh": "APRS 台站",
+    "name": "s_db897c1f62d51797",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "通话中": {
+    "en": "In a call",
+    "zh": "通话中",
+    "name": "s_23bedcf51cb987de",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "已阅读并同意用户协议和隐私政策": {
+    "en": "I have read and agree to the User Agreement and Privacy Policy",
+    "zh": "已阅读并同意用户协议和隐私政策",
+    "name": "s_c893abc01ce3a757",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": false
+  },
+  "OIDC": {
+    "en": "OIDC",
+    "zh": "OIDC",
+    "name": "s_c3e4a58df6ea8617",
+    "en_missing": false,
+    "zh_missing": false,
+    "allow_same": true
+  }
+}
