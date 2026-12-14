@@ -10,9 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
 data class AudioRoute(
     val type: AudioOutputRoute,
@@ -24,7 +27,7 @@ class AudioRouteController(
     private val context: Context,
     private val settings: AudioPlaybackSettings,
     private val onChanged: (AudioRoute) -> Unit = {},
-    private val onOutputDeviceChanged: (AudioDeviceInfo?) -> Unit = {},
+    private val onOutputDeviceChanged: (device: AudioDeviceInfo?, useMediaStream: Boolean) -> Unit = { _, _ -> },
 ) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val prefs = context.getSharedPreferences("nrl_audio_route", Context.MODE_PRIVATE)
@@ -50,7 +53,7 @@ class AudioRouteController(
         val raw = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         return raw.mapNotNull { device ->
             val type = mapDeviceType(device.type) ?: return@mapNotNull null
-            val friendlyName = friendlyDeviceName(type, device.productName?.toString().orEmpty())
+            val friendlyName = friendlyDeviceName(type, device.productName?.toString().orEmpty(), device.type)
             AudioRoute(type, friendlyName, device.id)
         }.distinctBy { it.type to it.name }
     }
@@ -63,19 +66,30 @@ class AudioRouteController(
             deviceType == AudioDeviceInfo.TYPE_USB_HEADSET ||
             deviceType == AudioDeviceInfo.TYPE_USB_DEVICE -> AudioOutputRoute.WIRED_HEADSET
         deviceType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> AudioOutputRoute.BLUETOOTH_HFP
-        Build.VERSION.SDK_INT >= 31 && deviceType == AudioDeviceInfo.TYPE_BLE_HEADSET -> AudioOutputRoute.BLUETOOTH_HFP
         deviceType == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> AudioOutputRoute.BLUETOOTH_A2DP
+        Build.VERSION.SDK_INT >= 31 && (
+            deviceType == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                deviceType == AudioDeviceInfo.TYPE_BLE_SPEAKER
+            ) -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+        Build.VERSION.SDK_INT >= 33 && deviceType == AudioDeviceInfo.TYPE_BLE_BROADCAST -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+        Build.VERSION.SDK_INT >= 28 && deviceType == AudioDeviceInfo.TYPE_HEARING_AID -> AudioOutputRoute.BLUETOOTH_HEARING_AID
         else -> null
     }
 
-    private fun friendlyDeviceName(type: AudioOutputRoute, productName: String): String {
+    private fun friendlyDeviceName(type: AudioOutputRoute, productName: String, rawType: Int): String {
         val trimmed = productName.trim()
+        val label = if (trimmed.isNotEmpty() && !trimmed.equals(Build.MODEL, ignoreCase = true)) trimmed else ""
         return when (type) {
             AudioOutputRoute.RECEIVER -> "听筒"
             AudioOutputRoute.SPEAKER -> "扬声器"
-            AudioOutputRoute.WIRED_HEADSET -> if (trimmed.isNotEmpty() && !trimmed.equals(Build.MODEL, ignoreCase = true)) trimmed else "有线 / USB 耳机"
-            AudioOutputRoute.BLUETOOTH_HFP -> if (trimmed.isNotEmpty()) "$trimmed (HFP)" else "蓝牙耳机 (HFP)"
-            AudioOutputRoute.BLUETOOTH_A2DP -> if (trimmed.isNotEmpty()) "$trimmed (A2DP)" else "蓝牙音频 (A2DP)"
+            AudioOutputRoute.WIRED_HEADSET -> if (label.isNotEmpty()) label else "有线 / USB 耳机"
+            AudioOutputRoute.BLUETOOTH_HFP -> if (label.isNotEmpty()) "$label (HFP)" else "蓝牙耳机 (HFP)"
+            AudioOutputRoute.BLUETOOTH_A2DP -> if (label.isNotEmpty()) "$label (A2DP)" else "蓝牙音频 (A2DP)"
+            AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> {
+                val suffix = if (Build.VERSION.SDK_INT >= 31 && rawType == AudioDeviceInfo.TYPE_BLE_SPEAKER) "LE 扬声器" else "LE Audio"
+                if (label.isNotEmpty()) "$label ($suffix)" else "蓝牙 ($suffix)"
+            }
+            AudioOutputRoute.BLUETOOTH_HEARING_AID -> if (label.isNotEmpty()) "$label (助听器)" else "蓝牙助听器 (ASHA)"
             AudioOutputRoute.AUTOMATIC -> "自动"
         }
     }
@@ -85,17 +99,36 @@ class AudioRouteController(
         AudioOutputRoute.RECEIVER -> "听筒"
         AudioOutputRoute.SPEAKER -> "扬声器"
         AudioOutputRoute.WIRED_HEADSET -> "有线耳机"
-        AudioOutputRoute.BLUETOOTH_HFP -> "蓝牙 (HFP)"
-        AudioOutputRoute.BLUETOOTH_A2DP -> "蓝牙 (A2DP)"
+        AudioOutputRoute.BLUETOOTH_HFP -> "蓝牙 HFP"
+        AudioOutputRoute.BLUETOOTH_A2DP -> "蓝牙 A2DP"
+        AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "蓝牙 LE Audio"
+        AudioOutputRoute.BLUETOOTH_HEARING_AID -> "蓝牙助听器"
     }
 
-    fun hasBluetoothConnected(): Boolean =
-        availableRoutes().any { it.type == AudioOutputRoute.BLUETOOTH_HFP || it.type == AudioOutputRoute.BLUETOOTH_A2DP }
+    fun connectedBluetoothModes(): Set<BluetoothAudioMode> {
+        val devices = availableRoutes()
+        return buildSet {
+            if (devices.any { it.type == AudioOutputRoute.BLUETOOTH_HFP }) add(BluetoothAudioMode.HFP)
+            if (devices.any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }) add(BluetoothAudioMode.A2DP)
+            if (devices.any { it.type == AudioOutputRoute.BLUETOOTH_BLE_AUDIO }) add(BluetoothAudioMode.BLE_AUDIO)
+            if (devices.any { it.type == AudioOutputRoute.BLUETOOTH_HEARING_AID }) add(BluetoothAudioMode.HEARING_AID)
+        }
+    }
+
+    fun hasBluetoothConnected(): Boolean = connectedBluetoothModes().isNotEmpty()
 
     fun currentProtocol(): String = when (activeRoute.type) {
-        AudioOutputRoute.BLUETOOTH_HFP -> "HFP"
+        AudioOutputRoute.BLUETOOTH_HFP -> "HFP (SCO)"
         AudioOutputRoute.BLUETOOTH_A2DP -> "A2DP"
-        else -> if (!hasBluetoothConnected()) "未连接蓝牙" else if (settings.bluetoothMode() == BluetoothAudioMode.HFP) "HFP" else "A2DP"
+        AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "LE Audio (LC3)"
+        AudioOutputRoute.BLUETOOTH_HEARING_AID -> "助听器 (ASHA)"
+        else -> if (!hasBluetoothConnected()) "未连接蓝牙" else when (settings.bluetoothMode()) {
+            BluetoothAudioMode.AUTO -> "自动"
+            BluetoothAudioMode.HFP -> "HFP"
+            BluetoothAudioMode.A2DP -> "A2DP"
+            BluetoothAudioMode.BLE_AUDIO -> "LE Audio"
+            BluetoothAudioMode.HEARING_AID -> "助听器"
+        }
     }
 
     fun activeDisplayName(): String = activeRoute.name
@@ -107,6 +140,17 @@ class AudioRouteController(
         AudioOutputRoute.WIRED_HEADSET -> "手动选择 · 有线耳机"
         AudioOutputRoute.BLUETOOTH_HFP -> "手动选择 · 蓝牙 HFP"
         AudioOutputRoute.BLUETOOTH_A2DP -> "手动选择 · 蓝牙 A2DP"
+        AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "手动选择 · 蓝牙 LE Audio"
+        AudioOutputRoute.BLUETOOTH_HEARING_AID -> "手动选择 · 蓝牙助听器"
+    }
+
+    fun registerDeviceCallback(onDevicesChanged: () -> Unit): AutoCloseable {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = onDevicesChanged()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = onDevicesChanged()
+        }
+        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        return AutoCloseable { runCatching { manager.unregisterAudioDeviceCallback(callback) } }
     }
 
     fun ensureApplied() {
@@ -115,11 +159,37 @@ class AudioRouteController(
 
     fun applyBluetoothMode(mode: BluetoothAudioMode) {
         settings.setBluetoothMode(mode)
-        select(selectedMode)
+        // If user is currently on a Bluetooth route or in AUTOMATIC mode, switch protocol immediately!
+        val isOnBluetoothOrAuto = selectedMode == AudioOutputRoute.AUTOMATIC || selectedMode.isBluetooth()
+        if (isOnBluetoothOrAuto) {
+            val targetRoute = when (mode) {
+                BluetoothAudioMode.AUTO -> AudioOutputRoute.AUTOMATIC
+                BluetoothAudioMode.HFP -> if (connectedBluetoothModes().contains(BluetoothAudioMode.HFP)) AudioOutputRoute.BLUETOOTH_HFP else AudioOutputRoute.AUTOMATIC
+                BluetoothAudioMode.A2DP -> if (connectedBluetoothModes().contains(BluetoothAudioMode.A2DP)) AudioOutputRoute.BLUETOOTH_A2DP else AudioOutputRoute.AUTOMATIC
+                BluetoothAudioMode.BLE_AUDIO -> if (connectedBluetoothModes().contains(BluetoothAudioMode.BLE_AUDIO)) AudioOutputRoute.BLUETOOTH_BLE_AUDIO else AudioOutputRoute.AUTOMATIC
+                BluetoothAudioMode.HEARING_AID -> if (connectedBluetoothModes().contains(BluetoothAudioMode.HEARING_AID)) AudioOutputRoute.BLUETOOTH_HEARING_AID else AudioOutputRoute.AUTOMATIC
+            }
+            if (selectedMode == AudioOutputRoute.AUTOMATIC) {
+                select(AudioOutputRoute.AUTOMATIC)
+            } else {
+                select(targetRoute)
+            }
+        } else {
+            // Even if currently pinned to Speaker/Receiver, keep preference saved and notify UI
+            onChanged(activeRoute)
+        }
     }
 
     fun selectDevice(deviceId: Int): Boolean {
         val target = availableRoutes().firstOrNull { it.deviceId == deviceId } ?: return false
+        // Sync Bluetooth protocol preference when user taps a specific Bluetooth profile device
+        when (target.type) {
+            AudioOutputRoute.BLUETOOTH_HFP -> settings.setBluetoothMode(BluetoothAudioMode.HFP)
+            AudioOutputRoute.BLUETOOTH_A2DP -> settings.setBluetoothMode(BluetoothAudioMode.A2DP)
+            AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> settings.setBluetoothMode(BluetoothAudioMode.BLE_AUDIO)
+            AudioOutputRoute.BLUETOOTH_HEARING_AID -> settings.setBluetoothMode(BluetoothAudioMode.HEARING_AID)
+            else -> Unit
+        }
         return select(target.type, preferredDeviceId = deviceId)
     }
 
@@ -141,9 +211,14 @@ class AudioRouteController(
         }
 
         val outputDeviceInfo = findOutputDevice(effectiveType, preferredDeviceId)
+        val useMediaStream = effectiveType == AudioOutputRoute.BLUETOOTH_A2DP ||
+            (effectiveType == AudioOutputRoute.BLUETOOTH_BLE_AUDIO &&
+                Build.VERSION.SDK_INT >= 31 &&
+                outputDeviceInfo?.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
-        if (effectiveType == AudioOutputRoute.BLUETOOTH_A2DP) {
-            // A2DP is a media output; MODE_IN_COMMUNICATION silences A2DP on most Android devices.
+        if (useMediaStream) {
+            // A2DP & BLE Speaker are media outputs: must release SCO/communication device,
+            // switch AudioManager to MODE_NORMAL, AND use USAGE_MEDIA on AudioTrack!
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { manager.clearCommunicationDevice() }
             } else {
@@ -161,9 +236,20 @@ class AudioRouteController(
                 val commDevice = findCommunicationDevice(commDevices, effectiveType, preferredDeviceId)
                 val setOk = commDevice != null && runCatching { manager.setCommunicationDevice(commDevice) }.getOrDefault(false)
                 if (!setOk) {
-                    // Fallback when OEM/emulator rejects setCommunicationDevice
                     runCatching { manager.clearCommunicationDevice() }
-                    runCatching { manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER) }
+                    if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
+                        runCatching {
+                            manager.isSpeakerphoneOn = false
+                            manager.startBluetoothSco()
+                            manager.isBluetoothScoOn = true
+                        }
+                    } else {
+                        runCatching {
+                            manager.stopBluetoothSco()
+                            manager.isBluetoothScoOn = false
+                            manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER)
+                        }
+                    }
                 }
             } else {
                 // Legacy Android 8–11 routing
@@ -179,8 +265,8 @@ class AudioRouteController(
             }
         }
 
-        // Also update AudioTrack.preferredDevice directly so active playback switches immediately!
-        onOutputDeviceChanged(outputDeviceInfo)
+        // Update AudioTrack.preferredDevice & USAGE_MEDIA/USAGE_VOICE_COMMUNICATION immediately!
+        onOutputDeviceChanged(outputDeviceInfo, useMediaStream)
 
         selectedMode = route
         saveMode(route)
@@ -192,6 +278,51 @@ class AudioRouteController(
         }
         onChanged(activeRoute)
         return true
+    }
+
+    private fun resolveAutomaticRoute(devices: List<AudioRoute>): AudioOutputRoute {
+        val hasBle = devices.any { it.type == AudioOutputRoute.BLUETOOTH_BLE_AUDIO }
+        val hasHfp = devices.any { it.type == AudioOutputRoute.BLUETOOTH_HFP }
+        val hasA2dp = devices.any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
+        val hasHearingAid = devices.any { it.type == AudioOutputRoute.BLUETOOTH_HEARING_AID }
+        val hasWired = devices.any { it.type == AudioOutputRoute.WIRED_HEADSET }
+
+        if (hasBle || hasHfp || hasA2dp || hasHearingAid) {
+            return when (settings.bluetoothMode()) {
+                BluetoothAudioMode.BLE_AUDIO -> when {
+                    hasBle -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+                    hasHfp -> AudioOutputRoute.BLUETOOTH_HFP
+                    hasA2dp -> AudioOutputRoute.BLUETOOTH_A2DP
+                    else -> AudioOutputRoute.BLUETOOTH_HEARING_AID
+                }
+                BluetoothAudioMode.HFP -> when {
+                    hasHfp -> AudioOutputRoute.BLUETOOTH_HFP
+                    hasBle -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+                    hasA2dp -> AudioOutputRoute.BLUETOOTH_A2DP
+                    else -> AudioOutputRoute.BLUETOOTH_HEARING_AID
+                }
+                BluetoothAudioMode.A2DP -> when {
+                    hasA2dp -> AudioOutputRoute.BLUETOOTH_A2DP
+                    hasBle -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+                    hasHfp -> AudioOutputRoute.BLUETOOTH_HFP
+                    else -> AudioOutputRoute.BLUETOOTH_HEARING_AID
+                }
+                BluetoothAudioMode.HEARING_AID -> when {
+                    hasHearingAid -> AudioOutputRoute.BLUETOOTH_HEARING_AID
+                    hasBle -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+                    hasHfp -> AudioOutputRoute.BLUETOOTH_HFP
+                    else -> AudioOutputRoute.BLUETOOTH_A2DP
+                }
+                BluetoothAudioMode.AUTO -> when {
+                    hasBle -> AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+                    hasHfp -> AudioOutputRoute.BLUETOOTH_HFP
+                    hasA2dp -> AudioOutputRoute.BLUETOOTH_A2DP
+                    else -> AudioOutputRoute.BLUETOOTH_HEARING_AID
+                }
+            }
+        }
+        if (hasWired) return AudioOutputRoute.WIRED_HEADSET
+        return AudioOutputRoute.SPEAKER
     }
 
     private fun findOutputDevice(type: AudioOutputRoute, preferredDeviceId: Int?): AudioDeviceInfo? {
@@ -208,27 +339,16 @@ class AudioRouteController(
                     it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
                     it.type == AudioDeviceInfo.TYPE_USB_DEVICE
             }
-            AudioOutputRoute.BLUETOOTH_HFP -> outputs.firstOrNull {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
-            }
+            AudioOutputRoute.BLUETOOTH_HFP -> outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
             AudioOutputRoute.BLUETOOTH_A2DP -> outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+            AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> if (Build.VERSION.SDK_INT >= 31) {
+                outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+                    ?: outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER }
+            } else null
+            AudioOutputRoute.BLUETOOTH_HEARING_AID -> if (Build.VERSION.SDK_INT >= 28) {
+                outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_HEARING_AID }
+            } else null
             AudioOutputRoute.AUTOMATIC -> null
-        }
-    }
-
-    private fun resolveAutomaticRoute(devices: List<AudioRoute>): AudioOutputRoute {
-        val hasHfp = devices.any { it.type == AudioOutputRoute.BLUETOOTH_HFP }
-        val hasA2dp = devices.any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
-        val hasWired = devices.any { it.type == AudioOutputRoute.WIRED_HEADSET }
-        return when {
-            hasHfp || hasA2dp -> when (settings.bluetoothMode()) {
-                BluetoothAudioMode.HFP -> if (hasHfp) AudioOutputRoute.BLUETOOTH_HFP else AudioOutputRoute.BLUETOOTH_A2DP
-                BluetoothAudioMode.A2DP -> if (hasA2dp) AudioOutputRoute.BLUETOOTH_A2DP else AudioOutputRoute.BLUETOOTH_HFP
-            }
-            hasWired -> AudioOutputRoute.WIRED_HEADSET
-            // Walkie-talkie / PTT default: always default to Speaker when no headset is connected
-            else -> AudioOutputRoute.SPEAKER
         }
     }
 
@@ -249,10 +369,13 @@ class AudioRouteController(
                     it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
                     it.type == AudioDeviceInfo.TYPE_USB_DEVICE
             }
-            AudioOutputRoute.BLUETOOTH_HFP -> commDevices.firstOrNull {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
-            }
+            AudioOutputRoute.BLUETOOTH_HFP -> commDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> if (Build.VERSION.SDK_INT >= 31) {
+                commDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+            } else null
+            AudioOutputRoute.BLUETOOTH_HEARING_AID -> if (Build.VERSION.SDK_INT >= 28) {
+                commDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_HEARING_AID }
+            } else null
             else -> commDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
         }
     }
@@ -266,15 +389,30 @@ class AudioRouteController(
             }
             return
         }
+        if (selectedMode == AudioOutputRoute.RECEIVER || selectedMode == AudioOutputRoute.SPEAKER) {
+            // Re-enforce pinned phone earpiece/speaker so newly connected Bluetooth doesn't hijack it
+            val currentCommType = if (Build.VERSION.SDK_INT >= 31) manager.communicationDevice?.type else null
+            val expectedType = if (selectedMode == AudioOutputRoute.RECEIVER) AudioDeviceInfo.TYPE_BUILTIN_EARPIECE else AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            if (currentCommType != null && currentCommType != expectedType) {
+                select(selectedMode)
+            }
+            return
+        }
         val current = devices.firstOrNull { it.type == selectedMode }
-        if (selectedMode !in listOf(AudioOutputRoute.RECEIVER, AudioOutputRoute.SPEAKER) && current == null) {
+        if (current == null) {
             select(AudioOutputRoute.AUTOMATIC)
-        } else if (current != null && current != activeRoute) {
+        } else if (current != activeRoute) {
             activeRoute = current
             selectedRoute = current
             onChanged(current)
         }
     }
+
+    private fun AudioOutputRoute.isBluetooth(): Boolean =
+        this == AudioOutputRoute.BLUETOOTH_HFP ||
+            this == AudioOutputRoute.BLUETOOTH_A2DP ||
+            this == AudioOutputRoute.BLUETOOTH_BLE_AUDIO ||
+            this == AudioOutputRoute.BLUETOOTH_HEARING_AID
 }
 
 class BluetoothAudioController(
@@ -295,6 +433,8 @@ class BluetoothAudioController(
             addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
             addAction("android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED")
             addAction("android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED")
+            addAction("android.bluetooth.action.LE_AUDIO_CONNECTION_STATE_CHANGED")
+            addAction("android.bluetooth.hearingaid.profile.action.CONNECTION_STATE_CHANGED")
         }
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else context.registerReceiver(receiver, filter)
@@ -305,8 +445,14 @@ class BluetoothAudioController(
     fun connectedProfiles(): Set<Int> {
         if (Build.VERSION.SDK_INT >= 31 && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return emptySet()
         val adapter = manager.adapter ?: return emptySet()
-        return setOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP).filterTo(mutableSetOf()) {
-            runCatching { adapter.getProfileConnectionState(it) == android.bluetooth.BluetoothAdapter.STATE_CONNECTED }.getOrDefault(false)
+        val profiles = buildSet {
+            add(BluetoothProfile.HEADSET)
+            add(BluetoothProfile.A2DP)
+            if (Build.VERSION.SDK_INT >= 29) add(BluetoothProfile.HEARING_AID)
+            if (Build.VERSION.SDK_INT >= 33) add(BluetoothProfile.LE_AUDIO)
+        }
+        return profiles.filterTo(mutableSetOf()) {
+            runCatching { adapter.getProfileConnectionState(it) == BluetoothAdapter.STATE_CONNECTED }.getOrDefault(false)
         }
     }
 

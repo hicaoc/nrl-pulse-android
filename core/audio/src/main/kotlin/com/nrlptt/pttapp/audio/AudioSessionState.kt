@@ -1,7 +1,16 @@
 package com.nrlptt.pttapp.audio
 
 enum class AudioSessionMode { PLAYBACK_ONLY, FULL_DUPLEX }
-enum class AudioOutputRoute { AUTOMATIC, RECEIVER, SPEAKER, WIRED_HEADSET, BLUETOOTH_HFP, BLUETOOTH_A2DP }
+enum class AudioOutputRoute {
+    AUTOMATIC,
+    RECEIVER,
+    SPEAKER,
+    WIRED_HEADSET,
+    BLUETOOTH_HFP,
+    BLUETOOTH_A2DP,
+    BLUETOOTH_BLE_AUDIO,
+    BLUETOOTH_HEARING_AID,
+}
 
 class AudioSessionState {
     var isRunning = false

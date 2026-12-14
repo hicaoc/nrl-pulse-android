@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
@@ -17,9 +16,14 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import java.util.concurrent.atomic.AtomicReference
 
+data class OutputRoutingTarget(
+    val device: AudioDeviceInfo? = null,
+    val useMediaStream: Boolean = false,
+)
+
 class AndroidAudioEngine private constructor(
     context: Context,
-    private val preferredDeviceRef: AtomicReference<AudioDeviceInfo?>,
+    private val routingTargetRef: AtomicReference<OutputRoutingTarget>,
     private val activePlayerRef: AtomicReference<AndroidPcmPlayer?>,
     mixer: UnifiedAudioMixer,
     closeMixerOnClose: Boolean,
@@ -27,7 +31,7 @@ class AndroidAudioEngine private constructor(
 ) : ManagedAudioEngine(
     recorderFactory = { rate -> AndroidPcmRecorder(context, rate) },
     playerFactory = { rate ->
-        AndroidPcmPlayer(rate, preferredDeviceRef.get()) { player ->
+        AndroidPcmPlayer(rate, routingTargetRef.get()) { player ->
             activePlayerRef.compareAndSet(player, null)
         }.also { activePlayerRef.set(it) }
     },
@@ -42,16 +46,17 @@ class AndroidAudioEngine private constructor(
         onError: (Throwable) -> Unit = {},
     ) : this(
         context = context,
-        preferredDeviceRef = AtomicReference(null),
+        routingTargetRef = AtomicReference(OutputRoutingTarget()),
         activePlayerRef = AtomicReference(null),
         mixer = mixer,
         closeMixerOnClose = closeMixerOnClose,
         onError = onError,
     )
 
-    fun setPreferredOutputDevice(device: AudioDeviceInfo?) {
-        preferredDeviceRef.set(device)
-        activePlayerRef.get()?.setPreferredDevice(device)
+    fun setPreferredOutputDevice(device: AudioDeviceInfo?, useMediaStream: Boolean = false) {
+        val target = OutputRoutingTarget(device = device, useMediaStream = useMediaStream)
+        routingTargetRef.set(target)
+        activePlayerRef.get()?.updateRoutingTarget(target)
     }
 }
 
@@ -103,58 +108,120 @@ private class AndroidPcmRecorder(context: Context, sampleRate: Int) : PcmRecorde
 }
 
 private class AndroidPcmPlayer(
-    sampleRate: Int,
-    initialPreferredDevice: AudioDeviceInfo?,
+    private val sampleRate: Int,
+    initialTarget: OutputRoutingTarget,
     private val onClosed: (AndroidPcmPlayer) -> Unit,
 ) : PcmPlayer {
-    private val track: AudioTrack
+    private val lock = Any()
+    @Volatile
+    private var closed = false
+    private var playing = false
+    private var currentTarget: OutputRoutingTarget = initialTarget
+    private var track: AudioTrack = createTrack(initialTarget)
 
-    init {
+    private fun createTrack(target: OutputRoutingTarget): AudioTrack {
         val minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minimum <= 0) throw IllegalArgumentException("Unsupported playback rate: $sampleRate")
-        track = AudioTrack.Builder()
+        val usage = if (target.useMediaStream) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION
+        val built = AudioTrack.Builder()
             .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                AudioAttributes.Builder()
+                    .setUsage(usage)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
             )
             .setAudioFormat(
-                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
             )
             .setBufferSizeInBytes(maxOf(minimum, sampleRate / 50 * 2 * 4))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
-        check(track.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack could not be initialized" }
-        if (initialPreferredDevice != null) {
-            runCatching { track.preferredDevice = initialPreferredDevice }
+        check(built.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack could not be initialized" }
+        if (target.device != null) {
+            runCatching { built.preferredDevice = target.device }
         }
+        return built
     }
 
-    fun setPreferredDevice(device: AudioDeviceInfo?) {
-        runCatching {
-            if (track.state == AudioTrack.STATE_INITIALIZED) {
-                track.preferredDevice = device
+    fun updateRoutingTarget(target: OutputRoutingTarget) {
+        synchronized(lock) {
+            if (closed) return
+            val streamChanged = target.useMediaStream != currentTarget.useMediaStream
+            currentTarget = target
+            if (!streamChanged) {
+                runCatching {
+                    if (track.state == AudioTrack.STATE_INITIALIZED) {
+                        track.preferredDevice = target.device
+                    }
+                }
+            } else {
+                // Switching between A2DP (USAGE_MEDIA) and HFP/BLE/Speaker/Earpiece (USAGE_VOICE_COMMUNICATION)
+                // requires recreating AudioTrack with the matching AudioAttributes.
+                val old = track
+                val replacement = runCatching { createTrack(target) }.getOrNull() ?: return
+                if (playing) runCatching { replacement.play() }
+                track = replacement
+                runCatching {
+                    old.pause()
+                    old.flush()
+                    old.stop()
+                    old.release()
+                }
             }
         }
     }
 
-    override fun start() = track.play()
+    override fun start() {
+        synchronized(lock) {
+            if (closed) return
+            playing = true
+            track.play()
+        }
+    }
+
     override fun write(samples: ShortArray) {
         var offset = 0
         while (offset < samples.size) {
-            val count = track.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
-            if (count < 0) throw IllegalStateException("AudioTrack write failed: $count")
+            val current = synchronized(lock) {
+                if (closed) return
+                track
+            }
+            val count = runCatching {
+                current.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
+            }.getOrDefault(0)
+            if (count < 0) {
+                // Track may have been swapped during live route change; retry if not closed
+                if (synchronized(lock) { closed || track !== current }) continue
+                throw IllegalStateException("AudioTrack write failed: $count")
+            }
+            if (count == 0) break
             offset += count
         }
     }
+
     override fun stop() {
-        track.pause()
-        track.flush()
-        track.stop()
+        synchronized(lock) {
+            playing = false
+            runCatching {
+                track.pause()
+                track.flush()
+                track.stop()
+            }
+        }
     }
+
     override fun close() {
-        onClosed(this)
-        track.release()
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            playing = false
+            onClosed(this)
+            runCatching { track.release() }
+        }
     }
 }

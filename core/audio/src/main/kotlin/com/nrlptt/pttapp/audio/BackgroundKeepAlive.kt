@@ -7,11 +7,14 @@ interface AudioSettingsStorage {
     fun putBoolean(key: String, value: Boolean)
 }
 
-enum class BluetoothAudioMode { HFP, A2DP }
+enum class BluetoothAudioMode { AUTO, HFP, A2DP, BLE_AUDIO, HEARING_AID }
 
 class AudioPlaybackSettings(private val storage: AudioSettingsStorage) {
     fun bluetoothMode(): BluetoothAudioMode = when (storage.getString(BLUETOOTH_MODE_KEY)?.lowercase()) {
+        "auto" -> BluetoothAudioMode.AUTO
         "hfp" -> BluetoothAudioMode.HFP
+        "ble_audio" -> BluetoothAudioMode.BLE_AUDIO
+        "hearing_aid" -> BluetoothAudioMode.HEARING_AID
         else -> BluetoothAudioMode.A2DP
     }
     fun setBluetoothMode(mode: BluetoothAudioMode) = storage.putString(BLUETOOTH_MODE_KEY, mode.name.lowercase())
@@ -24,8 +27,8 @@ class AudioPlaybackSettings(private val storage: AudioSettingsStorage) {
         const val BLUETOOTH_MODE_KEY = "bluetooth_audio_mode"
         const val KEEP_ALIVE_KEY = "background_silent_keep_alive_enabled"
         const val LIVE_ACTIVITY_SPEAKER_KEY = "dynamic_island_speaker_enabled"
-        fun allowsHfp(mode: BluetoothAudioMode, conference: Boolean) = mode == BluetoothAudioMode.HFP || conference
-        fun allowsA2dp(mode: BluetoothAudioMode, conference: Boolean) = mode == BluetoothAudioMode.A2DP || conference
+        fun allowsHfp(mode: BluetoothAudioMode, conference: Boolean) = mode == BluetoothAudioMode.HFP || mode == BluetoothAudioMode.AUTO || conference
+        fun allowsA2dp(mode: BluetoothAudioMode, conference: Boolean) = mode == BluetoothAudioMode.A2DP || mode == BluetoothAudioMode.AUTO || conference
     }
 }
 

@@ -57,7 +57,9 @@ class NrlApplication : Application() {
         AudioRouteController(
             context = this,
             settings = audioSettings,
-            onOutputDeviceChanged = { device -> audioEngine.setPreferredOutputDevice(device) },
+            onOutputDeviceChanged = { device, useMediaStream ->
+                audioEngine.setPreferredOutputDevice(device, useMediaStream)
+            },
         ).apply { ensureApplied() }
     }
     val systemVolume by lazy { SystemVolumeController(this) }

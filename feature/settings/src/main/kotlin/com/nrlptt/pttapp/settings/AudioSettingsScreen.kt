@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,6 +92,14 @@ fun AudioSettingsScreen(
         systemVolume = volume.fraction
         revision++
     }
+    DisposableEffect(routes) {
+        val handle = routes.registerDeviceCallback {
+            routes.refresh()
+            systemVolume = volume.fraction
+            revision++
+        }
+        onDispose { handle.close() }
+    }
 
     val colors = MaterialTheme.colorScheme
     // Read revision so state updates trigger recomposition
@@ -99,6 +108,7 @@ fun AudioSettingsScreen(
     val selectedMode = remember(rev) { routes.selectedMode }
     val activeRoute = remember(rev) { routes.activeRoute }
     val currentBluetoothMode = remember(rev) { settings.bluetoothMode() }
+    val connectedBtModes = remember(rev) { routes.connectedBluetoothModes() }
 
     Scaffold(
         modifier = modifier,
@@ -205,7 +215,7 @@ fun AudioSettingsScreen(
                 }
             }
 
-            // 3. Bluetooth protocol card (matches iOS bluetoothProtocolCard: HFP / A2DP)
+            // 3. Bluetooth protocol card (Android supports AUTO / HFP / A2DP / LE Audio / Hearing Aid)
             item {
                 AudioSectionCard {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -216,14 +226,28 @@ fun AudioSettingsScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = routes.currentProtocol(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (connectedBtModes.isNotEmpty()) colors.primary else colors.onSurfaceVariant,
                             )
                         }
-                        SegmentedSelector(
-                            options = listOf(
-                                BluetoothAudioMode.HFP to stringResource(R.string.s_4fc33334f6b82402),
-                                BluetoothAudioMode.A2DP to stringResource(R.string.s_c11cb435a0b3c24e),
-                            ),
+                        val btProtocols = buildList {
+                            add(BluetoothAudioMode.AUTO to "自动")
+                            add(BluetoothAudioMode.HFP to "HFP")
+                            add(BluetoothAudioMode.A2DP to "A2DP")
+                            add(BluetoothAudioMode.BLE_AUDIO to "LE Audio")
+                            if (BluetoothAudioMode.HEARING_AID in connectedBtModes || currentBluetoothMode == BluetoothAudioMode.HEARING_AID) {
+                                add(BluetoothAudioMode.HEARING_AID to "助听器")
+                            }
+                        }
+                        BluetoothProtocolSelector(
+                            options = btProtocols,
                             selected = currentBluetoothMode,
+                            connectedModes = connectedBtModes,
                             onSelect = { mode ->
                                 routes.applyBluetoothMode(mode)
                                 systemVolume = volume.fraction
@@ -231,7 +255,13 @@ fun AudioSettingsScreen(
                             },
                         )
                         Text(
-                            text = "HFP 支持蓝牙耳机麦克风通话；A2DP 适合纯音频收听。当前：${routes.currentProtocol()}",
+                            text = when (currentBluetoothMode) {
+                                BluetoothAudioMode.AUTO -> "自动优先选择 LE Audio → HFP → A2DP，兼顾蓝牙麦克风与音质。"
+                                BluetoothAudioMode.HFP -> "HFP (SCO) 通话协议：支持蓝牙耳机麦克风双向对讲。"
+                                BluetoothAudioMode.A2DP -> "A2DP 媒体协议：高音质纯音频输出（使用手机麦克风发射）。"
+                                BluetoothAudioMode.BLE_AUDIO -> "LE Audio (LC3) 新一代低功耗蓝牙音频：低延迟、高音质且支持双向语音。"
+                                BluetoothAudioMode.HEARING_AID -> "ASHA / LE 蓝牙助听器协议：直接路由至已配对助听器。"
+                            },
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             color = colors.onSurfaceVariant,
@@ -515,11 +545,65 @@ private fun <T> SegmentedSelector(
     }
 }
 
+@Composable
+private fun BluetoothProtocolSelector(
+    options: List<Pair<BluetoothAudioMode, String>>,
+    selected: BluetoothAudioMode,
+    connectedModes: Set<BluetoothAudioMode>,
+    onSelect: (BluetoothAudioMode) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surfaceVariant)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEach { (mode, label) ->
+            val isSelected = mode == selected
+            val isConnected = mode in connectedModes
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isSelected) colors.surface else Color.Transparent)
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isConnected) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF34C759)),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 private fun routeIcon(type: AudioOutputRoute): ImageVector = when (type) {
     AudioOutputRoute.SPEAKER -> Icons.AutoMirrored.Rounded.VolumeUp
     AudioOutputRoute.RECEIVER -> Icons.Rounded.Hearing
     AudioOutputRoute.WIRED_HEADSET -> Icons.Rounded.Headphones
-    AudioOutputRoute.BLUETOOTH_HFP, AudioOutputRoute.BLUETOOTH_A2DP -> Icons.Rounded.BluetoothAudio
+    AudioOutputRoute.BLUETOOTH_HFP,
+    AudioOutputRoute.BLUETOOTH_A2DP,
+    AudioOutputRoute.BLUETOOTH_BLE_AUDIO,
+    AudioOutputRoute.BLUETOOTH_HEARING_AID -> Icons.Rounded.BluetoothAudio
     AudioOutputRoute.AUTOMATIC -> Icons.AutoMirrored.Rounded.VolumeUp
 }
 
@@ -527,7 +611,9 @@ private fun routeSubtitle(type: AudioOutputRoute): String = when (type) {
     AudioOutputRoute.SPEAKER -> "内置扬声器"
     AudioOutputRoute.RECEIVER -> "内置听筒"
     AudioOutputRoute.WIRED_HEADSET -> "有线 / USB 音频设备"
-    AudioOutputRoute.BLUETOOTH_HFP -> "蓝牙免提通话协议 (HFP)"
+    AudioOutputRoute.BLUETOOTH_HFP -> "蓝牙免提通话协议 (HFP / SCO)"
     AudioOutputRoute.BLUETOOTH_A2DP -> "蓝牙高质量媒体协议 (A2DP)"
+    AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "低功耗蓝牙音频 (LE Audio / LC3)"
+    AudioOutputRoute.BLUETOOTH_HEARING_AID -> "蓝牙助听器协议 (ASHA)"
     AudioOutputRoute.AUTOMATIC -> "系统自动路由"
 }
