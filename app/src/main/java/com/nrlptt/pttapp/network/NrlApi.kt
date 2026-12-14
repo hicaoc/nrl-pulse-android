@@ -22,7 +22,11 @@ object NrlApiParser {
 
     fun token(json: JSONObject): String {
         check(json)
-        return json.getJSONObject("data").getString("token").also { require(it.isNotBlank()) }
+        val data = json.optJSONObject("data")
+        val value = data?.optString("token")?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        if (value != null) return value
+        val msg = json.optString("message").ifBlank { json.optString("msg") }
+        throw NrlApiException(msg.ifBlank { "用户名或密码错误" }, authenticationFailed = true)
     }
 
     fun platformServers(json: JSONObject): List<ServerProfile> {
@@ -190,12 +194,20 @@ class NrlApi {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val serverMessage = runCatching {
+                JSONObject(text).let { j -> j.optString("message").ifBlank { j.optString("msg") } }
+            }.getOrDefault("")
             if (code == 401 || code == 403) {
                 this.token = null
-                throw NrlApiException("登录已过期，请重新登录", true)
+                val fallback = if (token == null) "用户名或密码错误" else "登录已过期，请重新登录"
+                throw NrlApiException(serverMessage.ifBlank { fallback }, true)
             }
-            if (code !in 200..299) throw NrlApiException("网络请求失败（$code）")
-            JSONObject(text)
+            if (code !in 200..299) {
+                throw NrlApiException(serverMessage.ifBlank { "网络请求失败（$code）" })
+            }
+            runCatching { JSONObject(text) }.getOrElse {
+                throw NrlApiException("服务器返回数据格式错误")
+            }
         } finally {
             connection.disconnect()
         }

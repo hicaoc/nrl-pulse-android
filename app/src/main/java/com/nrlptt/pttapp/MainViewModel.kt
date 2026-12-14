@@ -494,6 +494,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshServers()
         refreshOidcConfiguration()
         if (_state.value.isLoggedIn) {
+            val startupServer = _state.value.selectedServer
+            viewModelScope.launch {
+                runCatching { api.userInfo(startupServer) }
+                    .onSuccess { user ->
+                        if (_state.value.selectedServer.id == startupServer.id && _state.value.isLoggedIn) {
+                            update {
+                                it.copy(
+                                    isAdmin = isAdminUser(user),
+                                    callsign = user.optString("callsign").ifBlank { it.callsign },
+                                    dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
+                                    mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
+                                )
+                            }
+                            repositories.settings.save(_state.value)
+                        }
+                    }
+                    .onFailure { err ->
+                        if (err is NrlApiException && err.authenticationFailed && _state.value.selectedServer.id == startupServer.id) {
+                            api.clearToken()
+                            repositories.settings.saveToken(startupServer.udpHost, null)
+                            update {
+                                it.copy(
+                                    isLoggedIn = false,
+                                    isAdmin = false,
+                                    savedLoginHosts = it.savedLoginHosts - startupServer.udpHost.trim().lowercase(),
+                                )
+                            }
+                        }
+                    }
+            }
             refreshGroups()
             loadMyDevices()
         }
@@ -886,23 +916,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startOidcLogin() {
         if (!_state.value.hasAcceptedLegal) {
+            update { it.copy(isLoggingIn = false) }
             showError("请先同意用户协议和隐私政策")
             return
         }
-        update { it.copy(isLoggingIn = true) }
+        update { it.copy(isLoggingIn = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 val server = _state.value.selectedServer
                 val configuration = oidcConfiguration?.takeIf { oidcConfigurationHost == server.apiUrl }
                     ?: queryOidcConfiguration(server).first
                 if (configuration == null) {
-                    update { it.copy(oidcEnabled = false) }
+                    update { it.copy(oidcEnabled = false, isLoggingIn = false) }
                     showError("当前服务器未启用 OIDC")
                     return@launch
                 }
                 (getApplication<Application>() as NrlApplication).oidc.begin(configuration, serverOrigin = server.apiUrl)
                 update { it.copy(isLoggingIn = false) }
-            } catch (error: Exception) { showError(error.message ?: "OIDC 登录失败") }
+            } catch (error: Exception) {
+                update { it.copy(isLoggingIn = false) }
+                showError(error.message?.ifBlank { null } ?: "OIDC 登录失败")
+            }
         }
     }
 
@@ -931,100 +965,145 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun completeOidcToken(accessToken: String) {
-        viewModelScope.launch {
+        val trimmedToken = accessToken.trim()
+        val server = _state.value.selectedServer
+        if (!server.apiUrl.startsWith("http://") && !server.apiUrl.startsWith("https://")) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("服务器地址无效")
+            return
+        }
+        if (trimmedToken.isEmpty()) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("OIDC 登录失败：未获取到访问令牌")
+            return
+        }
+        update { it.copy(isLoggingIn = true, connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
+        loginJob?.cancel()
+        loginJob = viewModelScope.launch {
+            val host = server.udpHost
             try {
-                val server = _state.value.selectedServer
-                val host = server.udpHost
-                repositories.settings.saveToken(host, accessToken)
-                api.restoreToken(accessToken)
-                val user = runCatching { api.userInfo(server) }.getOrNull()
-                val groups = runCatching { api.groups(server) }.getOrDefault(emptyList())
+                val (user, groups) = kotlinx.coroutines.withTimeout(15_000L) {
+                    api.restoreToken(trimmedToken)
+                    val info = api.userInfo(server)
+                    val list = runCatching { api.groups(server) }.getOrDefault(emptyList())
+                    info to list
+                }
+                repositories.settings.saveToken(host, trimmedToken)
+                val resolvedUsername = user.optString("username").ifBlank { user.optString("callsign") }
                 val savedGroup = _state.value.currentGroup
                 update {
                     it.copy(
                         isLoggedIn = true,
                         isGuestMode = false,
                         isLoggingIn = false,
-                        isAdmin = user?.let(::isAdminUser) ?: it.isAdmin,
-                        callsign = user?.optString("callsign")?.ifBlank { null } ?: it.callsign,
+                        username = resolvedUsername.ifBlank { it.username },
+                        isAdmin = isAdminUser(user),
+                        callsign = user.optString("callsign").ifBlank { it.callsign },
                         ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
-                        dmrIdentity = user?.optString("dmrid") ?: it.dmrIdentity,
-                        mdcIdentity = user?.optString("mdcid", it.mdcIdentity) ?: it.mdcIdentity,
+                        dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
+                        mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
                         groups = groups.ifEmpty { it.groups },
                         currentGroup = groups.firstOrNull { g -> g.id == savedGroup?.id } ?: groups.firstOrNull() ?: it.currentGroup,
-                        savedLoginHosts = it.savedLoginHosts + host.lowercase(),
+                        savedLoginHosts = it.savedLoginHosts + host.trim().lowercase(),
                         connectionStatus = ConnectionStatus.DISCONNECTED,
+                        errorMessage = null,
                     )
                 }
                 repositories.settings.save(_state.value)
                 loadMyDevices()
                 connectCurrentNetwork()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                    api.clearToken()
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                    showError("OIDC 登录超时，请检查网络连接")
+                } else {
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+                    throw error
+                }
             } catch (error: Exception) {
-                update { it.copy(isLoggingIn = false) }
-                showError(error.message ?: "OIDC 登录失败")
+                api.clearToken()
+                update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                showError(error.message?.ifBlank { null } ?: "OIDC 登录失败")
             }
         }
     }
 
     fun completeOidcCallback(callback: Uri) {
+        update { it.copy(isLoggingIn = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 val tokens = (getApplication<Application>() as NrlApplication).oidc.complete(callback)
                 require(tokens.serverOrigin == _state.value.selectedServer.apiUrl) { "OIDC 服务器已切换，请重新登录" }
-                val host = _state.value.selectedServer.udpHost
-                repositories.settings.saveToken(host, tokens.accessToken)
-                api.restoreToken(tokens.accessToken)
-                update {
-                    it.copy(
-                        isLoggedIn = true, isGuestMode = false, isLoggingIn = false,
-                        savedLoginHosts = it.savedLoginHosts + host.lowercase(),
-                        connectionStatus = ConnectionStatus.DISCONNECTED,
-                    )
-                }
-                refreshGroups()
-                loadMyDevices()
-                connectCurrentNetwork()
-            } catch (error: Exception) { showError(error.message ?: "OIDC 登录失败") }
+                completeOidcToken(tokens.accessToken)
+            } catch (error: Exception) {
+                update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+                showError(error.message?.ifBlank { null } ?: "OIDC 登录失败")
+            }
         }
     }
 
+    private var loginJob: Job? = null
+
     private fun login(username: String, password: String, remember: Boolean) {
         if (!_state.value.hasAcceptedLegal) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
             showError("请先同意用户协议和隐私政策")
             return
         }
         if (username.isBlank() || password.isBlank()) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
             showError("请输入用户名和密码")
             return
         }
         val server = _state.value.selectedServer
-        update { it.copy(connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
-        viewModelScope.launch {
+        if (!server.apiUrl.startsWith("http://") && !server.apiUrl.startsWith("https://")) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("服务器地址无效")
+            return
+        }
+        update { it.copy(isLoggingIn = true, connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
+        loginJob?.cancel()
+        loginJob = viewModelScope.launch {
             try {
-                val token = api.login(server, username.trim(), password)
+                val (token, user, groups) = kotlinx.coroutines.withTimeout(15_000L) {
+                    val tok = api.login(server, username.trim(), password)
+                    val info = api.userInfo(server)
+                    val list = runCatching { api.groups(server) }.getOrDefault(emptyList())
+                    Triple(tok, info, list)
+                }
                 repositories.settings.saveToken(server.udpHost, token)
                 repositories.settings.saveCredentials(server.udpHost, username.trim(), password, remember)
-                val user = api.userInfo(server)
-                val groups = api.groups(server)
                 val savedGroup = _state.value.currentGroup
                 update {
                     it.copy(
                         isLoggedIn = true, isGuestMode = false, isLoggingIn = false, username = username.trim(),
                         isAdmin = isAdminUser(user),
                         savedPassword = if (remember) password else "",
-                        savedLoginHosts = it.savedLoginHosts + server.udpHost.lowercase(),
-                        callsign = user.optString("callsign", it.callsign), ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
-                        dmrIdentity = user.optString("dmrid"), mdcIdentity = user.optString("mdcid", it.mdcIdentity), groups = groups,
+                        savedLoginHosts = it.savedLoginHosts + server.udpHost.trim().lowercase(),
+                        callsign = user.optString("callsign").ifBlank { it.callsign }, ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
+                        dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity }, mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity }, groups = groups,
                         currentGroup = groups.firstOrNull { group -> group.id == savedGroup?.id } ?: groups.firstOrNull(),
                         connectionStatus = ConnectionStatus.DISCONNECTED,
+                        errorMessage = null,
                     )
                 }
                 repositories.settings.save(_state.value)
                 loadMyDevices()
                 connectCurrentNetwork()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                    api.clearToken()
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                    showError("登录超时，请检查网络或服务器地址")
+                } else {
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+                    throw error
+                }
             } catch (error: Exception) {
-                update { it.copy(isLoggingIn = false) }
-                showError(error.message ?: "登录失败")
+                api.clearToken()
+                update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                showError(error.message?.ifBlank { null } ?: "登录失败")
             }
         }
     }

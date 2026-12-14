@@ -221,12 +221,14 @@ fun NrlApp(state: AppUiState, foldingBounds: android.graphics.Rect? = null, onAc
     if (showLogin) {
         LoginSheet(state, onAction) { showLogin = false }
     }
-    state.errorMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { onAction(AppAction.DismissError) },
-            title = { Text(stringResource(R.string.s_f9465c118f1cb537)) }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = { onAction(AppAction.DismissError) }) { Text(stringResource(R.string.s_f867f34178594f89)) } },
-        )
+    if (!showLogin) {
+        state.errorMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { onAction(AppAction.DismissError) },
+                title = { Text(stringResource(R.string.s_f9465c118f1cb537)) }, text = { Text(message) },
+                confirmButton = { TextButton(onClick = { onAction(AppAction.DismissError) }) { Text(stringResource(R.string.s_f867f34178594f89)) } },
+            )
+        }
     }
 }
 

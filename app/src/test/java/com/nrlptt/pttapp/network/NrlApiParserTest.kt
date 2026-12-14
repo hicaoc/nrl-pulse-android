@@ -40,4 +40,17 @@ class NrlApiParserTest {
     fun acceptsBothSuccessfulResponseCodes() {
         assertEquals("token", NrlApiParser.token(JSONObject("""{"code":60204,"data":{"token":"token"}}""")))
     }
+
+    @Test
+    fun rejectsWrongPasswordWithFriendlyError() {
+        val err1 = runCatching {
+            NrlApiParser.token(JSONObject("""{"code":60204,"message":"密码错误","data":null}"""))
+        }.exceptionOrNull()
+        assertEquals("密码错误", err1?.message)
+
+        val err2 = runCatching {
+            NrlApiParser.token(JSONObject("""{"code":60204,"data":{}}"""))
+        }.exceptionOrNull()
+        assertEquals("用户名或密码错误", err2?.message)
+    }
 }
