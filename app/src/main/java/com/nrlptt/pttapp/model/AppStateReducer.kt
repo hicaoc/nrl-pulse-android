@@ -70,7 +70,8 @@ sealed interface AppAction {
     data class SetDmrConfiguration(val configuration: DmrConfiguration) : AppAction
     data class SetDmrSlot(val slot: Int) : AppAction
     data object ToggleDmrDualSlot : AppAction
-    data class SetDmrTalkgroup(val slot: Int, val id: Int, val name: String) : AppAction
+    data class SetDmrTalkgroup(val slot: Int, val id: Int, val name: String = "", val saveToFavorites: Boolean = false) : AppAction
+    data class SetDmrFavorites(val favorites: List<DmrTalkgroup>, val renamedFrom: Int? = null, val renamedTo: Int? = null) : AppAction
     data object UpdateRadioId : AppAction
     data class SetRadioIdSource(val url: String) : AppAction
     data object ResetRadioIdSource : AppAction
@@ -239,7 +240,22 @@ object AppStateReducer {
         is AppAction.SetDmrConfiguration -> state.copy(dmr = action.configuration)
         is AppAction.SetDmrSlot -> state.copy(dmr = state.dmr.withSlot(action.slot))
         AppAction.ToggleDmrDualSlot -> state.copy(dmr = state.dmr.copy(dualSlotMonitor = !state.dmr.dualSlotMonitor))
-        is AppAction.SetDmrTalkgroup -> state.copy(dmr = state.dmr.withTalkgroup(action.slot, action.id, action.name))
+        is AppAction.SetDmrTalkgroup -> {
+            val base = if (action.saveToFavorites && action.id in 1..0xffffff) {
+                val trimmedName = action.name.trim()
+                val existing = state.dmr.favoriteTalkgroups
+                val updated = if (existing.any { it.id == action.id }) {
+                    existing.map { if (it.id == action.id) DmrTalkgroup(action.id, trimmedName.ifEmpty { it.name }) else it }
+                } else {
+                    existing + DmrTalkgroup(action.id, trimmedName)
+                }
+                state.dmr.withUpdatedFavorites(updated)
+            } else {
+                state.dmr
+            }
+            state.copy(dmr = base.withTalkgroup(action.slot, action.id, action.name))
+        }
+        is AppAction.SetDmrFavorites -> state.copy(dmr = state.dmr.withUpdatedFavorites(action.favorites, action.renamedFrom, action.renamedTo))
         AppAction.UpdateRadioId, is AppAction.SetRadioIdSource, AppAction.ResetRadioIdSource, is AppAction.ImportRadioId -> state
         is AppAction.SetFmoIdentity -> state.copy(fmoCallsign = action.callsign.uppercase(), fmoSsid = action.ssid.coerceIn(0, 15))
         is AppAction.SelectFmoServer -> state.copy(fmoServer = action.server)

@@ -76,7 +76,6 @@ class NrlUdpClient(
         address = remote
         val activeSocket = socketFactory().apply {
             soTimeout = 1000
-            connect(remote, port)
         }
         socket = activeSocket
         val current = ++generation
@@ -117,6 +116,17 @@ class NrlUdpClient(
     private fun send(data: ByteArray, type: NrlPacketType): Boolean {
         val activeSocket = socket ?: return false
         val remote = address ?: return false
+        val isMainThread = runCatching {
+            android.os.Looper.getMainLooper()?.thread === Thread.currentThread()
+        }.getOrDefault(false)
+        if (isMainThread) {
+            scope.launch { sendDirect(activeSocket, remote, data, type) }
+            return true
+        }
+        return sendDirect(activeSocket, remote, data, type)
+    }
+
+    private fun sendDirect(activeSocket: DatagramSocket, remote: InetAddress, data: ByteArray, type: NrlPacketType): Boolean {
         val success = runCatching { activeSocket.send(DatagramPacket(data, data.size, remote, port)) }.isSuccess
         synchronized(statsLock) {
             stats = if (success) stats.copy(
@@ -130,7 +140,7 @@ class NrlUdpClient(
 
     private fun receiveLoop(activeSocket: DatagramSocket, expectedGeneration: Long) {
         val buffer = ByteArray(65_507)
-        while (socket === activeSocket && generation == expectedGeneration) {
+        while (socket === activeSocket && generation == expectedGeneration && !activeSocket.isClosed) {
             try {
                 val packet = DatagramPacket(buffer, buffer.size)
                 activeSocket.receive(packet)
@@ -147,9 +157,11 @@ class NrlUdpClient(
                 _connected.value = true
                 _packets.tryEmit(parsed)
             } catch (_: java.net.SocketTimeoutException) {
+            } catch (_: java.net.PortUnreachableException) {
             } catch (_: Exception) {
-                if (generation == expectedGeneration && socket === activeSocket) _connected.value = false
-                break
+                if (generation != expectedGeneration || socket !== activeSocket || activeSocket.isClosed) break
+                _connected.value = false
+                try { Thread.sleep(200) } catch (_: InterruptedException) { break }
             }
         }
     }

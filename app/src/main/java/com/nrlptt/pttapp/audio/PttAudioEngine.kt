@@ -14,6 +14,7 @@ class PttAudioEngine(
     private val focus = AudioFocusController()
     private var restartCapture: (() -> Unit)? = null
     private var focusAdapter: AndroidAudioFocusController? = null
+    private var hasAudioFocus = false
     private val savedGains = mutableMapOf<AudioSource, Float>()
     private var opusEncoder: NativeOpusCodec? = null
     private var opusDecoder: NativeOpusCodec? = null
@@ -55,8 +56,7 @@ class PttAudioEngine(
     private fun startCapture(onFrame: (ByteArray) -> Unit, onLevel: (Float) -> Unit, encode: (ByteArray) -> ByteArray) {
         engine.setCaptureLevelListener(onLevel)
         focus.markTransmitting(true)
-        ensureFocus()
-        if (focusAdapter?.request() == false) throw IllegalStateException("无法获取音频焦点")
+        if (!requestAudioFocusIfNeeded(force = true)) throw IllegalStateException("无法获取音频焦点")
         engine.startTransmission { pcm -> onFrame(encode(pcm)) }
     }
 
@@ -72,14 +72,12 @@ class PttAudioEngine(
     }
 
     fun playAlaw(data: ByteArray) {
-        ensureFocus()
-        focusAdapter?.request()
+        requestAudioFocusIfNeeded()
         engine.play(g711.decode(data), 8000, AudioSource.NRL)
     }
 
     fun playOpus(data: ByteArray) {
-        ensureFocus()
-        focusAdapter?.request()
+        requestAudioFocusIfNeeded()
         val decoder = opusDecoder ?: NativeOpusCodec(decoderOnly = true).also { opusDecoder = it }
         engine.play(decoder.decode(data), 16_000, AudioSource.NRL)
     }
@@ -90,18 +88,17 @@ class PttAudioEngine(
     }
 
     fun playFmo(samples: ShortArray) {
-        ensureFocus()
-        focusAdapter?.request()
+        requestAudioFocusIfNeeded()
         engine.play(samples, 8000, AudioSource.FMO)
     }
 
     fun playDmr(samples: ShortArray) {
-        ensureFocus()
-        focusAdapter?.request()
+        requestAudioFocusIfNeeded()
         engine.play(samples, 8000, AudioSource.DMR)
     }
 
     fun playTone(samples: ShortArray, sampleRate: Int = 16_000, onFinished: () -> Unit = {}) {
+        requestAudioFocusIfNeeded()
         engine.play(samples, sampleRate, AudioSource.NRL, onFinished)
     }
 
@@ -110,18 +107,31 @@ class PttAudioEngine(
     }
 
     fun close() {
+        hasAudioFocus = false
         focusAdapter?.abandon()
         resetOpusDecoder()
         opusEncoder?.close()
         if (closeEngineOnClose) engine.close() else engine.stop()
     }
 
+    private fun requestAudioFocusIfNeeded(force: Boolean = false): Boolean {
+        ensureFocus()
+        if (!force && hasAudioFocus) return true
+        val granted = focusAdapter?.request() != false
+        hasAudioFocus = granted
+        return granted
+    }
+
     private fun ensureFocus() {
         if (focusAdapter != null) return
         focusAdapter = AndroidAudioFocusController(
             context, focus,
-            onInterrupted = { stopCapture() },
+            onInterrupted = {
+                hasAudioFocus = false
+                stopCapture()
+            },
             onRestored = {
+                hasAudioFocus = true
                 if (focus.shouldRestoreTransmission) restartCapture?.invoke()
             },
             onDuckChanged = { ducked ->

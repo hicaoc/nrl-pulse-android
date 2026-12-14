@@ -77,7 +77,7 @@ import com.nrlptt.pttapp.model.ChatMessage
 import com.nrlptt.pttapp.model.FmoServer
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.VoiceStyle
-import com.nrlptt.pttapp.ui.AdaptiveLayoutPolicy
+import com.nrlptt.pttapp.ui.components.DmrTalkgroupPickerSheet
 import com.nrlptt.pttapp.ui.components.EmptyHistory
 import com.nrlptt.pttapp.ui.components.HistoryRow
 import com.nrlptt.pttapp.ui.components.MessageInput
@@ -99,6 +99,7 @@ import com.nrlptt.pttapp.ui.theme.NrlRed
 import com.nrlptt.pttapp.ui.theme.NrlSecondary
 import com.nrlptt.pttapp.ui.theme.NrlSky
 import com.nrlptt.pttapp.ui.theme.NrlTeal
+import com.nrlptt.pttapp.ui.theme.NrlText
 
 @Composable
 fun VoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, foldingBounds: android.graphics.Rect? = null) {
@@ -482,9 +483,12 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
         PttDock(state, dispatch)
     }
     editingSlot?.let { slot ->
-        TalkgroupDialog(state, slot, { editingSlot = null }) { id, name ->
-            dispatch(AppAction.SetDmrTalkgroup(slot, id, name)); editingSlot = null
-        }
+        DmrTalkgroupPickerSheet(
+            config = state.dmr,
+            slot = slot,
+            onDismiss = { editingSlot = null },
+            onDispatch = dispatch,
+        )
     }
 }
 
@@ -497,9 +501,18 @@ private fun DmrConnectionCard(state: AppUiState, dispatch: (AppAction) -> Unit, 
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.s_773ace2256c9fa66), color = NrlSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(NrlTeal.copy(alpha = 0.1f)).clickable { dispatch(AppAction.ToggleDmrDualSlot) }.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    Icon(Icons.Rounded.Hearing, null, tint = NrlTeal, modifier = Modifier.size(14.dp))
-                    Text(if (state.dmr.dualSlotMonitor) stringResource(R.string.s_83f890f760a93301) else stringResource(R.string.s_0927e1ca19f14c53), color = NrlTeal, fontSize = 10.sp)
+                val monitorTint = if (state.dmr.dualSlotMonitor) NrlTeal else NrlSecondary
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(monitorTint.copy(alpha = 0.12f))
+                        .clickable { dispatch(AppAction.ToggleDmrDualSlot) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Rounded.Hearing, null, tint = monitorTint, modifier = Modifier.size(14.dp))
+                    Text(if (state.dmr.dualSlotMonitor) stringResource(R.string.s_83f890f760a93301) else stringResource(R.string.s_0927e1ca19f14c53), color = monitorTint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -514,24 +527,65 @@ private fun DmrConnectionCard(state: AppUiState, dispatch: (AppAction) -> Unit, 
 @Composable
 private fun SlotCard(state: AppUiState, slot: Int, modifier: Modifier, onSelect: () -> Unit, onEdit: () -> Unit) {
     val selected = state.dmr.slot == slot
-    val id = if (slot == 1) state.dmr.slot1Talkgroup else state.dmr.slot2Talkgroup
-    val name = if (slot == 1) state.dmr.slot1Name else state.dmr.slot2Name
-    val color = if (selected) NrlBlue else NrlTeal
+    val isTxHere = state.isTransmitting && selected
+    val isMonitored = selected || state.dmr.dualSlotMonitor
+    val tgInfo = state.dmr.talkgroupInfo(slot)
+    val accent = when {
+        isTxHere -> NrlRed
+        selected -> NrlBlue
+        isMonitored -> NrlTeal
+        else -> NrlSecondary
+    }
+    val statusBadge = when {
+        isTxHere -> "TX"
+        selected -> stringResource(R.string.s_227979c080a51f82)
+        isMonitored -> stringResource(R.string.s_9ebb02616cb06318)
+        else -> "待机"
+    }
     Column(
-        modifier.clip(RoundedCornerShape(11.dp)).background(if (selected) NrlBlue.copy(alpha = 0.09f) else NrlBackground)
-            .border(if (selected) 1.5.dp else 0.dp, color, RoundedCornerShape(11.dp))
-            .clickable(onClick = onSelect).padding(10.dp),
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected || isTxHere) accent.copy(alpha = 0.10f) else NrlBackground)
+            .border(if (selected || isTxHere) 1.5.dp else 0.dp, if (selected || isTxHere) accent.copy(alpha = 0.75f) else Color.Transparent, RoundedCornerShape(12.dp))
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("TS$slot", color = if (selected) Color.White else color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (selected) color else color.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 2.dp))
+            Text(
+                "TS$slot",
+                color = if (selected || isTxHere) Color.White else accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected || isTxHere) accent else accent.copy(alpha = 0.15f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
             Spacer(Modifier.width(5.dp))
-            Text(if (selected) stringResource(R.string.s_227979c080a51f82) else stringResource(R.string.s_9ebb02616cb06318), color = color, fontSize = 10.sp)
+            Text(statusBadge, color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            Icon(Icons.Rounded.SwapHoriz, stringResource(R.string.s_5327a1d452efc5ed), tint = NrlSecondary, modifier = Modifier.size(20.dp).clickable(onClick = onEdit))
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(com.nrlptt.pttapp.ui.theme.NrlCard.copy(alpha = 0.9f))
+                    .clickable(onClick = onEdit),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.SwapHoriz, stringResource(R.string.s_5327a1d452efc5ed), tint = NrlSecondary, modifier = Modifier.size(16.dp))
+            }
         }
-        Spacer(Modifier.height(7.dp))
-        Text("$name（TG$id）", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            tgInfo.displayName,
+            color = if (isMonitored) NrlText else NrlSecondary,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 17.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -541,42 +595,6 @@ private fun InfoLine(start: String, end: String) {
         Text(start, color = NrlSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f), maxLines = 1)
         Text(end, color = NrlSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
     }
-}
-
-@Composable
-private fun TalkgroupDialog(state: AppUiState, slot: Int, onDismiss: () -> Unit, onSave: (Int, String) -> Unit) {
-    var id by remember { mutableStateOf((if (slot == 1) state.dmr.slot1Talkgroup else state.dmr.slot2Talkgroup).toString()) }
-    var name by remember { mutableStateOf(if (slot == 1) state.dmr.slot1Name else state.dmr.slot2Name) }
-    AlertDialog(
-        onDismissRequest = onDismiss, title = { Text(stringResource(R.string.s_4a254480a02cb258, slot)) },
-        text = {
-            Column {
-                if (state.dmr.favoriteTalkgroups.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        state.dmr.favoriteTalkgroups.forEach { tg ->
-                            androidx.compose.material3.FilterChip(
-                                selected = id == tg.id.toString(),
-                                onClick = {
-                                    id = tg.id.toString()
-                                    name = tg.name.ifBlank { "TG ${tg.id}" }
-                                },
-                                label = { Text("${tg.name.ifBlank { "TG" }} (${tg.id})") },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                OutlinedTextField(value = id, onValueChange = { id = it.filter(Char::isDigit).take(8) }, label = { Text(stringResource(R.string.s_1b0e28cffab36d02)) }, singleLine = true)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.s_c2b85176ed3ac81e)) }, singleLine = true)
-            }
-        },
-        confirmButton = { Button(onClick = { id.toIntOrNull()?.takeIf { it > 0 }?.let { onSave(it, name) } }) { Text(stringResource(R.string.s_a3030bf8f16dc63c)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) } },
-    )
 }
 
 @Composable

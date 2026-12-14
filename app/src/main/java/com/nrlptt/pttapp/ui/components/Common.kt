@@ -184,13 +184,16 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
         } else {
             "${state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))} · ${state.txCodec.label}"
         }
-        NetworkMode.DMR -> "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupName}（TG${state.dmr.currentTalkgroup}） · CC ${state.dmr.colorCode} · AMBE+"
+        NetworkMode.DMR -> "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName} · CC ${state.dmr.colorCode} · AMBE+"
         NetworkMode.FMO -> state.fmoServer.name
     }
     val secondary = when {
         state.isTransmitting -> stringResource(R.string.s_68f9c8fd3a5a1925)
         state.selectedNetwork == NetworkMode.NRL && state.currentGroup != null -> stringResource(R.string.s_77700035939e111b, state.currentGroup.onlineCount)
-        state.selectedNetwork == NetworkMode.DMR && state.dmr.dualSlotMonitor -> stringResource(R.string.s_24d39358e128d0b4, if (state.dmr.slot == 1) 2 else 1, if (state.dmr.slot == 1) state.dmr.slot2Talkgroup else state.dmr.slot1Talkgroup)
+        state.selectedNetwork == NetworkMode.DMR && state.dmr.dualSlotMonitor -> {
+            val otherSlot = if (state.dmr.slot == 1) 2 else 1
+            "双时隙守听：TS$otherSlot ${state.dmr.talkgroupInfo(otherSlot).displayName}"
+        }
         state.selectedNetwork == NetworkMode.FMO -> stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
         else -> stringResource(R.string.s_d23fb7f3436b6812)
     }

@@ -153,4 +153,39 @@ class DmrConfigurationTest {
         assertEquals(ConnectionStatus.CONNECTED, HomebrewConnectionState.CONNECTED.toConnectionStatus())
         assertEquals(ConnectionStatus.ERROR, HomebrewConnectionState.ERROR.toConnectionStatus())
     }
+
+    @Test fun talkgroupInfoAndRenamingFavoritesSyncWithBothSlots() {
+        val initial = DmrConfiguration(
+            slot = 2,
+            slot1Talkgroup = 4601,
+            slot2Talkgroup = 46001,
+            favoriteTalkgroups = listOf(DmrTalkgroup(46001, "全国中文"), DmrTalkgroup(4601, "中国")),
+        )
+        assertEquals("中国（TG4601）", initial.talkgroupInfo(1).displayName)
+        assertEquals("全国中文（TG46001）", initial.talkgroupInfo(2).displayName)
+
+        // Switching to an unnamed manual TG should NOT carry over stale slot name
+        val manual = initial.withTalkgroup(2, 9990)
+        assertEquals("TG9990", manual.talkgroupInfo(2).displayName)
+        assertTrue(manual.talkgroupChoicesForSlot(2).any { it.id == 9990 })
+
+        // Editing a favorite TG's ID updates TS1/TS2 automatically and preserves order
+        val renamed = initial.withUpdatedFavorites(
+            favorites = listOf(DmrTalkgroup(46001, "全国中文"), DmrTalkgroup(46025, "上海")),
+            renamedFrom = 4601,
+            renamedTo = 46025,
+        )
+        assertEquals(46025, renamed.slot1Talkgroup)
+        assertEquals("上海（TG46025）", renamed.talkgroupInfo(1).displayName)
+        assertEquals(listOf(46001, 46025), renamed.favoriteTalkgroups.map { it.id })
+
+        // SetDmrTalkgroup with saveToFavorites adds to favorites and assigns slot
+        val state = AppStateReducer.reduce(
+            AppUiState(dmr = initial),
+            AppAction.SetDmrTalkgroup(slot = 1, id = 46088, name = "江苏", saveToFavorites = true),
+        )
+        assertEquals(46088, state.dmr.slot1Talkgroup)
+        assertEquals("江苏（TG46088）", state.dmr.talkgroupInfo(1).displayName)
+        assertTrue(state.dmr.favoriteTalkgroups.any { it.id == 46088 && it.name == "江苏" })
+    }
 }

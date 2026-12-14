@@ -176,31 +176,70 @@ data class DmrConfiguration(
     val slot: Int = 2,
     val slot1Talkgroup: Int = 4601,
     val slot2Talkgroup: Int = 46001,
-    val slot1Name: String = "中国",
-    val slot2Name: String = "全国中文",
+    val slot1Name: String = "",
+    val slot2Name: String = "",
     val dualSlotMonitor: Boolean = true,
     val essid: Int = 0,
     val module: String = "",
     val bmOptions: String = "",
     val favoriteTalkgroups: List<DmrTalkgroup> = listOf(DmrTalkgroup(46001), DmrTalkgroup(4601), DmrTalkgroup(46025)),
 ) {
-    val currentTalkgroup: Int get() = if (slot == 1) slot1Talkgroup else slot2Talkgroup
-    val currentTalkgroupInfo: DmrTalkgroup get() = favoriteTalkgroups.firstOrNull { it.id == currentTalkgroup }
-        ?: DmrTalkgroup(currentTalkgroup, if (slot == 1) slot1Name else slot2Name)
-    val currentTalkgroupName: String get() = currentTalkgroupInfo.name.ifBlank { if (slot == 1) slot1Name else slot2Name }
+    val currentTalkgroup: Int get() = talkgroup(slot)
+    val currentTalkgroupInfo: DmrTalkgroup get() = talkgroupInfo(slot)
+    val currentTalkgroupName: String get() = currentTalkgroupInfo.name
     val serverAddress: String get() = "$server:$port"
     val isConfigured: Boolean get() = callsign.isNotBlank() && dmrId in 1..0xffffff && server.isNotBlank() && currentTalkgroup in 1..0xffffff
     val systemPttChannelUuid: UUID get() = UUID.nameUUIDFromBytes("DMR|$serverAddress|$currentTalkgroup".toByteArray())
-    val talkgroupChoices: List<DmrTalkgroup> get() = buildList {
-        (favoriteTalkgroups + currentTalkgroupInfo).forEach { value ->
+    val talkgroupChoices: List<DmrTalkgroup> get() = talkgroupChoicesForSlot(slot)
+
+    fun talkgroup(forSlot: Int): Int = if (forSlot == 1) slot1Talkgroup else slot2Talkgroup
+
+    fun talkgroupInfo(forSlot: Int): DmrTalkgroup {
+        val tgId = talkgroup(forSlot)
+        favoriteTalkgroups.firstOrNull { it.id == tgId }?.let { return it }
+        val legacyName = (if (forSlot == 1) slot1Name else slot2Name).trim()
+        return DmrTalkgroup(tgId, legacyName)
+    }
+
+    fun talkgroupChoicesForSlot(targetSlot: Int): List<DmrTalkgroup> = buildList {
+        (favoriteTalkgroups + talkgroupInfo(targetSlot)).forEach { value ->
             if (value.id in 1..0xffffff && none { it.id == value.id }) add(value)
         }
     }
 
     fun withSlot(value: Int): DmrConfiguration = copy(slot = if (value == 1) 1 else 2)
-    fun withTalkgroup(slot: Int, id: Int, name: String = ""): DmrConfiguration =
-        if (slot == 1) copy(slot1Talkgroup = id, slot1Name = name.ifBlank { slot1Name })
-        else copy(slot2Talkgroup = id, slot2Name = name.ifBlank { slot2Name })
+    fun withTalkgroup(slot: Int, id: Int, name: String = ""): DmrConfiguration {
+        val resolvedName = name.trim().ifEmpty {
+            favoriteTalkgroups.firstOrNull { it.id == id }?.name.orEmpty()
+        }
+        return if (slot == 1) copy(slot1Talkgroup = id, slot1Name = resolvedName)
+        else copy(slot2Talkgroup = id, slot2Name = resolvedName)
+    }
+
+    fun withUpdatedFavorites(
+        favorites: List<DmrTalkgroup>,
+        renamedFrom: Int? = null,
+        renamedTo: Int? = null,
+    ): DmrConfiguration {
+        val cleaned = buildList<DmrTalkgroup> {
+            favorites.forEach { tg ->
+                if (tg.id in 1..0xffffff && none { existing -> existing.id == tg.id }) {
+                    add(DmrTalkgroup(tg.id, tg.name.trim()))
+                }
+            }
+        }
+        val newSlot1 = if (renamedFrom != null && renamedTo != null && renamedTo in 1..0xffffff && slot1Talkgroup == renamedFrom) renamedTo else slot1Talkgroup
+        val newSlot2 = if (renamedFrom != null && renamedTo != null && renamedTo in 1..0xffffff && slot2Talkgroup == renamedFrom) renamedTo else slot2Talkgroup
+        val newSlot1Name = cleaned.firstOrNull { it.id == newSlot1 }?.name ?: if (newSlot1 == slot1Talkgroup) slot1Name else ""
+        val newSlot2Name = cleaned.firstOrNull { it.id == newSlot2 }?.name ?: if (newSlot2 == slot2Talkgroup) slot2Name else ""
+        return copy(
+            favoriteTalkgroups = cleaned,
+            slot1Talkgroup = newSlot1,
+            slot2Talkgroup = newSlot2,
+            slot1Name = newSlot1Name,
+            slot2Name = newSlot2Name,
+        )
+    }
 
     fun withNetworkType(type: DmrNetworkType): DmrConfiguration = copy(
         networkType = type,

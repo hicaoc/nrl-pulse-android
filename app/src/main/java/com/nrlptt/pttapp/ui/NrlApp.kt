@@ -87,6 +87,7 @@ import com.nrlptt.pttapp.ui.components.NetworkSwitcher
 import com.nrlptt.pttapp.ui.components.NrlBottomNavigation
 import com.nrlptt.pttapp.ui.components.SpeakingStatusBar
 import com.nrlptt.pttapp.ui.components.ToolbarLabel
+import com.nrlptt.pttapp.ui.components.DmrTalkgroupPickerSheet
 import com.nrlptt.pttapp.ui.screens.ConnectionScreen
 import com.nrlptt.pttapp.ui.screens.groupColor
 import com.nrlptt.pttapp.ui.screens.groupTypeIcon
@@ -118,6 +119,7 @@ fun NrlApp(state: AppUiState, foldingBounds: android.graphics.Rect? = null, onAc
     }
     var showServers by remember { mutableStateOf(false) }
     var showRooms by remember { mutableStateOf(false) }
+    var showDmrTgPicker by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
     var settingsStack by remember { mutableStateOf<List<String>>(emptyList()) }
     val settingsRoute = settingsStack.lastOrNull()
@@ -135,7 +137,14 @@ fun NrlApp(state: AppUiState, foldingBounds: android.graphics.Rect? = null, onAc
             when {
                 immersive -> Unit
                 state.selectedTab == AppTab.VOICE || state.selectedTab == AppTab.CONNECTIONS -> {
-                    MainTopBar(state, onAction, { showServers = true }, { showRooms = true }, { showLogin = true }) {
+                    MainTopBar(
+                        state = state,
+                        dispatch = onAction,
+                        onServers = { showServers = true },
+                        onRooms = { showRooms = true },
+                        onDmrTg = { showDmrTgPicker = true },
+                        onLogin = { showLogin = true },
+                    ) {
                         settingsStack = listOf("audio")
                         onAction(AppAction.SelectTab(AppTab.SETTINGS))
                     }
@@ -218,6 +227,14 @@ fun NrlApp(state: AppUiState, foldingBounds: android.graphics.Rect? = null, onAc
     if (showRooms) {
         RoomPicker(state, onAction) { showRooms = false }
     }
+    if (showDmrTgPicker) {
+        DmrTalkgroupPickerSheet(
+            config = state.dmr,
+            slot = state.dmr.slot,
+            onDismiss = { showDmrTgPicker = false },
+            onDispatch = onAction,
+        )
+    }
     if (showLogin) {
         LoginSheet(state, onAction) { showLogin = false }
     }
@@ -238,6 +255,7 @@ private fun MainTopBar(
     dispatch: (AppAction) -> Unit,
     onServers: () -> Unit,
     onRooms: () -> Unit,
+    onDmrTg: () -> Unit,
     onLogin: () -> Unit,
     onOpenAudio: () -> Unit,
 ) {
@@ -275,10 +293,19 @@ private fun MainTopBar(
                 Text(
                     when (state.selectedNetwork) {
                         NetworkMode.NRL -> ""
-                        NetworkMode.DMR -> "DMR · ${state.dmr.currentTalkgroupName}（TG${state.dmr.currentTalkgroup}）"
+                        NetworkMode.DMR -> "DMR · ${state.dmr.currentTalkgroupInfo.displayName}"
                         NetworkMode.FMO -> "FMO · ${state.fmoCallsign.ifBlank { "N0CALL" }}-${state.fmoSsid}"
                     },
-                    fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (state.selectedNetwork == NetworkMode.DMR) {
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onDmrTg)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    } else Modifier,
                 )
                 IconButton(onClick = onOpenAudio, modifier = Modifier.align(Alignment.CenterEnd)) {
                     Icon(Icons.Rounded.VolumeUp, stringResource(R.string.s_ceadbd87841071bd))

@@ -1048,6 +1048,7 @@ private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (String, Int, Str
 
 @Composable
 private fun DmrConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    var editingSlot by remember { mutableStateOf<Int?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             NrlCard {
@@ -1056,7 +1057,7 @@ private fun DmrConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
                     Text(state.dmr.networkName, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(state.dmr.serverAddress, color = NrlSecondary, fontFamily = FontFamily.Monospace)
                     ConnectionRow(stringResource(R.string.s_572b3d6a0be95328), "${state.dmr.callsign} · ${state.dmr.dmrId}")
-                    ConnectionRow(stringResource(R.string.s_635e49d555cbe9d7), "TS${state.dmr.slot} · TG${state.dmr.currentTalkgroup}")
+                    ConnectionRow(stringResource(R.string.s_635e49d555cbe9d7), "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName}")
                     ConnectionRow(stringResource(R.string.s_ff685830fc1e3e71), "CC ${state.dmr.colorCode}")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { dispatch(if (state.connectionStatus == ConnectionStatus.CONNECTED) AppAction.Disconnect else AppAction.Connect) }, enabled = state.dmr.isConfigured) {
@@ -1072,12 +1073,30 @@ private fun DmrConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
             NrlCard {
                 Column(Modifier.padding(16.dp)) {
                     SectionHeader(stringResource(R.string.s_fd37f9fa92da7ad7), Icons.Rounded.History)
-                    ConnectionRow("TS1", "TG${state.dmr.slot1Talkgroup} · ${state.dmr.slot1Name}")
-                    ConnectionRow("TS2", "TG${state.dmr.slot2Talkgroup} · ${state.dmr.slot2Name}")
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { editingSlot = 1 }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) { ConnectionRow("TS1", state.dmr.talkgroupInfo(1).displayName) }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { editingSlot = 2 }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) { ConnectionRow("TS2", state.dmr.talkgroupInfo(2).displayName) }
+                    }
                     ConnectionRow(stringResource(R.string.s_9b44a4647a75e4fa), if (state.dmr.dualSlotMonitor) stringResource(R.string.s_8690043482770e57) else stringResource(R.string.s_6744b4c6a9aa0038))
                 }
             }
         }
+    }
+    editingSlot?.let { slot ->
+        com.nrlptt.pttapp.ui.components.DmrTalkgroupPickerSheet(
+            config = state.dmr,
+            slot = slot,
+            onDismiss = { editingSlot = null },
+            onDispatch = dispatch,
+        )
     }
 }
 

@@ -60,7 +60,10 @@ class NrlApplication : Application() {
             onOutputDeviceChanged = { device, useMediaStream ->
                 audioEngine.setPreferredOutputDevice(device, useMediaStream)
             },
-        ).apply { ensureApplied() }
+        ).apply {
+            ensureApplied()
+            registerDeviceCallback { refresh() }
+        }
     }
     val systemVolume by lazy { SystemVolumeController(this) }
     val speechModels by lazy { SpeechModelManager(this) }

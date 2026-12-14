@@ -24,13 +24,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
@@ -47,9 +50,12 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +72,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +86,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,6 +109,7 @@ import com.nrlptt.pttapp.ui.components.spectrumStyleName
 import com.nrlptt.pttapp.ui.components.NrlCard
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlBorder
 import com.nrlptt.pttapp.ui.theme.NrlCard as NrlCardColor
 import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
@@ -459,19 +468,79 @@ private fun NrlSettings(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
-    var config by remember(state.dmr) { mutableStateOf(state.dmr) }
-    var favoriteId by remember { mutableStateOf("") }
-    var favoriteName by remember { mutableStateOf("") }
-    var editingFavoriteId by remember { mutableStateOf<Int?>(null) }
+    var config by remember { mutableStateOf(state.dmr) }
+    var portText by remember { mutableStateOf(state.dmr.port.toString()) }
+    var dmrIdText by remember { mutableStateOf(state.dmr.dmrId.takeIf { it > 0 }?.toString() ?: "") }
+    var essidText by remember { mutableStateOf(state.dmr.essid.toString()) }
+    var colorCodeText by remember { mutableStateOf(state.dmr.colorCode.toString()) }
+    var slot1TgText by remember { mutableStateOf(state.dmr.slot1Talkgroup.toString()) }
+    var slot2TgText by remember { mutableStateOf(state.dmr.slot2Talkgroup.toString()) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingTalkgroup by remember { mutableStateOf<DmrTalkgroup?>(null) }
+    var showSavedBanner by remember { mutableStateOf(false) }
     var radioIdSource by remember(state.radioIdSourceUrl) { mutableStateOf(state.radioIdSourceUrl) }
+
+    LaunchedEffect(state.dmr.favoriteTalkgroups, state.dmr.slot1Talkgroup, state.dmr.slot2Talkgroup, state.dmr.slot, state.dmr.dualSlotMonitor) {
+        if (config.favoriteTalkgroups != state.dmr.favoriteTalkgroups) {
+            config = config.copy(favoriteTalkgroups = state.dmr.favoriteTalkgroups)
+        }
+        if (config.slot1Talkgroup != state.dmr.slot1Talkgroup) {
+            config = config.copy(slot1Talkgroup = state.dmr.slot1Talkgroup, slot1Name = state.dmr.slot1Name)
+            slot1TgText = state.dmr.slot1Talkgroup.toString()
+        }
+        if (config.slot2Talkgroup != state.dmr.slot2Talkgroup) {
+            config = config.copy(slot2Talkgroup = state.dmr.slot2Talkgroup, slot2Name = state.dmr.slot2Name)
+            slot2TgText = state.dmr.slot2Talkgroup.toString()
+        }
+    }
+    LaunchedEffect(showSavedBanner) {
+        if (showSavedBanner) {
+            kotlinx.coroutines.delay(1800)
+            showSavedBanner = false
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) dispatch(AppAction.ImportRadioId(uri.toString()))
     }
+
+    val favorites = config.favoriteTalkgroups.filter { it.id in 1..0xffffff }
+
+    fun buildNormalizedConfig(): DmrConfiguration {
+        val resolvedPort = portText.toIntOrNull()?.takeIf { it in 1..65535 } ?: config.networkType.defaultPort
+        val resolvedDmrId = dmrIdText.toIntOrNull()?.coerceIn(0, 0xffffff) ?: 0
+        val resolvedEssid = (essidText.toIntOrNull() ?: 0).coerceIn(0, 99)
+        val resolvedColor = (colorCodeText.toIntOrNull() ?: 1).coerceIn(0, 15)
+        val resolvedTs1 = slot1TgText.toIntOrNull()?.takeIf { it in 1..0xffffff } ?: config.slot1Talkgroup
+        val resolvedTs2 = slot2TgText.toIntOrNull()?.takeIf { it in 1..0xffffff } ?: config.slot2Talkgroup
+        val resolvedServer = config.server.trim().ifEmpty { config.networkType.defaultServer.ifEmpty { "dmr.nrlptt.com" } }
+        return config.copy(
+            server = resolvedServer,
+            port = resolvedPort,
+            dmrId = resolvedDmrId,
+            essid = resolvedEssid,
+            colorCode = resolvedColor,
+            slot1Talkgroup = resolvedTs1,
+            slot2Talkgroup = resolvedTs2,
+            slot1Name = favorites.firstOrNull { it.id == resolvedTs1 }?.name ?: "",
+            slot2Name = favorites.firstOrNull { it.id == resolvedTs2 }?.name ?: "",
+            favoriteTalkgroups = favorites,
+        )
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         SettingsSection(stringResource(R.string.dmr_network_type)) {
             FlowRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DmrNetworkType.entries.forEach { type ->
-                    FilterChip(selected = config.networkType == type, onClick = { config = config.withNetworkType(type) }, label = { Text(type.displayName) })
+                    FilterChip(
+                        selected = config.networkType == type,
+                        onClick = {
+                            val updated = config.withNetworkType(type)
+                            config = updated
+                            portText = updated.port.toString()
+                        },
+                        label = { Text(type.displayName) },
+                    )
                 }
             }
             Text(dmrNetworkHint(config.networkType), color = NrlSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
@@ -484,15 +553,40 @@ private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 }
             }
             ConfigField(stringResource(R.string.s_2388cbc6a486af9f), config.server) { config = config.copy(server = it.trim()) }
-            ConfigField(stringResource(R.string.s_e71ac32b544b0ebf), config.port.toString()) { config = config.copy(port = it.toIntOrNull() ?: config.networkType.defaultPort) }
+            ConfigField(stringResource(R.string.s_e71ac32b544b0ebf), portText, keyboardType = KeyboardType.Number) { raw ->
+                val digits = raw.filter(Char::isDigit).take(5)
+                portText = digits
+                digits.toIntOrNull()?.takeIf { it in 1..65535 }?.let { config = config.copy(port = it) }
+            }
         }
         Spacer(Modifier.height(16.dp))
         SettingsSection(stringResource(R.string.dmr_hotspot_settings)) {
             ConfigField(stringResource(R.string.s_139323f61009f630), config.callsign) { config = config.copy(callsign = it.uppercase().take(10)) }
-            ConfigField("DMR ID", config.dmrId.takeIf { it > 0 }?.toString() ?: "") { config = config.copy(dmrId = it.toIntOrNull() ?: 0) }
+            ConfigField("DMR ID", dmrIdText, keyboardType = KeyboardType.Number) { raw ->
+                val digits = raw.filter(Char::isDigit).take(8)
+                dmrIdText = digits
+                config = config.copy(dmrId = digits.toIntOrNull() ?: 0)
+            }
             ConfigField(stringResource(R.string.s_a621ab606db2a11f), config.password) { config = config.copy(password = it) }
-            ConfigField(stringResource(R.string.dmr_essid), config.essid.toString()) { config = config.copy(essid = (it.toIntOrNull() ?: 0).coerceIn(0, 100)) }
-            ConfigField(stringResource(R.string.s_ff685830fc1e3e71), config.colorCode.toString()) { config = config.copy(colorCode = (it.toIntOrNull() ?: 1).coerceIn(0, 15)) }
+            ConfigField(stringResource(R.string.dmr_essid), essidText, keyboardType = KeyboardType.Number) { raw ->
+                val digits = raw.filter(Char::isDigit).take(2)
+                essidText = digits
+                config = config.copy(essid = (digits.toIntOrNull() ?: 0).coerceIn(0, 99))
+            }
+            if (config.essid > 0 && dmrIdText.isNotBlank()) {
+                Text(
+                    "BM 后台显示：$dmrIdText-${"%02d".format(config.essid)}",
+                    color = NrlSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                )
+            }
+            ConfigField(stringResource(R.string.s_ff685830fc1e3e71), colorCodeText, keyboardType = KeyboardType.Number) { raw ->
+                val digits = raw.filter(Char::isDigit).take(2)
+                colorCodeText = digits
+                digits.toIntOrNull()?.let { config = config.copy(colorCode = it.coerceIn(0, 15)) }
+            }
             if (config.networkType == DmrNetworkType.XLX) {
                 ConfigField(stringResource(R.string.dmr_module), config.module) { config = config.copy(module = it.uppercase().filter(Char::isLetter).take(1)) }
             }
@@ -500,59 +594,182 @@ private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         SettingsSection(stringResource(R.string.s_2e319f4c7af1270b)) {
-            Text(stringResource(R.string.dmr_active_slot), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 13.sp)
-            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 2).forEach { slot ->
-                    FilterChip(selected = config.slot == slot, onClick = { config = config.withSlot(slot) }, label = { Text("TS$slot · TG${if (slot == 1) config.slot1Talkgroup else config.slot2Talkgroup}") })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.dmr_dual_slot), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("同时守听两个时隙的 TG，发射走当前主时隙", color = NrlSecondary, fontSize = 11.sp)
                 }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.dmr_dual_slot), modifier = Modifier.weight(1f))
                 Switch(checked = config.dualSlotMonitor, onCheckedChange = { config = config.copy(dualSlotMonitor = it) })
             }
-            ConfigField("TS1 TG", config.slot1Talkgroup.toString()) { config = config.copy(slot1Talkgroup = it.toIntOrNull() ?: 4601) }
-            ConfigField(stringResource(R.string.s_318d021206758f5a), config.slot1Name) { config = config.copy(slot1Name = it) }
-            ConfigField("TS2 TG", config.slot2Talkgroup.toString()) { config = config.copy(slot2Talkgroup = it.toIntOrNull() ?: 46001) }
-            ConfigField(stringResource(R.string.s_ad05af953bb17a8a), config.slot2Name) { config = config.copy(slot2Name = it) }
-        }
-        Spacer(Modifier.height(16.dp))
-        SettingsSection(stringResource(R.string.dmr_favorites)) {
-            config.favoriteTalkgroups.filter { it.id in 1..0xffffff }.forEach { talkgroup ->
-                Row(
-                    Modifier.fillMaxWidth().clickable {
-                        editingFavoriteId = talkgroup.id
-                        favoriteId = talkgroup.id.toString()
-                        favoriteName = talkgroup.name
-                    }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(talkgroup.displayName, modifier = Modifier.weight(1f))
-                    IconButton(onClick = {
-                        config = config.copy(favoriteTalkgroups = config.favoriteTalkgroups.filterNot { it.id == talkgroup.id })
-                        if (editingFavoriteId == talkgroup.id) {
-                            editingFavoriteId = null
-                            favoriteId = ""
-                            favoriteName = ""
-                        }
-                    }) { Icon(Icons.Rounded.Delete, null, tint = NrlRed) }
+            HorizontalDivider(color = NrlBorder, modifier = Modifier.padding(horizontal = 14.dp))
+            Text(stringResource(R.string.dmr_active_slot), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 12.sp, color = NrlSecondary)
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2).forEach { slot ->
+                    FilterChip(
+                        selected = config.slot == slot,
+                        onClick = { config = config.withSlot(slot) },
+                        label = { Text("时隙 $slot (TS$slot)") },
+                    )
                 }
             }
-            ConfigField(stringResource(R.string.dmr_tg_id), favoriteId) { favoriteId = it.filter(Char::isDigit).take(8) }
-            ConfigField(stringResource(R.string.dmr_tg_name), favoriteName) { favoriteName = it }
-            Button(
-                onClick = {
-                    val id = favoriteId.toIntOrNull() ?: return@Button
-                    val originalId = editingFavoriteId
-                    config = config.copy(
-                        favoriteTalkgroups = config.favoriteTalkgroups.filterNot { it.id == id || it.id == originalId } + DmrTalkgroup(id, favoriteName.trim()),
-                    )
-                    editingFavoriteId = null
-                    favoriteId = ""
-                    favoriteName = ""
+            HorizontalDivider(color = NrlBorder, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+            DmrSlotTalkgroupRow(
+                slotNumber = 1,
+                isActiveSlot = config.slot == 1,
+                tgText = slot1TgText,
+                favorites = favorites,
+                onTgTextChange = { raw ->
+                    val digits = raw.filter(Char::isDigit).take(8)
+                    slot1TgText = digits
+                    digits.toIntOrNull()?.takeIf { it in 1..0xffffff }?.let { id ->
+                        config = config.withTalkgroup(1, id)
+                    }
                 },
-                enabled = (favoriteId.toIntOrNull() ?: 0) in 1..0xffffff,
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-            ) { Text(stringResource(R.string.dmr_add_favorite)) }
+                onPickFavorite = { tg ->
+                    slot1TgText = tg.id.toString()
+                    config = config.withTalkgroup(1, tg.id, tg.name)
+                    dispatch(AppAction.SetDmrTalkgroup(1, tg.id, tg.name))
+                },
+            )
+            HorizontalDivider(color = NrlBorder, modifier = Modifier.padding(horizontal = 14.dp))
+            DmrSlotTalkgroupRow(
+                slotNumber = 2,
+                isActiveSlot = config.slot == 2,
+                tgText = slot2TgText,
+                favorites = favorites,
+                onTgTextChange = { raw ->
+                    val digits = raw.filter(Char::isDigit).take(8)
+                    slot2TgText = digits
+                    digits.toIntOrNull()?.takeIf { it in 1..0xffffff }?.let { id ->
+                        config = config.withTalkgroup(2, id)
+                    }
+                },
+                onPickFavorite = { tg ->
+                    slot2TgText = tg.id.toString()
+                    config = config.withTalkgroup(2, tg.id, tg.name)
+                    dispatch(AppAction.SetDmrTalkgroup(2, tg.id, tg.name))
+                },
+            )
+            Text(
+                "时隙 1 和时隙 2 可分别设置独立的 TG 组；点击右侧箭头可直接从常用 TG 中快速选择。",
+                color = NrlSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Column {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "常用 TG 组",
+                    color = NrlSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Rounded.AddCircle, "新增常用 TG", tint = NrlBlue, modifier = Modifier.size(22.dp))
+                }
+            }
+            NrlCard {
+                if (favorites.isEmpty()) {
+                    Text(
+                        "暂无常用 TG，点击右上角 + 添加",
+                        color = NrlSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                } else {
+                    Column {
+                        favorites.forEachIndexed { index, talkgroup ->
+                            val isTs1 = config.slot1Talkgroup == talkgroup.id
+                            val isTs2 = config.slot2Talkgroup == talkgroup.id
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editingTalkgroup = talkgroup }
+                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        talkgroup.displayName,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "TS1",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = if (isTs1) Color.White else NrlBlue,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isTs1) NrlBlue else NrlBlue.copy(alpha = 0.12f))
+                                        .clickable {
+                                            slot1TgText = talkgroup.id.toString()
+                                            config = config.withTalkgroup(1, talkgroup.id, talkgroup.name)
+                                            dispatch(AppAction.SetDmrTalkgroup(1, talkgroup.id, talkgroup.name))
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "TS2",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = if (isTs2) Color.White else NrlTeal,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isTs2) NrlTeal else NrlTeal.copy(alpha = 0.12f))
+                                        .clickable {
+                                            slot2TgText = talkgroup.id.toString()
+                                            config = config.withTalkgroup(2, talkgroup.id, talkgroup.name)
+                                            dispatch(AppAction.SetDmrTalkgroup(2, talkgroup.id, talkgroup.name))
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                                IconButton(
+                                    onClick = { editingTalkgroup = talkgroup },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Edit, "编辑 TG", tint = NrlSecondary, modifier = Modifier.size(17.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val next = favorites.filterNot { it.id == talkgroup.id }
+                                        config = config.withUpdatedFavorites(next)
+                                        dispatch(AppAction.SetDmrFavorites(next))
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Delete, "删除 TG", tint = NrlRed, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                            if (index < favorites.lastIndex) {
+                                HorizontalDivider(color = NrlBorder, modifier = Modifier.padding(start = 14.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            Text(
+                "点击加号新增常用 TG；每个条目可直接点 TS1 或 TS2 按钮快速分配，点击条目可编辑 ID 与名称。",
+                color = NrlSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            )
         }
         Spacer(Modifier.height(16.dp))
         SettingsSection(stringResource(R.string.radioid_database)) {
@@ -580,8 +797,133 @@ private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 OutlinedButton(onClick = { dispatch(AppAction.ResetRadioIdSource) }) { Text(stringResource(R.string.radioid_reset_source)) }
             }
         }
-        Button(onClick = { dispatch(AppAction.SetDmrConfiguration(config)) }, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), enabled = config.isConfigured) {
-            Text(stringResource(R.string.dmr_save_reconnect))
+        if (showSavedBanner) {
+            Text(
+                "已保存配置",
+                color = NrlGreen,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+            )
+        }
+        Button(
+            onClick = {
+                val normalized = buildNormalizedConfig()
+                config = normalized
+                portText = normalized.port.toString()
+                dmrIdText = normalized.dmrId.takeIf { it > 0 }?.toString() ?: ""
+                essidText = normalized.essid.toString()
+                colorCodeText = normalized.colorCode.toString()
+                slot1TgText = normalized.slot1Talkgroup.toString()
+                slot2TgText = normalized.slot2Talkgroup.toString()
+                dispatch(AppAction.SetDmrConfiguration(normalized))
+                showSavedBanner = true
+            },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        ) {
+            Text("保存配置", fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    if (showAddDialog) {
+        com.nrlptt.pttapp.ui.components.DmrTalkgroupEditorDialog(
+            initial = null,
+            existingIds = favorites.map { it.id }.toSet(),
+            onDismiss = { showAddDialog = false },
+            onConfirm = { id, name ->
+                val next = favorites + DmrTalkgroup(id, name)
+                config = config.withUpdatedFavorites(next)
+                dispatch(AppAction.SetDmrFavorites(next))
+                showAddDialog = false
+            },
+        )
+    }
+
+    editingTalkgroup?.let { target ->
+        com.nrlptt.pttapp.ui.components.DmrTalkgroupEditorDialog(
+            initial = target,
+            existingIds = favorites.map { it.id }.toSet(),
+            onDismiss = { editingTalkgroup = null },
+            onConfirm = { newId, newName ->
+                val next = favorites.map { if (it.id == target.id) DmrTalkgroup(newId, newName) else it }
+                val updated = config.withUpdatedFavorites(next, renamedFrom = target.id, renamedTo = newId)
+                config = updated
+                slot1TgText = updated.slot1Talkgroup.toString()
+                slot2TgText = updated.slot2Talkgroup.toString()
+                dispatch(AppAction.SetDmrFavorites(next, renamedFrom = target.id, renamedTo = newId))
+                editingTalkgroup = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun DmrSlotTalkgroupRow(
+    slotNumber: Int,
+    isActiveSlot: Boolean,
+    tgText: String,
+    favorites: List<DmrTalkgroup>,
+    onTgTextChange: (String) -> Unit,
+    onPickFavorite: (DmrTalkgroup) -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val currentId = tgText.toIntOrNull()
+    val matchedName = favorites.firstOrNull { it.id == currentId }?.name?.trim().orEmpty()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "TS$slotNumber",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            color = if (isActiveSlot) Color.White else NrlBlue,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (isActiveSlot) NrlBlue else NrlBlue.copy(alpha = 0.14f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("时隙 $slotNumber TG", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            if (matchedName.isNotEmpty()) {
+                Text(matchedName, fontSize = 11.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        OutlinedTextField(
+            value = tgText,
+            onValueChange = onTgTextChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                color = NrlText,
+            ),
+            modifier = Modifier.width(108.dp),
+        )
+        if (favorites.isNotEmpty()) {
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Rounded.UnfoldMore, "选择常用 TG", tint = NrlBlue)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    favorites.forEach { tg ->
+                        DropdownMenuItem(
+                            text = { Text(tg.displayName) },
+                            trailingIcon = if (currentId == tg.id) {
+                                { Icon(Icons.Rounded.Check, null, tint = NrlBlue, modifier = Modifier.size(18.dp)) }
+                            } else null,
+                            onClick = {
+                                menuExpanded = false
+                                onPickFavorite(tg)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -600,8 +942,20 @@ private fun dmrNetworkHint(type: DmrNetworkType): String = stringResource(
 )
 
 @Composable
-private fun ConfigField(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp), singleLine = true)
+private fun ConfigField(
+    label: String,
+    value: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    onChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+        singleLine = true,
+    )
 }
 
 @Composable

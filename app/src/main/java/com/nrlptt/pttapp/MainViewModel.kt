@@ -426,7 +426,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             udp.connected.collect { connected ->
                 if (_state.value.selectedNetwork == NetworkMode.NRL) {
-                    update { it.copy(connectionStatus = if (connected) ConnectionStatus.CONNECTED else it.connectionStatus) }
+                    update {
+                        when {
+                            connected -> it.copy(connectionStatus = ConnectionStatus.CONNECTED, statusMessage = "")
+                            it.connectionStatus == ConnectionStatus.CONNECTED -> it.copy(connectionStatus = ConnectionStatus.CONNECTING, statusMessage = "重连中")
+                            else -> it
+                        }
+                    }
                 }
             }
         }
@@ -449,7 +455,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch { udp.packets.collect(::handlePacket) }
+        viewModelScope.launch {
+            udp.packets.collect { packet ->
+                runCatching { handlePacket(packet) }
+                    .onFailure { android.util.Log.e("NRL", "handlePacket failed", it) }
+            }
+        }
         viewModelScope.launch {
             monitor.audio.collect { samples ->
                 val current = _state.value
@@ -490,10 +501,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                if (_state.value.currentGroup?.isSfu == true) {
-                    sfuReceiver.tick(System.currentTimeMillis())
-                    finishSfuRecords()
-                } else receiver.tick()
+                runCatching {
+                    if (_state.value.currentGroup?.isSfu == true) {
+                        sfuReceiver.tick(System.currentTimeMillis())
+                        finishSfuRecords()
+                    } else receiver.tick()
+                }.onFailure { android.util.Log.e("NRL", "Audio receiver tick failed", it) }
                 delay(20)
             }
         }
@@ -505,15 +518,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { api.userInfo(startupServer) }
                     .onSuccess { user ->
                         if (_state.value.selectedServer.id == startupServer.id && _state.value.isLoggedIn) {
+                            val prevCallsign = _state.value.callsign
+                            val resolvedCallsign = user.optString("callsign").ifBlank { prevCallsign }
                             update {
                                 it.copy(
                                     isAdmin = isAdminUser(user),
-                                    callsign = user.optString("callsign").ifBlank { it.callsign },
+                                    callsign = resolvedCallsign,
                                     dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
                                     mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
                                 )
                             }
                             repositories.settings.save(_state.value)
+                            if (!resolvedCallsign.equals(prevCallsign, ignoreCase = true) && _state.value.selectedNetwork == NetworkMode.NRL) {
+                                connectCurrentNetwork()
+                            }
                         }
                     }
                     .onFailure { err ->
@@ -567,9 +585,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        if (NrlRestorePolicy.shouldRestore(
-                repositories.settings.shouldRestoreConnection(), initial.isGuestMode, validToken != null,
-            ) && initial.selectedNetwork == NetworkMode.NRL
+        if (initial.selectedNetwork == NetworkMode.NRL &&
+            (validToken != null || NrlRestorePolicy.shouldRestore(repositories.settings.shouldRestoreConnection(), initial.isGuestMode, false))
         ) connectCurrentNetwork()
         else if (initial.selectedNetwork == NetworkMode.FMO) connectFmo()
         update { it.copy(isRestoring = false) }
@@ -630,7 +647,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             is AppAction.SelectNetwork -> {
-                stopAllConnections()
+                stopAllConnections(clearRestoreFlag = false)
                 connectCurrentNetwork()
             }
             is AppAction.SelectServer -> selectServer()
@@ -738,9 +755,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is AppAction.JoinDeviceToGroup -> changeDeviceGroup(action.device.callsign, action.device.ssid, action.group.id)
             is AppAction.ToggleMonitorRoom -> toggleMonitorRoom(action.group)
             is AppAction.SetDmrConfiguration -> {
-                if (reduced.selectedNetwork == NetworkMode.DMR && reduced.dmr.isConfigured) connectDmr(reduced.dmr)
+                if (reduced.selectedNetwork == NetworkMode.DMR) {
+                    val needsReconnect = previous.dmr.requiresReconnect(reduced.dmr)
+                    if (reduced.dmr.isConfigured && (needsReconnect || previous.connectionStatus != ConnectionStatus.CONNECTED)) {
+                        connectDmr(reduced.dmr)
+                    } else {
+                        dmrSession.configureSlots(
+                            reduced.dmr.slot, reduced.dmr.slot1Talkgroup.toLong(), reduced.dmr.slot2Talkgroup.toLong(), reduced.dmr.dualSlotMonitor,
+                        )
+                    }
+                }
             }
-            is AppAction.SetDmrSlot, AppAction.ToggleDmrDualSlot, is AppAction.SetDmrTalkgroup -> {
+            is AppAction.SetDmrSlot, AppAction.ToggleDmrDualSlot, is AppAction.SetDmrTalkgroup, is AppAction.SetDmrFavorites -> {
                 dmrSession.configureSlots(
                     reduced.dmr.slot, reduced.dmr.slot1Talkgroup.toLong(), reduced.dmr.slot2Talkgroup.toLong(), reduced.dmr.dualSlotMonitor,
                 )
@@ -1196,8 +1222,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .getString("url", serverUrl)!!.trimEnd('/')
 
     private fun selectServer() {
-        val shouldResume = repositories.settings.shouldRestoreConnection()
-        stopAllConnections()
+        stopAllConnections(clearRestoreFlag = false)
         val current = _state.value
         val host = current.selectedServer.udpHost
         val hostKey = host.trim().lowercase()
@@ -1226,15 +1251,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 runCatching { api.userInfo(targetServer) }.onSuccess { user ->
                     if (_state.value.selectedServer.id == targetServer.id) {
+                        val prevCallsign = _state.value.callsign
+                        val resolvedCallsign = user.optString("callsign").ifBlank { prevCallsign }
                         update {
                             it.copy(
                                 isAdmin = isAdminUser(user),
-                                callsign = user.optString("callsign").ifBlank { it.callsign },
+                                callsign = resolvedCallsign,
                                 dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
                                 mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
                             )
                         }
                         repositories.settings.save(_state.value)
+                        if (!resolvedCallsign.equals(prevCallsign, ignoreCase = true) && _state.value.selectedNetwork == NetworkMode.NRL) {
+                            connectCurrentNetwork()
+                        }
                     }
                 }
             }
@@ -1242,7 +1272,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             loadMyDevices()
         }
         refreshOidcConfiguration()
-        if (shouldResume && (current.isGuestMode || token != null)) connectCurrentNetwork()
+        if (_state.value.selectedNetwork == NetworkMode.NRL && (current.isGuestMode || token != null)) connectCurrentNetwork()
     }
 
     private fun refreshServers() {
@@ -1743,12 +1773,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun stopAllConnections() {
+    private fun stopAllConnections(clearRestoreFlag: Boolean = true) {
         companionGeneration++
         connectionJob?.cancel()
         connectionJob = null
         networkReconnectJob?.cancel()
-        repositories.settings.setRestoreConnection(false)
+        if (clearRestoreFlag) repositories.settings.setRestoreConnection(false)
         backgroundCoordinator.foreground()
         stopRecordPlayback()
         idleRelease?.close()
@@ -2242,7 +2272,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showError("请先登录或使用访客呼号")
             return
         }
-        if (current.connectionStatus == ConnectionStatus.DISCONNECTED) connectCurrentNetwork()
+        val nrlState = nrlSession.state.value.connection
+        if (current.connectionStatus == ConnectionStatus.DISCONNECTED ||
+            nrlState == com.nrlptt.pttapp.network.NrlConnectionState.DISCONNECTED ||
+            nrlState == com.nrlptt.pttapp.network.NrlConnectionState.ERROR
+        ) {
+            connectCurrentNetwork()
+        }
         val effectiveCodec = when {
             current.currentGroup?.isConference == true -> AudioCodec.G711
             current.currentGroup?.isSfu == true -> AudioCodec.OPUS
@@ -2251,16 +2287,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         transmitCodec = effectiveCodec.label
         update { it.copy(txCodec = effectiveCodec) }
         viewModelScope.launch {
+            val activeConnect = connectionJob
+            if (activeConnect != null && activeConnect.isActive) {
+                withTimeoutOrNull(3_000L) { activeConnect.join() }
+            }
+            if (request != pttRequestGeneration || !_state.value.isTransmitting) return@launch
             val token = nrlSession.requestPtt { true }
             if (token == null || request != pttRequestGeneration || !_state.value.isTransmitting) {
                 token?.let(nrlSession::stopPtt)
+                val stillHolding = request == pttRequestGeneration && _state.value.isTransmitting
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                if (stillHolding && token == null) {
+                    showError("NRL 未连接，无法发射，请检查网络或服务器连接")
+                }
                 return@launch
             }
             pttToken = token
             transmitStartedAt = System.currentTimeMillis()
             transmitAudio = ByteArrayOutputStream()
             runCatching {
+                (getApplication<Application>() as NrlApplication).audioRoutes.refresh()
                 if (effectiveCodec == AudioCodec.OPUS) {
                     audio.startOpusTransmission(
                         onFrame = { frame ->
@@ -2484,15 +2530,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun sendTailTone(owner: NrlTxToken, codec: AudioCodec, clip: TailToneClip) {
         val samples = tailToneSamples(clip)
-        val frames = withContext(Dispatchers.IO) {
-            if (codec == AudioCodec.OPUS) NativeOpusCodec().use { TailToneEncoder.framesOpus(samples, it) }
+        withContext(Dispatchers.IO) {
+            val frames = if (codec == AudioCodec.OPUS) NativeOpusCodec().use { TailToneEncoder.framesOpus(samples, it) }
             else TailToneEncoder.framesG711(samples, 16_000)
-        }
-        for (frame in frames) {
-            val sent = if (codec == AudioCodec.OPUS) nrlSession.sendOpusFrame(owner, frame)
-            else nrlSession.sendVoiceFrame(owner, frame)
-            if (!sent) break
-            delay(20)
+            for (frame in frames) {
+                val sent = if (codec == AudioCodec.OPUS) nrlSession.sendOpusFrame(owner, frame)
+                else nrlSession.sendVoiceFrame(owner, frame)
+                if (!sent) break
+                delay(20)
+            }
         }
     }
 
@@ -2535,8 +2581,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     receiveAudio.write(packet.payload)
                 } else {
                     OpusRecording.appendFrame(receiveAudio, packet.payload)
-                    val decoder = transcriptionOpusDecoder ?: NativeOpusCodec(decoderOnly = true).also { transcriptionOpusDecoder = it }
-                    runCatching { decoder.decode(packet.payload) }.getOrNull()?.let {
+                    runCatching {
+                        val decoder = transcriptionOpusDecoder ?: NativeOpusCodec(decoderOnly = true).also { transcriptionOpusDecoder = it }
+                        decoder.decode(packet.payload)
+                    }.getOrNull()?.let {
                         level = pcmLevel(it)
                         feedTranscription(it, speaker, receiveGeneration, 16_000)
                     }

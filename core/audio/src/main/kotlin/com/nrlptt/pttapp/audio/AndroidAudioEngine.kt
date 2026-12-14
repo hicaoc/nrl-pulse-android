@@ -73,14 +73,29 @@ private class AndroidPcmRecorder(context: Context, sampleRate: Int) : PcmRecorde
         }
         val minimum = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minimum <= 0) throw IllegalArgumentException("Unsupported capture rate: $sampleRate")
-        record = AudioRecord.Builder()
-            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-            .setAudioFormat(
-                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build(),
-            )
-            .setBufferSizeInBytes(maxOf(minimum, sampleRate / 50 * 2 * 4))
+        val bufferBytes = maxOf(minimum, sampleRate / 50 * 2 * 4)
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
             .build()
+        val voiceComm = runCatching {
+            AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferBytes)
+                .build()
+        }.getOrNull()
+        record = if (voiceComm != null && voiceComm.state == AudioRecord.STATE_INITIALIZED) {
+            voiceComm
+        } else {
+            runCatching { voiceComm?.release() }
+            AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferBytes)
+                .build()
+        }
         check(record.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord could not be initialized" }
         audioSessionId = record.audioSessionId
         enable(AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler.create(audioSessionId) }
