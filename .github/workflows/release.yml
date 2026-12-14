@@ -31,13 +31,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Decode release keystore
-        if: ${{ secrets.NRL_KEYSTORE_BASE64 != '' }}
         env:
           NRL_KEYSTORE_BASE64: ${{ secrets.NRL_KEYSTORE_BASE64 }}
         run: |
-          KEYSTORE_PATH="$RUNNER_TEMP/nrl-release.jks"
-          printf '%s' "$NRL_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          echo "NRL_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          if [ -n "$NRL_KEYSTORE_BASE64" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/nrl-release.jks"
+            printf '%s' "$NRL_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "NRL_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          fi
 
       - name: Run unit tests and build signed Release APK & AAB
         env:
