@@ -1874,7 +1874,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             monitor.setSubscriptions(listOfNotNull(roomKey))
                             if (current.currentGroup?.isSfu == true) sfuMixer.start()
                             runCatching {
-                                getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+                                ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java))
                             }
                         } catch (error: kotlinx.coroutines.CancellationException) {
                             if (!reuseSocket) nrlSession.disconnect()
@@ -2445,7 +2445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
-                runCatching { getApplication<Application>().startForegroundService(intent) }
+                runCatching { ContextCompat.startForegroundService(getApplication(), intent) }
             }.onFailure { error ->
                 nrlSession.stopPtt(token)
                 pttToken = null
@@ -2498,7 +2498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
                 )
                 val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
-                runCatching { getApplication<Application>().startForegroundService(intent) }
+                runCatching { ContextCompat.startForegroundService(getApplication(), intent) }
             } catch (error: Exception) {
                 audio.stopTransmission()
                 dmrSession.stopPtt()
@@ -2517,7 +2517,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrLifecycle.stopPtt()
         update { it.copy(isTransmitting = false, audioLevel = 0f) }
         scheduleBackgroundIdleRelease()
-        runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
+        runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java)) }
     }
 
     private fun saveDmrRecord(recorded: DmrRecordedTransmission?) {
@@ -2578,7 +2578,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onPcm = { samples -> voice.feedPcm(samples); fmoRecords.append(samples) },
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
                 )
-                runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)) }
+                runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)) }
             } catch (error: Exception) {
                 audio.stopTransmission()
                 voice.stopPtt()
@@ -2595,7 +2595,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fmoVoice?.stopPtt()
         saveFmoRecord(fmoRecords.finish(), _state.value.fmoCallsign)
         update { it.copy(isTransmitting = false, audioLevel = 0f) }
-        runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
+        runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java)) }
     }
 
     private fun finishTransmission() {
@@ -2641,7 +2641,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 scheduleBackgroundIdleRelease()
             }
         }
-        runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
+        runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java)) }
     }
 
     private suspend fun sendTailTone(owner: NrlTxToken, codec: AudioCodec) {

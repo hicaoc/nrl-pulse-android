@@ -4,10 +4,15 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
+@OptIn(ExperimentalEncodingApi::class)
 object FmoBase64Url {
-    fun encode(data: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(data)
+    private val encoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+    private val decoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT)
+
+    fun encode(data: ByteArray): String = encoder.encode(data)
     fun decode(string: String): ByteArray {
         val content = string.trimEnd('=')
         val padding = string.length - content.length
@@ -15,7 +20,7 @@ object FmoBase64Url {
         val required = (4 - content.length % 4) % 4
         require(padding == 0 || padding == required) { "Invalid Base64URL padding" }
         require(content.all { it.code <= 127 && (it.isLetterOrDigit() || it == '-' || it == '_') }) { "Invalid Base64URL character" }
-        val decoded = try { Base64.getUrlDecoder().decode(content + "=".repeat(required)) } catch (error: Throwable) {
+        val decoded = try { decoder.decode(content + "=".repeat(required)) } catch (error: Throwable) {
             throw IllegalArgumentException("Invalid Base64URL", error)
         }
         require(encode(decoded) == content) { "Noncanonical Base64URL" }

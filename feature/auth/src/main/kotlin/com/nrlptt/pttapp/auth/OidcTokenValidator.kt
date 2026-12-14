@@ -8,7 +8,8 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.RSAPublicKeySpec
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 data class OidcClaims(val nonce: String, val subject: String, val payload: JSONObject)
 
@@ -52,5 +53,7 @@ class OidcTokenValidator(
         return KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(modulus, exponent)) as RSAPublicKey
     }
 
-    private fun decode(value: String) = Base64.getUrlDecoder().decode(value)
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun decode(value: String) =
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(value)
 }

@@ -5,7 +5,8 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 class OidcException(message: String) : SecurityException(message)
 
@@ -31,11 +32,15 @@ class OidcFlow(
     private val redirectUri: URI,
     private val random: SecureRandom = SecureRandom(),
 ) {
+    @OptIn(ExperimentalEncodingApi::class)
+    private val base64Url = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+
+    @OptIn(ExperimentalEncodingApi::class)
     fun begin(): OidcRequest {
         val state = randomToken(32)
         val nonce = randomToken(32)
         val verifier = randomToken(48)
-        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+        val challenge = base64Url.encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
         val query = linkedMapOf(
             "response_type" to "code", "client_id" to configuration.clientId,
             "redirect_uri" to redirectUri.toString(), "scope" to configuration.scope,
@@ -59,7 +64,8 @@ class OidcFlow(
         return parameters["code"]?.takeIf(String::isNotBlank) ?: throw OidcException("OIDC authorization code is missing")
     }
 
-    private fun randomToken(bytes: Int): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(bytes).also(random::nextBytes))
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun randomToken(bytes: Int): String = base64Url.encode(ByteArray(bytes).also(random::nextBytes))
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
     private fun decode(value: String) = URLDecoder.decode(value, "UTF-8")
 }

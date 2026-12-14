@@ -141,7 +141,7 @@ private class AndroidPcmPlayer(
         val minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minimum <= 0) throw IllegalArgumentException("Unsupported playback rate: $sampleRate")
         val usage = if (target.useMediaStream) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION
-        val built = AudioTrack.Builder()
+        val builder = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(usage)
@@ -157,8 +157,10 @@ private class AndroidPcmPlayer(
             )
             .setBufferSizeInBytes(maxOf(minimum, sampleRate / 50 * 2 * 4))
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            .build()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+        }
+        val built = builder.build()
         check(built.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack could not be initialized" }
         if (target.device != null) {
             runCatching { built.preferredDevice = target.device }

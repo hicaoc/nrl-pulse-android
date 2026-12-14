@@ -1,6 +1,6 @@
 package com.nrlptt.pttapp.platform.push
 
-import android.app.Notification
+import android.annotation.TargetApi
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.IBinder
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.nrlptt.pttapp.model.CompanionNetwork
 import com.nrlptt.pttapp.widget.SnapshotStore
@@ -90,7 +91,9 @@ class PttSessionService : Service() {
 
     private fun showNotification() {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "NRL 通联", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "NRL 通联", NotificationManager.IMPORTANCE_LOW))
+        }
         val snapshot = SnapshotStore(this).load()
         HyteraPdcController.getInstance(this).updateSnapshot(snapshot)
         val contentIntent = PendingIntent.getActivity(this, 10,
@@ -99,15 +102,15 @@ class PttSessionService : Service() {
         fun serviceIntent(action: String, requestCode: Int) = PendingIntent.getService(this, requestCode,
             Intent(this, PttSessionService::class.java).setAction(action),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = Notification.Builder(this, CHANNEL_ID).setContentTitle(snapshot.title.ifBlank { "NRL 互联" })
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle(snapshot.title.ifBlank { "NRL 互联" })
             .setContentText(snapshot.subtitle.ifBlank { "正在保持通联连接" }).setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(contentIntent).setOngoing(true).setColor(when (snapshot.network) {
                 CompanionNetwork.NRL -> 0xff16856b.toInt()
                 CompanionNetwork.DMR -> 0xffd38b26.toInt()
                 CompanionNetwork.FMO -> 0xff2688c9.toInt()
             })
-        if (!snapshot.isTransmitting) builder.addAction(Notification.Action.Builder(null, "Talk", serviceIntent(ACTION_TALK, 11)).build())
-        builder.addAction(Notification.Action.Builder(null, "End", serviceIntent(ACTION_PTT_STOP, 12)).build())
+        if (!snapshot.isTransmitting) builder.addAction(0, "Talk", serviceIntent(ACTION_TALK, 11))
+        builder.addAction(0, "End", serviceIntent(ACTION_PTT_STOP, 12))
         val notification = builder.build()
         if (Build.VERSION.SDK_INT >= 34) {
             val microphone = ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -126,15 +129,24 @@ class PttSessionService : Service() {
 
     private fun requestAudioFocus() {
         if (hasFocus) return
-        hasFocus = if (Build.VERSION.SDK_INT >= 26) {
+        hasFocus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val request = AudioManagerCompat.focusRequest(focusListener)
             focusRequest = request
             audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } else false
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) ==
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
     }
 
     private fun abandonAudioFocus() {
-        focusRequest?.let(audioManager::abandonAudioFocusRequest)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let(audioManager::abandonAudioFocusRequest)
+        } else if (hasFocus) {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(focusListener)
+        }
         focusRequest = null
         hasFocus = false
     }
@@ -161,6 +173,7 @@ class PttSessionService : Service() {
     }
 }
 
+@TargetApi(Build.VERSION_CODES.O)
 private object AudioManagerCompat {
     fun focusRequest(listener: AudioManager.OnAudioFocusChangeListener): android.media.AudioFocusRequest =
         android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)

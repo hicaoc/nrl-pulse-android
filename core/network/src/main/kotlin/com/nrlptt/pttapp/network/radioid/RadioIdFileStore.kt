@@ -1,8 +1,7 @@
 package com.nrlptt.pttapp.network.radioid
 
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import java.io.IOException
 import java.util.UUID
 import org.json.JSONObject
 
@@ -93,10 +92,9 @@ class RadioIdFileStore(
             val temporary = File.createTempFile(".tmp-${target.name}", null, target.parentFile)
             try {
                 temporary.writeBytes(data)
-                try {
-                    Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                if (!temporary.renameTo(target)) {
+                    temporary.copyTo(target, overwrite = true)
+                    if (!target.isFile) throw IOException("Failed to write ${target.path}")
                 }
             } finally { temporary.delete() }
         }

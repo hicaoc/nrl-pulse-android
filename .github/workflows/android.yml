@@ -2,8 +2,14 @@ name: Android
 
 on:
   push:
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   unit:
@@ -27,7 +33,7 @@ jobs:
           path: |
             **/build/reports/
             **/build/test-results/
-            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/*.apk
           retention-days: 7
 
   instrumented:

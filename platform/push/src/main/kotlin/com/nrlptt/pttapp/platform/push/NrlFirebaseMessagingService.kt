@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -29,7 +30,9 @@ class SpeakingNotificationHandler(context: Context) {
         val current = store.load() ?: return false
         val alert = evaluator.evaluate(data, current.generation) ?: return false
         val manager = appContext.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "通联讲话提醒", NotificationManager.IMPORTANCE_HIGH))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "通联讲话提醒", NotificationManager.IMPORTANCE_HIGH))
+        }
         val open = PendingIntent.getActivity(appContext, alert.groupId.hashCode(),
             Intent().setClassName(appContext.packageName, "com.nrlptt.pttapp.MainActivity"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

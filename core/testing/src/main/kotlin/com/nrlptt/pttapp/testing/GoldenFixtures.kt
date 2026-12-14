@@ -1,6 +1,7 @@
 package com.nrlptt.pttapp.testing
 
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 object GoldenFixtures {
     fun bytes(path: String): ByteArray {
@@ -24,6 +25,11 @@ object GoldenFixtures {
         }
     }
 
-    fun base64(path: String): ByteArray = Base64.getDecoder().decode(text(path).trim())
-    fun base64Url(path: String): ByteArray = Base64.getUrlDecoder().decode(text(path).trim())
+    @OptIn(ExperimentalEncodingApi::class)
+    fun base64(path: String): ByteArray =
+        Base64.Default.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(text(path).trim())
+
+    @OptIn(ExperimentalEncodingApi::class)
+    fun base64Url(path: String): ByteArray =
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(text(path).trim())
 }

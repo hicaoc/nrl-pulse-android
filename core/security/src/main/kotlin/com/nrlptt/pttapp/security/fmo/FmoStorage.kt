@@ -54,8 +54,12 @@ class FmoDefaultFileStorage : FmoCertificateFileStorage {
     }
     override fun setPermissions(permissions: Int, file: File) {
         runCatching {
-            val mode = if (permissions == 448) "rwx------" else "rw-------"
-            java.nio.file.Files.setPosixFilePermissions(file.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString(mode))
+            file.setReadable(false, false)
+            file.setWritable(false, false)
+            file.setExecutable(false, false)
+            file.setReadable(true, true)
+            file.setWritable(true, true)
+            if (permissions == 448) file.setExecutable(true, true)
         }
     }
     override fun read(file: File): ByteArray = file.readBytes()
@@ -68,7 +72,10 @@ class FmoDefaultFileStorage : FmoCertificateFileStorage {
     }
     override fun move(source: File, destination: File) {
         try {
-            java.nio.file.Files.move(source.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            if (!source.renameTo(destination)) {
+                source.copyTo(destination, overwrite = true)
+                source.delete()
+            }
         } catch (error: Throwable) { throw java.io.IOException("Cannot move ${source.path}", error) }
     }
     override fun remove(file: File) {

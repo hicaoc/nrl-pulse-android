@@ -1146,7 +1146,7 @@ private fun AboutInfo() {
     val (versionName, buildNumber) = remember(context) {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         val vName = info?.versionName?.takeIf(String::isNotBlank) ?: "1.0.0"
-        val vCode = info?.longVersionCode?.toString() ?: "1"
+        val vCode = info?.let(androidx.core.content.pm.PackageInfoCompat::getLongVersionCode)?.toString() ?: "1"
         vName to vCode
     }
     Column(

@@ -173,13 +173,18 @@ object FmoProtocol {
         return item.toString().toULongOrNull() ?: throw IllegalArgumentException("$key must be an unsigned integer")
     }
 
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     fun decodeKey(input: String): ByteArray {
         val value = input.trim()
         require(value.isNotEmpty()) { "Invalid key" }
         if (value.length % 2 == 0 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
             return value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         }
-        runCatching { java.util.Base64.getDecoder().decode(value) }.getOrNull()?.let { return it }
+        runCatching {
+            kotlin.io.encoding.Base64.Default
+                .withPadding(kotlin.io.encoding.Base64.PaddingOption.ABSENT_OPTIONAL)
+                .decode(value)
+        }.getOrNull()?.let { return it }
         return FmoBase64Url.decode(value)
     }
 
