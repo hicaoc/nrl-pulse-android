@@ -328,22 +328,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         dmrSession.onPcm = { samples ->
-            WearAudioBus.playback?.invoke(samples)
-            audio.playDmr(samples)
-            dmrRecords.append(samples)
-            val level = pcmLevel(samples)
-            if (level > 0f) update { it.copy(audioLevel = level) }
+            runCatching {
+                WearAudioBus.playback?.invoke(samples)
+                audio.playDmr(samples)
+                dmrRecords.append(samples)
+                val level = pcmLevel(samples)
+                if (level > 0f) update { it.copy(audioLevel = level) }
+            }
         }
         dmrSession.onRxStart = { source, slot, talkgroup ->
-            saveDmrRecord(dmrRecords.start(source, slot, talkgroup, isSelf = false))
-            val radioId = (getApplication<Application>() as NrlApplication).radioIds.record(source.toInt())
-            val resolved = DmrIdentityResolver.resolve("", radioId).callsign
-            val speaker = if (resolved.isNotBlank()) "$resolved ($source)" else "DMR $source"
-            update { it.copy(activeSpeaker = speaker, audioLevel = 0.2f) }
+            runCatching {
+                saveDmrRecord(dmrRecords.start(source, slot, talkgroup, isSelf = false))
+                val radioId = (getApplication<Application>() as NrlApplication).radioIds.record(source.toInt())
+                val resolved = DmrIdentityResolver.resolve("", radioId).callsign
+                val speaker = if (resolved.isNotBlank()) "$resolved ($source)" else "DMR $source"
+                update { it.copy(activeSpeaker = speaker, audioLevel = 0.2f) }
+            }
         }
         dmrSession.onRxEnd = {
-            saveDmrRecord(dmrRecords.finish())
-            update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+            runCatching {
+                saveDmrRecord(dmrRecords.finish())
+                update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+            }
         }
         val initial = _state.value
         _state.value = initial.copy(
@@ -1659,27 +1665,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun com.nrlptt.pttapp.model.DmrConfiguration.toHomebrewConfiguration(): HomebrewServerConfiguration {
-        val mappedEssid = HomebrewProtocol.essid(dmrId.toLong(), essid)
+        val safeId = dmrId.toLong().coerceIn(0L, 0xffffffffL)
+        val safeEssid = essid.coerceIn(0, 100)
+        val mappedEssid = runCatching { HomebrewProtocol.essid(safeId, safeEssid) }.getOrDefault(safeId)
+        val safePort = if (port in 1..65535) port else networkType.defaultPort
+        val safeColorCode = colorCode.coerceIn(0, 15)
         return HomebrewServerConfiguration(
-            host = server, port = port, essid = mappedEssid, password = password, callsign = callsign,
-            colorCode = colorCode, options = bmOptions,
+            host = server.trim(), port = safePort, essid = mappedEssid, password = password, callsign = callsign,
+            colorCode = safeColorCode, options = bmOptions,
             protocol = HomebrewConfiguration(
-                essid = mappedEssid, callsign = callsign, colorCode = colorCode,
+                essid = mappedEssid, callsign = callsign, colorCode = safeColorCode,
                 location = "Android", description = "NRL Android",
             ),
         )
     }
 
     private fun connectDmr(configuration: com.nrlptt.pttapp.model.DmrConfiguration) {
-        dmrLifecycle.activate()
-        viewModelScope.launch { (getApplication<Application>() as NrlApplication).radioIds.updateIfStale() }
-        dmrSession.connect(
-            configuration.toHomebrewConfiguration(), configuration.dmrId.toLong(), configuration.currentTalkgroup.toLong(),
-            configuration.slot, configuration.colorCode,
-        )
-        dmrSession.configureSlots(
-            configuration.slot, configuration.slot1Talkgroup.toLong(), configuration.slot2Talkgroup.toLong(), configuration.dualSlotMonitor,
-        )
+        try {
+            dmrLifecycle.activate()
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { (getApplication<Application>() as NrlApplication).radioIds.updateIfStale() }
+            }
+            dmrSession.connect(
+                configuration.toHomebrewConfiguration(), configuration.dmrId.toLong(), configuration.currentTalkgroup.toLong(),
+                configuration.slot, configuration.colorCode.coerceIn(0, 15),
+            )
+            dmrSession.configureSlots(
+                configuration.slot, configuration.slot1Talkgroup.toLong(), configuration.slot2Talkgroup.toLong(), configuration.dualSlotMonitor,
+            )
+        } catch (error: Throwable) {
+            android.util.Log.e("NRL", "DMR connect failed", error)
+            update { it.copy(connectionStatus = ConnectionStatus.ERROR) }
+            showError("DMR 连接失败：${error.message ?: error.javaClass.simpleName}")
+        }
     }
 
     private fun connectCurrentNetwork() {
@@ -1704,7 +1722,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             monitor.connect(current.selectedServer.apiUrl, if (current.isGuestMode) null else api.token)
                             monitor.setSubscriptions(listOfNotNull(roomKey))
                             if (current.currentGroup?.isSfu == true) sfuMixer.start()
-                            getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+                            runCatching {
+                                runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
+                            }
                         } catch (error: kotlinx.coroutines.CancellationException) {
                             nrlSession.disconnect()
                             throw error
@@ -2255,7 +2275,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
-                getApplication<Application>().startForegroundService(intent)
+                runCatching { getApplication<Application>().startForegroundService(intent) }
             }.onFailure { error ->
                 nrlSession.stopPtt(token)
                 pttToken = null
@@ -2308,7 +2328,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
                 )
                 val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
-                getApplication<Application>().startForegroundService(intent)
+                runCatching { getApplication<Application>().startForegroundService(intent) }
             } catch (error: Exception) {
                 audio.stopTransmission()
                 dmrSession.stopPtt()
@@ -2327,7 +2347,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrLifecycle.stopPtt()
         update { it.copy(isTransmitting = false, audioLevel = 0f) }
         scheduleBackgroundIdleRelease()
-        getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+        runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
     }
 
     private fun saveDmrRecord(recorded: DmrRecordedTransmission?) {
@@ -2388,7 +2408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onPcm = { samples -> voice.feedPcm(samples); fmoRecords.append(samples) },
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
                 )
-                getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH))
+                runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)) }
             } catch (error: Exception) {
                 audio.stopTransmission()
                 voice.stopPtt()
@@ -2405,7 +2425,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fmoVoice?.stopPtt()
         saveFmoRecord(fmoRecords.finish(), _state.value.fmoCallsign)
         update { it.copy(isTransmitting = false, audioLevel = 0f) }
-        getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+        runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
     }
 
     private fun finishTransmission() {
@@ -2451,7 +2471,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 scheduleBackgroundIdleRelease()
             }
         }
-        getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
+        runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
     }
 
     private suspend fun sendTailTone(owner: NrlTxToken, codec: AudioCodec) {

@@ -665,8 +665,8 @@ fun MiniHistoryCard(
             if (records.isEmpty()) {
                 EmptyHistory(Modifier.height(140.dp))
             } else {
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(records.sortedByDescending { it.startedAt }.take(20), key = { it.id }) { record ->
+                Column(Modifier.fillMaxWidth()) {
+                    records.sortedByDescending { it.startedAt }.take(20).forEach { record ->
                         HistoryRow(record, onPlay, isPlaying = playingRecordId == record.id)
                     }
                 }

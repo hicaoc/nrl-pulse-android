@@ -318,22 +318,34 @@ class HomebrewClient(
     }
 }
 
-private class UdpHomebrewTransport(host: String, port: Int) : HomebrewTransport {
-    private val socket = DatagramSocket().apply {
-        soTimeout = 1000
-        connect(InetAddress.getByName(host), port)
-    }
+private class UdpHomebrewTransport(private val remoteHost: String, private val remotePort: Int) : HomebrewTransport {
+    @Volatile private var socket: DatagramSocket? = null
     @Volatile private var running = true
     private var worker: Thread? = null
 
     override fun start(handler: (HomebrewTransportEvent) -> Unit) {
         worker = thread(isDaemon = true, name = "homebrew-udp") {
+            val activeSocket = try {
+                require(remotePort in 1..65535) { "Invalid DMR port: $remotePort" }
+                DatagramSocket().apply {
+                    soTimeout = 1000
+                    connect(InetAddress.getByName(remoteHost), remotePort)
+                }
+            } catch (error: Throwable) {
+                if (running) handler(HomebrewTransportEvent.Failed(error.message ?: error.javaClass.simpleName))
+                return@thread
+            }
+            if (!running) {
+                runCatching { activeSocket.close() }
+                return@thread
+            }
+            socket = activeSocket
             handler(HomebrewTransportEvent.Ready)
             val buffer = ByteArray(65_507)
             while (running) {
                 try {
                     val packet = DatagramPacket(buffer, buffer.size)
-                    socket.receive(packet)
+                    activeSocket.receive(packet)
                     handler(HomebrewTransportEvent.Received(packet.data.copyOf(packet.length)))
                 } catch (_: java.net.SocketTimeoutException) {
                 } catch (error: Throwable) {
@@ -341,16 +353,28 @@ private class UdpHomebrewTransport(host: String, port: Int) : HomebrewTransport 
                     break
                 }
             }
+            runCatching { activeSocket.close() }
         }
     }
 
-    override fun send(data: ByteArray): Boolean = runCatching {
-        socket.send(DatagramPacket(data, data.size))
-    }.isSuccess
+    override fun send(data: ByteArray): Boolean {
+        val activeSocket = socket ?: return false
+        val isMainThread = runCatching { android.os.Looper.getMainLooper()?.thread === Thread.currentThread() }.getOrDefault(false)
+        return if (isMainThread) {
+            val copy = data.copyOf()
+            thread(isDaemon = true, name = "homebrew-udp-tx") {
+                runCatching { activeSocket.send(DatagramPacket(copy, copy.size)) }
+            }
+            true
+        } else {
+            runCatching { activeSocket.send(DatagramPacket(data, data.size)) }.isSuccess
+        }
+    }
 
     override fun cancel() {
         running = false
-        socket.close()
-        worker?.join(200)
+        val activeSocket = socket
+        socket = null
+        runCatching { activeSocket?.close() }
     }
 }
