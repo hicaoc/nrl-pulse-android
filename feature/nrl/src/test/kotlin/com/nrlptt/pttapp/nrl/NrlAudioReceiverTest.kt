@@ -60,6 +60,36 @@ class NrlAudioReceiverTest {
         receiver.close()
     }
 
+    @Test fun constantZeroSequencePacketsStillDecodeAndPlay() {
+        val emitted = mutableListOf<ShortArray>()
+        val receiver = NrlAudioReceiver(sink = { samples, _ -> emitted += samples })
+        receiver.accept(packet(0, NrlPacketType.VOICE, byteArrayOf(0x55, 0x2a)))
+        receiver.accept(packet(0, NrlPacketType.VOICE, byteArrayOf(0x55, 0x2b)))
+        receiver.accept(packet(0, NrlPacketType.VOICE, byteArrayOf(0x55, 0x2c)))
+        assertEquals(160, receiver.tick()?.size)
+        assertEquals(160, receiver.tick()?.size)
+        assertEquals(160, receiver.tick()?.size)
+        assertEquals(3, emitted.size)
+        receiver.close()
+    }
+
+    @Test fun sameSpeakerRestartingSequenceAfterIdleGapPlaysCleanly() {
+        val emitted = mutableListOf<ShortArray>()
+        val receiver = NrlAudioReceiver(sink = { samples, _ -> emitted += samples })
+        receiver.accept(packet(100, NrlPacketType.VOICE, byteArrayOf(0x55), callsign = "BH4RPN"))
+        receiver.accept(packet(101, NrlPacketType.VOICE, byteArrayOf(0x55), callsign = "BH4RPN"))
+        assertEquals(160, receiver.tick()?.size)
+        assertEquals(160, receiver.tick()?.size)
+        // Simulate 320ms idle gap before speaker keys up again with reset sequence 1, 2
+        repeat(16) { assertNull(receiver.tick()) }
+        receiver.accept(packet(1, NrlPacketType.VOICE, byteArrayOf(0x55), callsign = "BH4RPN"))
+        receiver.accept(packet(2, NrlPacketType.VOICE, byteArrayOf(0x55), callsign = "BH4RPN"))
+        assertEquals(160, receiver.tick()?.size)
+        assertEquals(160, receiver.tick()?.size)
+        assertEquals(4, emitted.size)
+        receiver.close()
+    }
+
     private fun packet(sequence: Int, type: NrlPacketType, payload: ByteArray, callsign: String = "N0CALL") =
         NrlPacket(type, sequence, callsign, 1, payload)
 }

@@ -1,0 +1,90 @@
+package com.nrlptt.pttapp.platform.push
+
+import com.nrlptt.pttapp.model.CompanionConnection
+import com.nrlptt.pttapp.model.CompanionNetwork
+import com.nrlptt.pttapp.model.CompanionSnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HyteraPdcControllerTest {
+    @Test fun ordinaryAndroidDeviceIsNotDetectedAsHyteraPdc() {
+        assertFalse(
+            HyteraPdcDetector.isHyteraPdcDevice(
+                manufacturer = "Google",
+                model = "Pixel 9",
+                dreamHardware = "",
+                hasTpCallService = false,
+            ),
+        )
+        assertFalse(
+            HyteraPdcDetector.isHyteraPdcDevice(
+                manufacturer = "Hytera",
+                model = "PDC680",
+                dreamHardware = "dream_t4",
+                hasTpCallService = false,
+            ),
+        )
+    }
+
+    @Test fun pdc680AndPdc690WithTpCallServiceAreDetected() {
+        assertTrue(
+            HyteraPdcDetector.isHyteraPdcDevice(
+                manufacturer = "Hytera",
+                model = "PDC680",
+                dreamHardware = "dream_t4",
+                hasTpCallService = true,
+            ),
+        )
+        assertTrue(
+            HyteraPdcDetector.isHyteraPdcDevice(
+                manufacturer = "Hytera",
+                model = "PDC690",
+                dreamHardware = "dream_t4",
+                hasTpCallService = true,
+            ),
+        )
+    }
+
+    @Test fun displayFormatterPrefixesModeAndFormatsSpeakerForTopLcd() {
+        val rxSnapshot = CompanionSnapshot(
+            network = CompanionNetwork.NRL,
+            destination = "公共大厅",
+            speaker = "BG4XXX-1",
+            callsign = "BH4RPN-115",
+            connection = CompanionConnection.CONNECTED,
+            isReceiving = true,
+        )
+        assertEquals(HyteraPdcCallPhase.RX, HyteraPdcDisplayFormatter.phase(rxSnapshot))
+        assertEquals("NRL 公共大厅", HyteraPdcDisplayFormatter.contactName(rxSnapshot))
+        assertEquals("BG4XXX-1", HyteraPdcDisplayFormatter.speakerName(rxSnapshot))
+
+        val dmrTxSnapshot = CompanionSnapshot(
+            network = CompanionNetwork.DMR,
+            destination = "TG46001",
+            callsign = "BH4RPN",
+            connection = CompanionConnection.CONNECTED,
+            isTransmitting = true,
+        )
+        assertEquals(HyteraPdcCallPhase.TX, HyteraPdcDisplayFormatter.phase(dmrTxSnapshot))
+        assertEquals("DMR TG46001", HyteraPdcDisplayFormatter.contactName(dmrTxSnapshot))
+        assertEquals("BH4RPN", HyteraPdcDisplayFormatter.speakerName(dmrTxSnapshot))
+
+        val fmoIdleSnapshot = CompanionSnapshot(
+            network = CompanionNetwork.FMO,
+            destination = "FMO 洛凯集群测试非常长的名称需要截断保护点阵屏显示",
+            connection = CompanionConnection.CONNECTED,
+        )
+        assertEquals(HyteraPdcCallPhase.IDLE, HyteraPdcDisplayFormatter.phase(fmoIdleSnapshot))
+        assertTrue(HyteraPdcDisplayFormatter.contactName(fmoIdleSnapshot).startsWith("FMO "))
+        assertTrue(HyteraPdcDisplayFormatter.contactName(fmoIdleSnapshot).length <= 24)
+        assertEquals("", HyteraPdcDisplayFormatter.speakerName(fmoIdleSnapshot))
+    }
+
+    @Test fun pttInterceptedStatusRequiresBoundRegisteredAndZeroNbRssi() {
+        assertFalse(HyteraPdcStatus(supported = true, serviceBound = true, registered = true, nbRssi = 5).pttInterceptedByThirdParty)
+        assertFalse(HyteraPdcStatus(supported = true, serviceBound = true, registered = false, nbRssi = 0).pttInterceptedByThirdParty)
+        assertTrue(HyteraPdcStatus(supported = true, serviceBound = true, registered = true, nbRssi = 0).pttInterceptedByThirdParty)
+    }
+}

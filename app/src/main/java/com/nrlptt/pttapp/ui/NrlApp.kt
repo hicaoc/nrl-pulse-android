@@ -111,7 +111,12 @@ import com.nrlptt.pttapp.ui.theme.NrlText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NrlApp(state: AppUiState, foldingBounds: android.graphics.Rect? = null, onAction: (AppAction) -> Unit) {
+fun NrlApp(
+    state: AppUiState,
+    foldingBounds: android.graphics.Rect? = null,
+    onExitApp: () -> Unit = {},
+    onAction: (AppAction) -> Unit,
+) {
     if (state.showYaesu) {
         BackHandler { onAction(AppAction.CloseYaesu) }
         YaesuScreen(state, onAction)
@@ -178,7 +183,7 @@ fun NrlApp(state: AppUiState, foldingBounds: android.graphics.Rect? = null, onAc
                 }
                 AppTab.LOCATION -> LocationScreen(state, onAction)
                 AppTab.SETTINGS -> when (settingsRoute) {
-                    null -> SettingsScreen(state, onAction) { settingsStack = settingsStack + it }
+                    null -> SettingsScreen(state, onAction, onExitApp = onExitApp) { settingsStack = settingsStack + it }
                     "tailtones" -> TailToneScreen(state, onAction) { settingsStack = settingsStack.dropLast(1) }
                     "audio" -> {
                         val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication

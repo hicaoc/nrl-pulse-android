@@ -58,6 +58,14 @@ class NrlApplication : Application() {
         }
         toClose?.shutdown()
     }
+    fun shutdownMainViewModel() {
+        val toClose = synchronized(this) {
+            val existing = sharedMainViewModel ?: return
+            sharedMainViewModel = null
+            existing
+        }
+        toClose.shutdown()
+    }
     internal fun onViewModelCleared(viewModel: MainViewModel) {
         synchronized(this) {
             if (sharedMainViewModel === viewModel) sharedMainViewModel = null

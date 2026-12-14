@@ -75,6 +75,30 @@ object NrlApiParser {
         note = json.optString("note"),
     )
 
+    fun groupFromDetail(json: JSONObject): PttGroup? {
+        check(json)
+        val data = json.optJSONObject("data") ?: return null
+        if (!data.has("id") && !data.has("name")) return null
+        val base = group(data)
+        val devList = mutableListOf<JSONObject>()
+        when (val devmap = data.opt("devmap")) {
+            is JSONArray -> for (index in 0 until devmap.length()) devmap.optJSONObject(index)?.let(devList::add)
+            is JSONObject -> for (key in devmap.keys()) devmap.optJSONObject(key)?.let(devList::add)
+        }
+        if (devList.isEmpty()) return base
+        val online = devList.count { item ->
+            when {
+                item.has("is_online") -> item.optBoolean("is_online", false) || item.optInt("is_online", 0) == 1
+                item.has("online") -> item.optBoolean("online", false) || item.optInt("online", 0) == 1
+                else -> false
+            }
+        }
+        return base.copy(
+            onlineCount = if (base.onlineCount > 0) base.onlineCount else online,
+            deviceCount = if (base.deviceCount > 0) base.deviceCount else devList.size,
+        )
+    }
+
     fun devices(json: JSONObject): List<PttDevice> {
         check(json)
         val data = json.opt("data")
@@ -146,6 +170,22 @@ class NrlApi {
 
     suspend fun groupDetail(server: ServerProfile, groupId: Int): List<PttDevice> = withContext(Dispatchers.IO) {
         NrlApiParser.devices(authenticated(server, "/group/get", "POST", JSONObject().put("group_id", groupId.toString())))
+    }
+
+    suspend fun device(server: ServerProfile, callsign: String, ssid: Int): PttDevice? = withContext(Dispatchers.IO) {
+        val normalizedCallsign = callsign.trim().uppercase()
+        if (normalizedCallsign.isBlank()) return@withContext null
+        val body = JSONObject().put("callsign", normalizedCallsign).put("ssid", ssid)
+        val json = request(URL("${server.apiUrl.trimEnd('/')}/device/get"), "POST", body, token)
+        val parsed = NrlApiParser.devices(json)
+        parsed.firstOrNull { it.callsign.equals(normalizedCallsign, ignoreCase = true) && it.ssid == ssid }
+            ?: parsed.firstOrNull()
+    }
+
+    suspend fun groupInfo(server: ServerProfile, groupId: Int): PttGroup? = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("group_id", groupId.toString())
+        val json = request(URL("${server.apiUrl.trimEnd('/')}/group/get"), "POST", body, token)
+        NrlApiParser.groupFromDetail(json)
     }
 
     suspend fun myDevices(server: ServerProfile): List<PttDevice> = withContext(Dispatchers.IO) {

@@ -1,0 +1,645 @@
+package com.nrlptt.pttapp.platform.push
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.Binder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Parcel
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.nrlptt.pttapp.model.CompanionConnection
+import com.nrlptt.pttapp.model.CompanionSnapshot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.Executors
+
+data class HyteraPdcStatus(
+    val supported: Boolean = false,
+    val serviceBound: Boolean = false,
+    val registered: Boolean = false,
+    val nbRssi: Int = -1,
+    val lastContact: String = "",
+    val lastSpeaker: String = "",
+    val inCall: Boolean = false,
+) {
+    /**
+     * When `nbRssi == 0`, Hytera's DrmCallManager has intercepted physical PTT (keys 90/91/92)
+     * and routes press/release directly to this app via IPocCallSrvListener.onPtt().
+     */
+    val pttInterceptedByThirdParty: Boolean get() = serviceBound && registered && nbRssi == 0
+}
+
+enum class HyteraPdcCallPhase(val callType: Int) {
+    IDLE(-1),
+    TX(5),
+    RX(6),
+}
+
+object HyteraPdcDetector {
+    const val SERVICE_PACKAGE = "com.dream.call"
+    const val SERVICE_ACTION = "com.dream.service.3RD_PARTY_CALL_MANAGER_SERVICE"
+
+    fun isSupported(context: Context): Boolean {
+        val hasService = runCatching {
+            val intent = Intent(SERVICE_ACTION).setPackage(SERVICE_PACKAGE)
+            @Suppress("DEPRECATION")
+            context.packageManager.resolveService(intent, 0) != null
+        }.getOrDefault(false)
+        val dreamHardware = readSystemProperty("ro.product.dream.hardware")
+        return isHyteraPdcDevice(
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            model = Build.MODEL.orEmpty(),
+            dreamHardware = dreamHardware,
+            hasTpCallService = hasService,
+        )
+    }
+
+    internal fun isHyteraPdcDevice(
+        manufacturer: String,
+        model: String,
+        dreamHardware: String,
+        hasTpCallService: Boolean,
+    ): Boolean {
+        if (!hasTpCallService) return false
+        if (dreamHardware.isNotBlank()) return true
+        val mfr = manufacturer.trim()
+        val mdl = model.trim()
+        return mfr.contains("Hytera", ignoreCase = true) ||
+            mdl.startsWith("PDC", ignoreCase = true) ||
+            mdl.startsWith("PTC", ignoreCase = true) ||
+            mdl.startsWith("PDM", ignoreCase = true) ||
+            hasTpCallService
+    }
+
+    private fun readSystemProperty(key: String): String = runCatching {
+        val cls = Class.forName("android.os.SystemProperties")
+        val method = cls.getMethod("get", String::class.java, String::class.java)
+        (method.invoke(null, key, "") as? String).orEmpty()
+    }.getOrDefault("")
+}
+
+object HyteraPdcDisplayFormatter {
+    private const val MAX_LCD_TEXT_LEN = 24
+
+    fun phase(snapshot: CompanionSnapshot): HyteraPdcCallPhase = when {
+        snapshot.isTransmitting -> HyteraPdcCallPhase.TX
+        snapshot.isReceiving -> HyteraPdcCallPhase.RX
+        else -> HyteraPdcCallPhase.IDLE
+    }
+
+    /**
+     * Concise contact/channel string displayed on both Hytera's top dot-matrix LCD
+     * (via HRCPP_WB_LaunchCall / HRCPP_WB_Broadcast_CallStatus) and built-in SessionWidget.
+     * Always prefixes the active mode (NRL / DMR / FMO).
+     */
+    fun contactName(snapshot: CompanionSnapshot): String {
+        val mode = snapshot.network.name
+        val rawDest = snapshot.destination.trim()
+        val cleaned = when {
+            rawDest.isEmpty() -> mode
+            rawDest.equals(mode, ignoreCase = true) -> mode
+            rawDest.startsWith("$mode ", ignoreCase = true) -> rawDest
+            rawDest.startsWith("$mode·", ignoreCase = true) || rawDest.startsWith("$mode ·", ignoreCase = true) -> rawDest
+            else -> "$mode $rawDest"
+        }
+        return truncate(cleaned, MAX_LCD_TEXT_LEN)
+    }
+
+    /**
+     * Concise speaker/caller callsign string for Hytera's top dot-matrix LCD and SessionWidget.
+     */
+    fun speakerName(snapshot: CompanionSnapshot): String = when (phase(snapshot)) {
+        HyteraPdcCallPhase.TX -> truncate(snapshot.callsign.trim().ifBlank { "TX" }, MAX_LCD_TEXT_LEN)
+        HyteraPdcCallPhase.RX -> truncate(
+            snapshot.speaker.trim().ifBlank { snapshot.destination.trim().ifBlank { "RX" } },
+            MAX_LCD_TEXT_LEN,
+        )
+        HyteraPdcCallPhase.IDLE -> ""
+    }
+
+    private fun truncate(value: String, maxLen: Int): String {
+        val normalized = value.replace('\n', ' ').replace('\r', ' ').trim()
+        return if (normalized.length <= maxLen) normalized else normalized.take(maxLen)
+    }
+}
+
+private class HyteraTpCallBinderClient(private val managerBinder: IBinder) {
+    private val callApi: IBinder? = transactBinder(
+        managerBinder,
+        DESCRIPTOR_MANAGER,
+        TX_GET_DREAM_CALL_API,
+    )
+    private val pocApiEx: IBinder? = transactBinder(
+        managerBinder,
+        DESCRIPTOR_MANAGER,
+        TX_GET_POC_CALL_API_EX,
+    )
+
+    val isReady: Boolean get() = callApi != null && pocApiEx != null
+
+    fun setCallLibVersionInfo(version: Int, versionName: String) {
+        val target = pocApiEx ?: return
+        transactUnit(target, DESCRIPTOR_POC_EX, TX_SET_CALL_LIB_VERSION_INFO) { data ->
+            data.writeInt(version)
+            data.writeString(versionName)
+        }
+    }
+
+    fun addDreamCallSrvListener(listener: IBinder, binderType: Int, packageName: String): Boolean {
+        val target = pocApiEx ?: return false
+        return transactBoolean(target, DESCRIPTOR_POC_EX, TX_ADD_DREAM_CALL_SRV_LISTENER) { data ->
+            data.writeStrongBinder(listener)
+            data.writeInt(binderType)
+            data.writeString(packageName)
+        }
+    }
+
+    fun removeDreamCallSrvListener(listener: IBinder) {
+        val target = pocApiEx ?: return
+        transactUnit(target, DESCRIPTOR_POC_EX, TX_REMOVE_DREAM_CALL_SRV_LISTENER) { data ->
+            data.writeStrongBinder(listener)
+        }
+    }
+
+    fun setRegisterStatus(registered: Boolean) {
+        val target = callApi ?: return
+        transactUnit(target, DESCRIPTOR_CALL_API, TX_SET_REGISTER_STATUS) { data ->
+            data.writeInt(if (registered) 1 else 0)
+        }
+    }
+
+    fun getNBRssi(): Int {
+        val target = callApi ?: return -1
+        return transactInt(target, DESCRIPTOR_CALL_API, TX_GET_NB_RSSI, defaultValue = -1)
+    }
+
+    fun setPocContactName(contactName: String) {
+        val target = callApi ?: return
+        transactUnit(target, DESCRIPTOR_CALL_API, TX_SET_POC_CONTACT_NAME) { data ->
+            data.writeString(contactName)
+        }
+    }
+
+    fun setVoipStateWithPriority(inCall: Boolean, priority: Int, callType: Int) {
+        val target = pocApiEx
+        if (target != null) {
+            transactUnit(target, DESCRIPTOR_POC_EX, TX_SET_VOIP_STATE_WITH_PRIORITY_EX) { data ->
+                data.writeInt(if (inCall) 1 else 0)
+                data.writeInt(priority)
+                data.writeInt(callType)
+            }
+            return
+        }
+        val legacy = callApi ?: return
+        transactUnit(legacy, DESCRIPTOR_CALL_API, TX_SET_VOIP_STATE_WITH_PRIORITY) { data ->
+            data.writeInt(if (inCall) 1 else 0)
+            data.writeInt(priority)
+        }
+    }
+
+    fun setPocCallingContact(speaker: String, contact: String, callType: Int) {
+        val target = pocApiEx ?: return
+        transactUnit(target, DESCRIPTOR_POC_EX, TX_SET_POC_CALLING_CONTACT) { data ->
+            data.writeString(speaker)
+            data.writeString(contact)
+            data.writeInt(callType)
+        }
+    }
+
+    private fun transactBinder(target: IBinder, descriptor: String, code: Int): IBinder? {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(descriptor)
+            target.transact(code, data, reply, 0)
+            reply.readException()
+            reply.readStrongBinder()
+        } catch (t: Throwable) {
+            Log.w(TAG, "transactBinder($descriptor#$code) failed: ${t.message}")
+            null
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun transactUnit(target: IBinder, descriptor: String, code: Int, writeArgs: (Parcel) -> Unit) {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(descriptor)
+            writeArgs(data)
+            target.transact(code, data, reply, 0)
+            reply.readException()
+        } catch (t: Throwable) {
+            Log.w(TAG, "transactUnit($descriptor#$code) failed: ${t.message}")
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun transactBoolean(target: IBinder, descriptor: String, code: Int, writeArgs: (Parcel) -> Unit): Boolean {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(descriptor)
+            writeArgs(data)
+            target.transact(code, data, reply, 0)
+            reply.readException()
+            reply.readInt() != 0
+        } catch (t: Throwable) {
+            Log.w(TAG, "transactBoolean($descriptor#$code) failed: ${t.message}")
+            false
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun transactInt(target: IBinder, descriptor: String, code: Int, defaultValue: Int): Int {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(descriptor)
+            target.transact(code, data, reply, 0)
+            reply.readException()
+            reply.readInt()
+        } catch (t: Throwable) {
+            Log.w(TAG, "transactInt($descriptor#$code) failed: ${t.message}")
+            defaultValue
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    companion object {
+        private const val TAG = "HyteraPdc"
+        private const val DESCRIPTOR_MANAGER = "com.dream.call.service.IDrmCallManagerService"
+        private const val DESCRIPTOR_CALL_API = "com.dream.callapi.IDrmCallSrvApi"
+        private const val DESCRIPTOR_POC_EX = "com.dream.callapi.IPocCallSrvApiEx"
+
+        private const val TX_GET_DREAM_CALL_API = 3
+        private const val TX_GET_POC_CALL_API_EX = 6
+
+        private const val TX_GET_NB_RSSI = 45
+        private const val TX_SET_REGISTER_STATUS = 49
+        private const val TX_SET_POC_CONTACT_NAME = 51
+        private const val TX_SET_VOIP_STATE_WITH_PRIORITY = 56
+
+        private const val TX_SET_POC_CALLING_CONTACT = 1
+        private const val TX_ADD_DREAM_CALL_SRV_LISTENER = 4
+        private const val TX_REMOVE_DREAM_CALL_SRV_LISTENER = 5
+        private const val TX_SET_CALL_LIB_VERSION_INFO = 6
+        private const val TX_SET_VOIP_STATE_WITH_PRIORITY_EX = 8
+    }
+}
+
+private class HyteraPocCallListenerStub(
+    private val onRssi: (Int) -> Unit,
+    private val onIncoming: () -> Unit,
+    private val onCallEndCallback: () -> Unit,
+    private val onPttChanged: (Boolean) -> Unit,
+) : Binder() {
+    init {
+        attachInterface(null, DESCRIPTOR)
+    }
+
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        if (code == INTERFACE_TRANSACTION) {
+            reply?.writeString(DESCRIPTOR)
+            return true
+        }
+        return when (code) {
+            TX_ON_RSSI_CHANGED -> {
+                data.enforceInterface(DESCRIPTOR)
+                val rssi = data.readInt()
+                reply?.writeNoException()
+                onRssi(rssi)
+                true
+            }
+            TX_ON_INCOMING_CALL -> {
+                data.enforceInterface(DESCRIPTOR)
+                reply?.writeNoException()
+                onIncoming()
+                true
+            }
+            TX_ON_CALL_END -> {
+                data.enforceInterface(DESCRIPTOR)
+                reply?.writeNoException()
+                onCallEndCallback()
+                true
+            }
+            TX_ON_PTT -> {
+                data.enforceInterface(DESCRIPTOR)
+                val down = data.readInt() != 0
+                reply?.writeNoException()
+                onPttChanged(down)
+                true
+            }
+            TX_ON_TOP_BUTTON -> {
+                data.enforceInterface(DESCRIPTOR)
+                data.readInt()
+                reply?.writeNoException()
+                true
+            }
+            TX_ON_CHANNEL_BUTTON_CHANGED -> {
+                data.enforceInterface(DESCRIPTOR)
+                data.readInt()
+                reply?.writeNoException()
+                true
+            }
+            TX_ON_EXTRA_TOP_BUTTON -> {
+                data.enforceInterface(DESCRIPTOR)
+                data.readInt()
+                data.readInt()
+                reply?.writeNoException()
+                true
+            }
+            else -> super.onTransact(code, data, reply, flags)
+        }
+    }
+
+    companion object {
+        private const val DESCRIPTOR = "com.dream.callapi.IPocCallSrvListener"
+        private const val TX_ON_RSSI_CHANGED = 1
+        private const val TX_ON_INCOMING_CALL = 2
+        private const val TX_ON_CALL_END = 3
+        private const val TX_ON_PTT = 4
+        private const val TX_ON_TOP_BUTTON = 5
+        private const val TX_ON_CHANNEL_BUTTON_CHANGED = 6
+        private const val TX_ON_EXTRA_TOP_BUTTON = 7
+    }
+}
+
+/**
+ * Hytera PDC680 / PDC690 hardware integration:
+ * - Physical PTT capture via official `com.dream.call` (`TPCallService` / `IPocCallSrvListener.onPtt`)
+ * - Built-in home screen card & top dot-matrix LCD call status sync via `setPocContactName`,
+ *   `setVoipStateWithPriority`, and `setPocCallingContact` (`HRCPP_WB_LaunchCall` / `HRCPP_WB_Broadcast_CallStatus`).
+ *
+ * Completely no-op on ordinary Android devices where `com.dream.call` is absent.
+ */
+class HyteraPdcController private constructor(private val appContext: Context) {
+    private val supported: Boolean = HyteraPdcDetector.isSupported(appContext)
+    private val worker = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "hytera-pdc-bridge").apply { isDaemon = true }
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioManager: AudioManager? =
+        if (supported) appContext.getSystemService(AudioManager::class.java) else null
+    private val _status = MutableStateFlow(HyteraPdcStatus(supported = supported))
+    val status: StateFlow<HyteraPdcStatus> = _status.asStateFlow()
+
+    @Volatile private var started = false
+    @Volatile private var bound = false
+    @Volatile private var appForeground = false
+    @Volatile private var client: HyteraTpCallBinderClient? = null
+    @Volatile private var latestSnapshot: CompanionSnapshot = CompanionSnapshot()
+    @Volatile private var hardwarePttDown = false
+
+    private var lastRegistered: Boolean? = null
+    private var lastContactSent: String? = null
+    private var lastSpeakerSent: String? = null
+    private var lastPhaseSent: HyteraPdcCallPhase = HyteraPdcCallPhase.IDLE
+    private var pocAudioStatusActive = false
+
+    private val listener = HyteraPocCallListenerStub(
+        onRssi = { rssi ->
+            Log.d(TAG, "onRssiChanged=$rssi")
+            _status.value = _status.value.copy(nbRssi = rssi)
+        },
+        onIncoming = {
+            Log.d(TAG, "onIncomingCall (NB/phone interruption)")
+            if (hardwarePttDown || latestSnapshot.isTransmitting) {
+                hardwarePttDown = false
+                dispatchHardwarePtt(false)
+            }
+        },
+        onCallEndCallback = {
+            Log.d(TAG, "onCallEnd (NB/phone ended)")
+        },
+        onPttChanged = { down ->
+            Log.i(TAG, "Physical PTT event: down=$down")
+            hardwarePttDown = down
+            dispatchHardwarePtt(down)
+        },
+    )
+
+    private val rebindRunnable = Runnable {
+        if (started && !bound) bindInternal()
+    }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            if (service == null) return
+            worker.execute {
+                val binderClient = HyteraTpCallBinderClient(service)
+                if (!binderClient.isReady) {
+                    Log.w(TAG, "TPCallService connected but APIs unavailable")
+                    return@execute
+                }
+                client = binderClient
+                bound = true
+                lastRegistered = null
+                lastContactSent = null
+                lastSpeakerSent = null
+                lastPhaseSent = HyteraPdcCallPhase.IDLE
+                binderClient.setCallLibVersionInfo(1, "nrl-pulse")
+                val added = binderClient.addDreamCallSrvListener(listener, BINDER_TYPE_THIRD_PARTY_APP, appContext.packageName)
+                val rssi = binderClient.getNBRssi()
+                Log.i(TAG, "Connected to TPCallService: listenerAdded=$added nbRssi=$rssi")
+                _status.value = _status.value.copy(serviceBound = true, nbRssi = rssi)
+                applySnapshotLocked(latestSnapshot)
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            Log.w(TAG, "TPCallService disconnected")
+            bound = false
+            client = null
+            worker.execute { setPocAudioStatusLocked(false) }
+            _status.value = _status.value.copy(serviceBound = false, registered = false, inCall = false)
+            if (hardwarePttDown) {
+                hardwarePttDown = false
+                dispatchHardwarePtt(false)
+            }
+            if (started) {
+                mainHandler.removeCallbacks(rebindRunnable)
+                mainHandler.postDelayed(rebindRunnable, REBIND_DELAY_MS)
+            }
+        }
+    }
+
+    fun isSupported(): Boolean = supported
+
+    fun start() {
+        if (!supported) return
+        if (started) return
+        started = true
+        mainHandler.post { bindInternal() }
+    }
+
+    fun setAppForeground(foreground: Boolean) {
+        if (!supported) return
+        appForeground = foreground
+        if (foreground && !started) start()
+        worker.execute { applySnapshotLocked(latestSnapshot) }
+    }
+
+    fun updateSnapshot(snapshot: CompanionSnapshot) {
+        if (!supported) return
+        latestSnapshot = snapshot
+        if (!started && snapshot.connection != CompanionConnection.DISCONNECTED) {
+            start()
+        }
+        worker.execute { applySnapshotLocked(snapshot) }
+    }
+
+    fun stop() {
+        if (!supported) return
+        started = false
+        mainHandler.removeCallbacks(rebindRunnable)
+        worker.execute {
+            val active = client
+            if (active != null) {
+                runCatching {
+                    if (lastPhaseSent != HyteraPdcCallPhase.IDLE) {
+                        active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+                    }
+                    active.setPocContactName("")
+                    active.setRegisterStatus(false)
+                    active.removeDreamCallSrvListener(listener)
+                }
+            }
+            setPocAudioStatusLocked(false)
+            client = null
+            lastRegistered = null
+            lastContactSent = null
+            lastSpeakerSent = null
+            lastPhaseSent = HyteraPdcCallPhase.IDLE
+            _status.value = HyteraPdcStatus(supported = true)
+            if (bound) {
+                bound = false
+                mainHandler.post {
+                    runCatching { appContext.unbindService(connection) }
+                }
+            }
+        }
+    }
+
+    private fun bindInternal() {
+        if (!supported || bound) return
+        val intent = Intent(HyteraPdcDetector.SERVICE_ACTION).setPackage(HyteraPdcDetector.SERVICE_PACKAGE)
+        val ok = runCatching {
+            appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        }.onFailure { err ->
+            Log.w(TAG, "bindService(TPCallService) failed: ${err.message}")
+        }.getOrDefault(false)
+        if (!ok && started) {
+            mainHandler.removeCallbacks(rebindRunnable)
+            mainHandler.postDelayed(rebindRunnable, REBIND_DELAY_MS)
+        }
+    }
+
+    private fun applySnapshotLocked(snapshot: CompanionSnapshot) {
+        val active = client ?: return
+        val shouldRegister = appForeground || snapshot.connection != CompanionConnection.DISCONNECTED
+        if (lastRegistered != shouldRegister) {
+            active.setRegisterStatus(shouldRegister)
+            lastRegistered = shouldRegister
+            val rssi = active.getNBRssi()
+            _status.value = _status.value.copy(registered = shouldRegister, nbRssi = rssi)
+        }
+
+        val contact = if (shouldRegister) HyteraPdcDisplayFormatter.contactName(snapshot) else ""
+        val phase = if (shouldRegister) HyteraPdcDisplayFormatter.phase(snapshot) else HyteraPdcCallPhase.IDLE
+        val speaker = if (shouldRegister) HyteraPdcDisplayFormatter.speakerName(snapshot) else ""
+
+        if (contact != lastContactSent) {
+            active.setPocContactName(contact)
+            lastContactSent = contact
+        }
+
+        when (phase) {
+            HyteraPdcCallPhase.IDLE -> {
+                if (lastPhaseSent != HyteraPdcCallPhase.IDLE) {
+                    active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+                    setPocAudioStatusLocked(false)
+                    lastPhaseSent = HyteraPdcCallPhase.IDLE
+                    lastSpeakerSent = ""
+                    if (contact.isNotEmpty()) {
+                        active.setPocContactName(contact)
+                    }
+                }
+            }
+            HyteraPdcCallPhase.TX, HyteraPdcCallPhase.RX -> {
+                val enteringCall = lastPhaseSent == HyteraPdcCallPhase.IDLE
+                if (enteringCall) {
+                    setPocAudioStatusLocked(true)
+                    active.setVoipStateWithPriority(true, PRIORITY_NORMAL, phase.callType)
+                }
+                if (enteringCall || phase != lastPhaseSent || speaker != lastSpeakerSent || contact != lastContactSent) {
+                    active.setPocCallingContact(speaker, contact, phase.callType)
+                    lastPhaseSent = phase
+                    lastSpeakerSent = speaker
+                }
+            }
+        }
+
+        _status.value = _status.value.copy(
+            lastContact = contact,
+            lastSpeaker = speaker,
+            inCall = phase != HyteraPdcCallPhase.IDLE,
+        )
+    }
+
+    private fun setPocAudioStatusLocked(active: Boolean) {
+        if (!supported || pocAudioStatusActive == active) return
+        val am = audioManager ?: return
+        val param = if (active) "poc_status=halfduplex" else "poc_status=off"
+        runCatching {
+            am.setParameters(param)
+            pocAudioStatusActive = active
+            Log.d(TAG, "AudioManager.setParameters($param)")
+        }.onFailure { err ->
+            Log.w(TAG, "AudioManager.setParameters($param) failed: ${err.message}")
+        }
+    }
+
+    private fun dispatchHardwarePtt(down: Boolean) {
+        if (down && ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Physical PTT ignored: RECORD_AUDIO not granted")
+            return
+        }
+        if (SystemPttBus.subscriptionCount.value > 0) {
+            SystemPttBus.actions.tryEmit(down)
+        } else {
+            SessionRestoreBus.requests.tryEmit(down)
+        }
+    }
+
+    companion object {
+        private const val TAG = "HyteraPdc"
+        private const val BINDER_TYPE_THIRD_PARTY_APP = 1
+        private const val PRIORITY_NORMAL = 0
+        private const val REBIND_DELAY_MS = 3_000L
+
+        @Volatile private var instance: HyteraPdcController? = null
+
+        fun getInstance(context: Context): HyteraPdcController =
+            instance ?: synchronized(this) {
+                instance ?: HyteraPdcController(context.applicationContext).also { instance = it }
+            }
+    }
+}

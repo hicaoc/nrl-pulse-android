@@ -1,5 +1,17 @@
 <resources>
     <string name="widget_open">Open</string>
-    <string name="widget_talk">Talk</string>
-    <string name="widget_stop">End</string>
+    <string name="widget_talk">PTT</string>
+    <string name="widget_stop">Stop</string>
+    <string name="widget_status_tx">TX</string>
+    <string name="widget_status_rx">RX</string>
+    <string name="widget_status_online">ON</string>
+    <string name="widget_status_connecting">...</string>
+    <string name="widget_status_offline">OFF</string>
+    <string name="widget_tx_title">Transmitting</string>
+    <string name="widget_footer_rx">Caller</string>
+    <string name="widget_footer_tx">TX</string>
+    <string name="widget_footer_connected">Standby</string>
+    <string name="widget_footer_connecting">Connecting</string>
+    <string name="widget_footer_disconnected">Disconnected</string>
+    <string name="widget_footer_error">Error</string>
 </resources>

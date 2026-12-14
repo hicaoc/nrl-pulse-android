@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,6 +39,8 @@ import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppTab
 import com.nrlptt.pttapp.model.CompanionAction
 import com.nrlptt.pttapp.model.WidgetActionValidator
+import com.nrlptt.pttapp.platform.push.HyteraPdcController
+import com.nrlptt.pttapp.platform.push.PttSessionService
 import com.nrlptt.pttapp.widget.CompanionActionReceiver
 import com.nrlptt.pttapp.widget.SnapshotStore
 import com.nrlptt.pttapp.ui.NrlApp
@@ -68,6 +71,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                moveTaskToBack(true)
+            }
+        })
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { info ->
@@ -110,7 +118,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
             NrlTheme(darkTheme = isDark) {
-                NrlApp(state = state, foldingBounds = foldingBounds) { action ->
+                NrlApp(
+                    state = state,
+                    foldingBounds = foldingBounds,
+                    onExitApp = { exitApp() },
+                ) { action ->
                     if (action == AppAction.PttDown && ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                         pendingPtt = true
                         permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
@@ -212,6 +224,17 @@ class MainActivity : ComponentActivity() {
 
     private fun stopLocationUpdates() {
         getSystemService(LocationManager::class.java).removeUpdates(locationListener)
+    }
+
+    private fun exitApp() {
+        stopLocationUpdates()
+        runCatching {
+            startService(Intent(this, PttSessionService::class.java).setAction(PttSessionService.ACTION_STOP))
+        }
+        runCatching { stopService(Intent(this, PttSessionService::class.java)) }
+        (application as NrlApplication).shutdownMainViewModel()
+        HyteraPdcController.getInstance(this).stop()
+        finishAndRemoveTask()
     }
 
     companion object {

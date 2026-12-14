@@ -53,4 +53,24 @@ class NrlApiParserTest {
         }.exceptionOrNull()
         assertEquals("用户名或密码错误", err2?.message)
     }
+
+    @Test
+    fun parsesSingleDeviceFromDeviceGetEndpoint() {
+        val json = JSONObject("""{"code":20000,"data":{"callsign":"BH4RPN","ssid":115,"group_id":12,"is_online":1,"name":"PDC680"}}""")
+        val device = NrlApiParser.devices(json).single()
+        assertEquals("BH4RPN", device.callsign)
+        assertEquals(115, device.ssid)
+        assertEquals(12, device.groupId)
+        assertEquals(true, device.isOnline)
+    }
+
+    @Test
+    fun parsesGroupInfoAndCountsFromGroupGetDetail() {
+        val json = JSONObject("""{"code":20000,"data":{"id":12,"name":"江苏互联","type":0,"devmap":{"a":{"is_online":1},"b":{"is_online":0}}}}""")
+        val group = NrlApiParser.groupFromDetail(json)!!
+        assertEquals(12, group.id)
+        assertEquals("江苏互联", group.name)
+        assertEquals(1, group.onlineCount)
+        assertEquals(2, group.deviceCount)
+    }
 }

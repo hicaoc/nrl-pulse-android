@@ -1,5 +1,17 @@
 <resources>
     <string name="widget_open">打开</string>
-    <string name="widget_talk">讲话</string>
+    <string name="widget_talk">发射</string>
     <string name="widget_stop">结束</string>
+    <string name="widget_status_tx">TX</string>
+    <string name="widget_status_rx">RX</string>
+    <string name="widget_status_online">在线</string>
+    <string name="widget_status_connecting">连接</string>
+    <string name="widget_status_offline">离线</string>
+    <string name="widget_tx_title">正在发射</string>
+    <string name="widget_footer_rx">来话</string>
+    <string name="widget_footer_tx">发射</string>
+    <string name="widget_footer_connected">待机</string>
+    <string name="widget_footer_connecting">连接中</string>
+    <string name="widget_footer_disconnected">未连接</string>
+    <string name="widget_footer_error">连接异常</string>
 </resources>

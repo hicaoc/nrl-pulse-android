@@ -13,6 +13,8 @@ data class CompanionSnapshot(
     val updatedAt: Long = 0,
     val actionToken: String = "",
     val actionExpiresAt: Long = 0,
+    val callsign: String = "",
+    val groupLabel: String = "",
 ) {
     val title get() = when {
         isTransmitting -> "$network · TX"
@@ -53,9 +55,10 @@ class CompanionUpdateGate(private val throttleMs: Long = 250) {
     private var lastFingerprint = ""
     @Synchronized fun shouldUpdate(snapshot: CompanionSnapshot, now: Long): Boolean {
         val fingerprint = listOf(snapshot.network, snapshot.destination, snapshot.speaker, snapshot.connection,
-            snapshot.isTransmitting, snapshot.isReceiving, snapshot.generation).joinToString()
+            snapshot.isTransmitting, snapshot.isReceiving, snapshot.generation, snapshot.callsign, snapshot.groupLabel).joinToString()
         if (fingerprint == lastFingerprint && now - lastUpdate < throttleMs) return false
-        if (lastUpdate != Long.MIN_VALUE && now - lastUpdate < throttleMs && !snapshot.isTransmitting) return false
+        val urgent = snapshot.isTransmitting || snapshot.isReceiving || fingerprint != lastFingerprint
+        if (lastUpdate != Long.MIN_VALUE && now - lastUpdate < throttleMs && !urgent) return false
         lastUpdate = now
         lastFingerprint = fingerprint
         return true

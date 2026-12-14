@@ -26,6 +26,7 @@ import com.nrlptt.pttapp.platform.push.PttKeyBindingStore
 import com.nrlptt.pttapp.platform.push.PttKeyBindingBus
 import com.nrlptt.pttapp.platform.push.PttSessionStore
 import com.nrlptt.pttapp.platform.push.ChannelStateController
+import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import com.nrlptt.pttapp.platform.push.ChannelDescriptor
 import com.nrlptt.pttapp.platform.push.ChannelIds
 import com.nrlptt.pttapp.platform.push.SystemPttBus
@@ -277,6 +278,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pushStore = SharedPreferencesPushRegistrationStore(application)
     private val sessionStore = PttSessionStore(application)
     private val pttKeyStore = PttKeyBindingStore(application)
+    private val hyteraPdc = HyteraPdcController.getInstance(application)
     private val channelController = ChannelStateController(object : ChannelStateController.Delegate {
         override suspend fun stopTransmission() {
             if (_state.value.isTransmitting) finishTransmission()
@@ -309,6 +311,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pttRequestGeneration = 0L
     private var tailJob: Job? = null
     private var connectionJob: Job? = null
+    private var roomSyncJob: Job? = null
+    private var roomSyncGeneration = 0L
     private val connectionMutex = Mutex()
     private var receiveTranscriptFinal = ""
 
@@ -440,6 +444,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             SystemPttBus.actions.collect(::handleSystemPttRequest)
         }
+        hyteraPdc.start()
         viewModelScope.launch {
             FcmTokenBus.tokens.collect { token -> syncPushRegistration(token) }
         }
@@ -554,6 +559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 )
                             }
                             repositories.settings.save(_state.value)
+                            syncCurrentDeviceRoom()
                             if (!resolvedCallsign.equals(prevCallsign, ignoreCase = true) && _state.value.selectedNetwork == NetworkMode.NRL) {
                                 connectCurrentNetwork()
                             }
@@ -575,6 +581,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshGroups()
             loadMyDevices()
+        } else if (_state.value.isGuestMode && _state.value.selectedNetwork == NetworkMode.NRL) {
+            syncCurrentDeviceRoom()
         }
         refreshFmoIdentity()
         val persistedFmoServers = fmoServerDirectory.load(fmoDirectoryStore.load())
@@ -683,6 +691,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else {
                     api.restoreToken(null)
                     connectCurrentNetwork()
+                    syncCurrentDeviceRoom()
                 }
             }
             is AppAction.Login -> login(action.username, action.password, action.remember)
@@ -735,6 +744,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.PttDown -> startTransmission()
             AppAction.PttUp -> finishTransmission()
             is AppAction.JoinGroup -> {
+                roomSyncGeneration++
+                roomSyncJob?.cancel()
                 backgroundCoordinator.activity()
                 stopRecordPlayback()
                 pttToken?.let(nrlSession::stopPtt)
@@ -1039,15 +1050,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loginJob = viewModelScope.launch {
             val host = server.udpHost
             try {
-                val (user, groups) = kotlinx.coroutines.withTimeout(15_000L) {
+                val (user, groups, currentDevice) = kotlinx.coroutines.withTimeout(15_000L) {
                     api.restoreToken(trimmedToken)
                     val info = api.userInfo(server)
                     val list = runCatching { api.groups(server) }.getOrDefault(emptyList())
-                    info to list
+                    val callsign = info.optString("callsign").ifBlank { _state.value.callsign }
+                    val dev = runCatching { api.device(server, callsign, com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID) }.getOrNull()
+                    Triple(info, list, dev)
                 }
                 repositories.settings.saveToken(host, trimmedToken)
                 val resolvedUsername = user.optString("username").ifBlank { user.optString("callsign") }
                 val savedGroup = _state.value.currentGroup
+                val deviceGroup = currentDevice?.let { resolveGroupForId(server, it.groupId, groups) }
                 update {
                     it.copy(
                         isLoggedIn = true,
@@ -1060,7 +1074,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
                         mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
                         groups = groups.ifEmpty { it.groups },
-                        currentGroup = groups.firstOrNull { g -> g.id == savedGroup?.id } ?: groups.firstOrNull() ?: it.currentGroup,
+                        currentGroup = deviceGroup ?: groups.firstOrNull { g -> g.id == savedGroup?.id } ?: groups.firstOrNull() ?: it.currentGroup,
                         savedLoginHosts = it.savedLoginHosts + host.trim().lowercase(),
                         connectionStatus = ConnectionStatus.DISCONNECTED,
                         errorMessage = null,
@@ -1123,15 +1137,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loginJob?.cancel()
         loginJob = viewModelScope.launch {
             try {
-                val (token, user, groups) = kotlinx.coroutines.withTimeout(15_000L) {
+                val (token, user, groups, currentDevice) = kotlinx.coroutines.withTimeout(15_000L) {
                     val tok = api.login(server, username.trim(), password)
                     val info = api.userInfo(server)
                     val list = runCatching { api.groups(server) }.getOrDefault(emptyList())
-                    Triple(tok, info, list)
+                    val callsign = info.optString("callsign").ifBlank { _state.value.callsign }
+                    val dev = runCatching { api.device(server, callsign, com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID) }.getOrNull()
+                    LoginBundle(tok, info, list, dev)
                 }
                 repositories.settings.saveToken(server.udpHost, token)
                 repositories.settings.saveCredentials(server.udpHost, username.trim(), password, remember)
                 val savedGroup = _state.value.currentGroup
+                val deviceGroup = currentDevice?.let { resolveGroupForId(server, it.groupId, groups) }
                 update {
                     it.copy(
                         isLoggedIn = true, isGuestMode = false, isLoggingIn = false, username = username.trim(),
@@ -1140,7 +1157,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         savedLoginHosts = it.savedLoginHosts + server.udpHost.trim().lowercase(),
                         callsign = user.optString("callsign").ifBlank { it.callsign }, ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
                         dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity }, mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity }, groups = groups,
-                        currentGroup = groups.firstOrNull { group -> group.id == savedGroup?.id } ?: groups.firstOrNull(),
+                        currentGroup = deviceGroup ?: groups.firstOrNull { group -> group.id == savedGroup?.id } ?: groups.firstOrNull(),
                         connectionStatus = ConnectionStatus.DISCONNECTED,
                         errorMessage = null,
                     )
@@ -1247,6 +1264,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .getString("url", serverUrl)!!.trimEnd('/')
 
     private fun selectServer() {
+        roomSyncGeneration++
+        roomSyncJob?.cancel()
         stopAllConnections(clearRestoreFlag = false)
         val current = _state.value
         val host = current.selectedServer.udpHost
@@ -1295,9 +1314,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshGroups()
             loadMyDevices()
+        } else if (_state.value.isGuestMode && _state.value.selectedNetwork == NetworkMode.NRL) {
+            syncCurrentDeviceRoom()
         }
         refreshOidcConfiguration()
-        if (_state.value.selectedNetwork == NetworkMode.NRL && (current.isGuestMode || token != null)) connectCurrentNetwork()
+        if (_state.value.selectedNetwork == NetworkMode.NRL && (current.isGuestMode || token != null)) {
+            connectCurrentNetwork()
+            syncCurrentDeviceRoom()
+        }
     }
 
     private fun refreshServers() {
@@ -1360,6 +1384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 update { state ->
                     state.copy(groups = groups, isLoadingGroups = false, currentGroup = groups.firstOrNull { it.id == state.currentGroup?.id } ?: state.currentGroup ?: groups.firstOrNull())
                 }
+                syncCurrentDeviceRoom(groups)
             } catch (error: Exception) {
                 update { it.copy(isLoadingGroups = false) }
                 handleApiError(error)
@@ -1661,6 +1686,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             user.optInt("role") == 1
     }
 
+    private data class LoginBundle(
+        val token: String,
+        val user: org.json.JSONObject,
+        val groups: List<PttGroup>,
+        val currentDevice: PttDevice?,
+    )
+
+    private suspend fun resolveGroupForId(
+        server: com.nrlptt.pttapp.model.ServerProfile,
+        groupId: Int,
+        knownGroups: List<PttGroup>,
+    ): PttGroup {
+        knownGroups.firstOrNull { it.id == groupId }?.let { return it }
+        _state.value.groups.firstOrNull { it.id == groupId }?.let { return it }
+        runCatching { api.groupInfo(server, groupId) }.getOrNull()?.let { return it }
+        val fallbackName = when {
+            groupId == 0 -> "公共大厅"
+            groupId in 1..3 -> "个人房间$groupId"
+            else -> "房间 $groupId"
+        }
+        return PttGroup(id = groupId, name = fallbackName)
+    }
+
+    private fun syncCurrentDeviceRoom(knownGroups: List<PttGroup> = emptyList()) {
+        val snapshot = _state.value
+        if (snapshot.selectedNetwork != NetworkMode.NRL) return
+        val callsign = snapshot.callsign.trim()
+        if (callsign.isBlank() || callsign.equals("N0CALL", ignoreCase = true)) return
+        val server = snapshot.selectedServer
+        if (!server.apiUrl.startsWith("http://") && !server.apiUrl.startsWith("https://")) return
+        val ssid = snapshot.ssid
+        val requestGen = roomSyncGeneration
+        roomSyncJob?.cancel()
+        roomSyncJob = viewModelScope.launch {
+            val device = runCatching { api.device(server, callsign, ssid) }.getOrNull()
+                ?: _state.value.myDevices.firstOrNull {
+                    it.callsign.equals(callsign, ignoreCase = true) && it.ssid == ssid
+                }
+                ?: return@launch
+            val resolved = resolveGroupForId(server, device.groupId, knownGroups)
+            val latest = _state.value
+            if (requestGen != roomSyncGeneration ||
+                latest.selectedNetwork != NetworkMode.NRL ||
+                latest.selectedServer.id != server.id
+            ) return@launch
+            if (latest.currentGroup?.id != resolved.id || latest.currentGroup?.name != resolved.name) {
+                if (resolved.isSfu) sfuMixer.start() else sfuMixer.teardown()
+                update { state ->
+                    val mergedGroups = if (state.groups.any { it.id == resolved.id }) {
+                        state.groups.map { if (it.id == resolved.id && it.name.isBlank()) resolved else it }
+                    } else {
+                        state.groups
+                    }
+                    state.copy(groups = mergedGroups, currentGroup = resolved)
+                }
+                repositories.settings.save(_state.value)
+                android.util.Log.i("NRL", "Synced device $callsign-$ssid room -> ${resolved.id}:${resolved.name}")
+            }
+        }
+    }
+
     private fun loadMyDevices() {
         viewModelScope.launch {
             runCatching {
@@ -1677,6 +1763,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         mdcIdentity = user.optString("mdcid", it.mdcIdentity),
                     )
                 }
+                syncCurrentDeviceRoom()
             }.onFailure(::handleApiError)
         }
     }
@@ -2592,7 +2679,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return
                 }
                 val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
-                receiver.accept(packet)
                 if (receiveSpeaker != speaker) {
                     finishReceiving()
                     audio.resetOpusDecoder()
@@ -2600,6 +2686,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     transcriptionOpusDecoder = null
                 }
                 if (receiveStartedAt == null) {
+                    android.util.Log.i(
+                        "NRL",
+                        "RX start: speaker=$speaker type=${packet.type} seq=${packet.sequence} payloadBytes=${packet.payload.size}",
+                    )
                     receiveStartedAt = System.currentTimeMillis()
                     receiveSpeaker = speaker
                     receiveCodec = if (packet.type == NrlPacketType.OPUS) "Opus" else "G.711"
@@ -2609,6 +2699,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     update { it.copy(liveTranscript = "") }
                     receiveAudio = ByteArrayOutputStream()
                 }
+                receiver.accept(packet)
                 receivePacket = packet
                 var level = 0.2f
                 if (packet.type != NrlPacketType.OPUS) {
@@ -2794,6 +2885,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         val audioPath = receiveAudio.toByteArray().takeIf { it.isNotEmpty() }?.let { repositories.history.saveAudio(record.id, it) }
         val generation = receiveGeneration
+        val stats = receiver.jitterStats()
+        android.util.Log.i(
+            "NRL",
+            "RX finish: speaker=$receiveSpeaker recv=${stats.receivedPackets} played=${stats.playedPackets} lost=${stats.lostPackets} dup=${stats.duplicatePackets} late=${stats.latePackets} drop=${stats.droppedPackets}",
+        )
+        receiver.reset()
         conferenceAudio.finish(receiveSpeaker, System.currentTimeMillis())
         val transcription = liveTranscription
         liveTranscription = null
@@ -3149,6 +3246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppBackground() {
         isAppInBackground = true
+        hyteraPdc.setAppForeground(false)
         val current = _state.value
         dmrLifecycle.enterBackground()
         if (current.selectedNetwork == NetworkMode.DMR && current.isTransmitting) finishDmrTransmission()
@@ -3167,6 +3265,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppForeground() {
         isAppInBackground = false
+        hyteraPdc.setAppForeground(true)
         backgroundCoordinator.foreground()
         idleRelease?.cancel()
         backgroundKeepAlive?.stop()
@@ -3179,6 +3278,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.audioEngine.start()
         }
         if (current.isLoggedIn && !current.isGuestMode) refreshGroups()
+        if (current.selectedNetwork == NetworkMode.NRL && (current.isLoggedIn || current.isGuestMode)) {
+            syncCurrentDeviceRoom()
+        }
     }
 
     private fun scheduleBackgroundIdleRelease() {
@@ -3241,12 +3343,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         syncPushRegistration()
         val state = _state.value
         val now = System.currentTimeMillis()
+        val defaultServerLabel = getApplication<Application>().getString(R.string.s_cbf02cab259fbc00)
         val snapshot = CompanionSnapshot(
             network = CompanionNetwork.valueOf(state.selectedNetwork.name),
             destination = when (state.selectedNetwork) {
-                NetworkMode.NRL -> state.currentGroup?.name ?: state.selectedServer.displayName(getApplication<Application>().getString(R.string.s_cbf02cab259fbc00))
-                NetworkMode.DMR -> "TG${state.dmr.currentTalkgroup}"
-                NetworkMode.FMO -> state.fmoServer.name
+                NetworkMode.NRL -> state.currentGroup?.name ?: state.selectedServer.displayName(defaultServerLabel)
+                NetworkMode.DMR -> state.dmr.currentTalkgroupInfo.displayName
+                NetworkMode.FMO -> state.fmoServer.name.ifBlank { state.fmoServer.host }
             },
             speaker = state.activeSpeaker.orEmpty(),
             connection = CompanionConnection.valueOf(state.connectionStatus.name),
@@ -3256,8 +3359,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             updatedAt = now,
             actionToken = companionToken,
             actionExpiresAt = now + 300_000,
+            callsign = state.identity,
+            groupLabel = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.selectedServer.displayName(defaultServerLabel)
+                NetworkMode.DMR -> "${state.dmr.networkName.ifBlank { "DMR" }} · TS${state.dmr.slot}"
+                NetworkMode.FMO -> state.fmoServer.callsign.ifBlank { state.fmoServer.host }
+            },
         )
         if (!companionGate.shouldUpdate(snapshot, now)) return
+        hyteraPdc.updateSnapshot(snapshot)
         viewModelScope.launch(Dispatchers.IO) {
             companionStore.save(snapshot)
             CarRepository(getApplication()).saveRooms(state.groups.map {
@@ -3279,6 +3389,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isShutdown = true
         }
         companionGeneration++
+        roomSyncJob?.cancel()
         systemPttJob?.cancel()
         connectionJob?.cancel()
         speakerTimeout?.cancel()
@@ -3298,6 +3409,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nrlAprs.close()
         localDiscovery.close()
         wearBridge.close()
+        hyteraPdc.stop()
         audio.close()
         sfuReceiver.close()
         sfuMixer.close()

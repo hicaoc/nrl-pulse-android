@@ -49,6 +49,7 @@ class PttSessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(AudioManager::class.java)
+        HyteraPdcController.getInstance(this).start()
         ContextCompat.registerReceiver(this, disconnectReceiver, IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED), ContextCompat.RECEIVER_EXPORTED)
         if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
             telephony = getSystemService(TelephonyManager::class.java)
@@ -91,6 +92,7 @@ class PttSessionService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "NRL 通联", NotificationManager.IMPORTANCE_LOW))
         val snapshot = SnapshotStore(this).load()
+        HyteraPdcController.getInstance(this).updateSnapshot(snapshot)
         val contentIntent = PendingIntent.getActivity(this, 10,
             Intent().setClassName(packageName, "com.nrlptt.pttapp.MainActivity"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

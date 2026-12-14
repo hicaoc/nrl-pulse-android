@@ -26,6 +26,7 @@ class JitterBuffer(
     private var hasStartedPlayback = false
     private var target = initialTargetPackets
     private var consecutiveUnderruns = 0
+    private var startupStallTicks = 0
     var stats = JitterStats(targetPackets = initialTargetPackets)
         private set
 
@@ -61,10 +62,16 @@ class JitterBuffer(
         val currentExpected = expected ?: return null
         if (!started) {
             if (contiguousPackets(currentExpected) < target) {
-                if (hasStartedPlayback) recordUnderrun()
-                return null
+                val canBreakStall = pending.size >= target &&
+                    (startupStallTicks >= STARTUP_STALL_TICKS || pending.size >= maxTargetPackets)
+                if (!canBreakStall) {
+                    if (pending.isNotEmpty()) startupStallTicks++
+                    if (hasStartedPlayback) recordUnderrun()
+                    return null
+                }
             }
             started = true
+            startupStallTicks = 0
         }
         take(currentExpected)?.let { return it }
         val next = pending.minByOrNull { distance(it.sequence, currentExpected) }
@@ -75,6 +82,7 @@ class JitterBuffer(
             return take(next.sequence)
         }
         started = false
+        startupStallTicks = 0
         recordUnderrun()
         return null
     }
@@ -118,8 +126,13 @@ class JitterBuffer(
         hasStartedPlayback = false
         target = initialTargetPackets
         consecutiveUnderruns = 0
+        startupStallTicks = 0
         stats = JitterStats(targetPackets = initialTargetPackets)
     }
 
     private fun distance(sequence: Int, expected: Int): Int = (sequence - expected) and 0xffff
+
+    private companion object {
+        const val STARTUP_STALL_TICKS = 3
+    }
 }

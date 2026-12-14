@@ -64,4 +64,32 @@ class JitterBufferTest {
         assertEquals(0, buffer.stats.receivedPackets)
         assertNull(buffer.next())
     }
+
+    @Test fun missingStartupPacketBreaksDeadlockInsteadOfStallingForever() {
+        val buffer = JitterBuffer(initialTargetPackets = 2, maxTargetPackets = 6)
+        buffer.push(1, byteArrayOf(1))
+        buffer.push(3, byteArrayOf(3))
+        buffer.push(4, byteArrayOf(4))
+        // Initially waits briefly for out-of-order packet 2
+        assertNull(buffer.next())
+        assertNull(buffer.next())
+        assertNull(buffer.next())
+        // Breaks deadlock and delivers 1, 3, 4
+        assertEquals(1, buffer.next()?.sequence)
+        assertEquals(3, buffer.next()?.sequence)
+        assertEquals(4, buffer.next()?.sequence)
+    }
+
+    @Test fun nonContiguousSteppedSequencesStillPlay() {
+        val buffer = JitterBuffer(initialTargetPackets = 2, maxTargetPackets = 4)
+        buffer.push(256, byteArrayOf(1))
+        buffer.push(512, byteArrayOf(2))
+        buffer.push(768, byteArrayOf(3))
+        buffer.push(1024, byteArrayOf(4))
+        // Reaches maxTargetPackets buffered -> immediately starts playback
+        assertEquals(256, buffer.next()?.sequence)
+        assertEquals(512, buffer.next()?.sequence)
+        assertEquals(768, buffer.next()?.sequence)
+        assertEquals(1024, buffer.next()?.sequence)
+    }
 }

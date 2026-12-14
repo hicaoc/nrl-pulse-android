@@ -73,7 +73,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,8 +124,14 @@ import com.nrlptt.pttapp.ui.theme.NrlTeal
 import com.nrlptt.pttapp.ui.theme.NrlText
 
 @Composable
-fun SettingsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (String) -> Unit) {
+fun SettingsScreen(
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    onExitApp: () -> Unit = {},
+    onOpen: (String) -> Unit,
+) {
     var clearHistory by remember { mutableStateOf(false) }
+    var confirmExit by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         SettingsSection(stringResource(R.string.s_296c632ec857a0ba)) {
             SettingsRow(Icons.Rounded.Tune, NrlBlue, stringResource(R.string.s_8fc19e0448724e61), stringResource(R.string.s_a44337a782699738)) { onOpen("audio") }
@@ -214,6 +223,12 @@ fun SettingsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (St
                 Text(if (state.isLoggedIn) stringResource(R.string.s_89e18efc9817a9d7) else stringResource(R.string.s_e9921f278ae557fb), color = NrlRed)
             }
         }
+        OutlinedButton(
+            onClick = { confirmExit = true },
+            modifier = Modifier.fillMaxWidth().testTag("settings-exit-app"),
+        ) {
+            Text(stringResource(R.string.exit_app), color = NrlRed)
+        }
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(R.string.s_ea81669e88e5b3c0), color = NrlSecondary, fontSize = 12.sp)
             Text(stringResource(R.string.s_5d2317072bb096f1), color = NrlSecondary, fontSize = 10.sp)
@@ -236,6 +251,26 @@ fun SettingsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen: (St
             },
             confirmButton = { TextButton(onClick = { dispatch(AppAction.ClearHistory(selected)); clearHistory = false }) { Text(stringResource(R.string.s_bce2377283c2455a), color = NrlRed) } },
             dismissButton = { TextButton(onClick = { clearHistory = false }) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) } },
+        )
+    }
+    if (confirmExit) {
+        AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text(stringResource(R.string.exit_app_confirm_title)) },
+            text = { Text(stringResource(R.string.exit_app_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmExit = false
+                    onExitApp()
+                }) {
+                    Text(stringResource(R.string.exit_app), color = NrlRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmExit = false }) {
+                    Text(stringResource(R.string.s_2cd0f3be8738a86c))
+                }
+            },
         )
     }
 }
@@ -324,9 +359,38 @@ fun SettingsDetailScreen(
 
 @Composable
 private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
+    val context = LocalContext.current
+    val hyteraPdc = remember(context) { HyteraPdcController.getInstance(context) }
+    val pdcStatus by hyteraPdc.status.collectAsState()
     var showManual by remember { mutableStateOf(false) }
     var manualCode by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (pdcStatus.supported) {
+            SettingsSection("海能达 PDC680 / PDC690 硬件联动") {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = when {
+                            pdcStatus.pttInterceptedByThirdParty -> "物理 PTT 已接管（按机身 PTT 可直接发射，不弹出窄带窗口）"
+                            pdcStatus.serviceBound -> "已连接系统对讲服务（当前 PTT 归属窄带，请在系统“对讲设置 -> 第三方宽带应用”开启或按切换键切至宽带）"
+                            else -> "正在连接海能达对讲服务（com.dream.call）..."
+                        },
+                        color = if (pdcStatus.pttInterceptedByThirdParty) NrlGreen else NrlOrange,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "顶部点阵液晶屏与系统主屏卡片联动：已启用（仅在 PDC680/690 设备生效）",
+                        color = NrlSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Text(
+                        text = "桌面小组件支持海能达同款卡片风格：可在主屏长按添加“NRL”小组件替换或并排显示 NRL / DMR / FMO 模式与来话呼号。",
+                        color = NrlSecondary,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        }
         SettingsSection(stringResource(R.string.learn_ptt_key)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(onClick = { dispatch(if (state.isLearningPttKey) AppAction.CancelPttKeyLearning else AppAction.StartPttKeyLearning) }, modifier = Modifier.testTag("learn-ptt-key")) {
