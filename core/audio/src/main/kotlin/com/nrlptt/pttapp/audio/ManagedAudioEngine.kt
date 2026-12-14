@@ -64,6 +64,7 @@ open class ManagedAudioEngine(
     fun setCaptureLevelListener(listener: ((Float) -> Unit)?) { captureLevel = listener }
 
     override fun start() {
+        val activePlayer: PcmPlayer
         synchronized(lock) {
             if (closed) throw IllegalStateException("Audio engine is closed")
             if (sessionState.isRunning) return
@@ -71,16 +72,18 @@ open class ManagedAudioEngine(
             val output = playerFactory(48_000)
             player = output
             output.start()
+            activePlayer = output
         }
         playbackExecutor.execute {
-            while (sessionState.isRunning && !closed) {
-                val samples = FloatArray(960)
+            val samples = FloatArray(960)
+            val pcm = ShortArray(960)
+            while (sessionState.isRunning && !closed && synchronized(lock) { player === activePlayer }) {
                 mixer.mixInto(samples)
-                val pcm = ShortArray(samples.size) { index ->
-                    (samples[index].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                for (index in samples.indices) {
+                    pcm[index] = (samples[index].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
                 }
-                runCatching { player?.write(pcm) }.onFailure {
-                    if (sessionState.isRunning) onError(it)
+                runCatching { activePlayer.write(pcm) }.onFailure {
+                    if (sessionState.isRunning && synchronized(lock) { player === activePlayer }) onError(it)
                 }
             }
         }
@@ -165,7 +168,21 @@ open class ManagedAudioEngine(
         mixer.play(samples, sampleRate, source, onFinish)
     }
 
+    override fun playChannel(
+        samples: ShortArray,
+        sampleRate: Int,
+        source: AudioSource,
+        channelKey: String,
+        onFinish: (() -> Unit)?,
+    ) {
+        if (closed) return
+        start()
+        mixer.playChannel(samples, sampleRate, source, channelKey, onFinish)
+    }
+
     override fun stop(source: AudioSource) = mixer.stop(source)
+    override fun stopChannel(channelKey: String) = mixer.stopChannel(channelKey)
+    override fun hasActiveLiveAudio(): Boolean = mixer.hasBufferedAudio(AudioSource.NRL, AudioSource.DMR, AudioSource.FMO)
     override fun setMuted(source: AudioSource, muted: Boolean) = mixer.setMuted(muted, source)
     override fun isMuted(source: AudioSource): Boolean = mixer.isMuted(source)
 

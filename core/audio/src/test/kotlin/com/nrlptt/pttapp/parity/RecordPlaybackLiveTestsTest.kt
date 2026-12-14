@@ -89,6 +89,32 @@ class RecordPlaybackLiveTestsTest {
         assertEquals(1, recorder.releases)
         assertEquals(1, player.releases)
     }
+
+    @Test fun recordPlaybackFailureRestoresLiveMutesAndDoesNotLeakPlayingState() {
+        val muted = mutableMapOf<AudioSource, Boolean>()
+        val failing = object : DeviceAudioEngine() {
+            override fun setMuted(source: AudioSource, mutedState: Boolean) { muted[source] = mutedState }
+            override fun isMuted(source: AudioSource): Boolean = muted[source] == true
+            override fun play(samples: ShortArray, sampleRate: Int, source: AudioSource, onFinish: (() -> Unit)?) {
+                error("injected audio failure")
+            }
+        }
+        val player = RecordPlayer(failing)
+        assertTrue(runCatching { player.play(ShortArray(160), 8000) }.isFailure)
+        assertFalse(player.isPlaying)
+        assertFalse(failing.isMuted(AudioSource.NRL))
+        assertFalse(failing.isMuted(AudioSource.DMR))
+        assertFalse(failing.isMuted(AudioSource.FMO))
+    }
+
+    @Test fun recordPlaybackDoesNotStopEngineWhenLiveAudioArrived() {
+        val engine = object : DeviceAudioEngine() {
+            override fun hasActiveLiveAudio(): Boolean = true
+        }
+        val player = RecordPlayer(engine)
+        player.play(ShortArray(160), 8000)
+        assertTrue(engine.running)
+    }
 }
 
 private class FakeRecorder : PcmRecorder {

@@ -172,6 +172,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var networkReconnectJob: Job? = null
     private val dmrSession = DmrDirectSession(homebrew)
     private val dmrRecords = DmrRecordTracker()
+    private val dmrSlot1RxRecords = DmrRecordTracker()
+    private val dmrSlot2RxRecords = DmrRecordTracker()
+    private val dmrActiveSpeakers = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val dmrLifecycle = DmrAudioLifecycleState()
     private var fmoAprs: AprsClient? = null
     private var fmoMqtt: MqttClient? = null
@@ -241,8 +244,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         },
         onError = { error -> showError(error.message ?: "音频解码失败") },
     )
-    private val recordPlayer = RecordPlayer((application as NrlApplication).audioEngine)
+    private val recordPlayer = RecordPlayer(
+        engine = (application as NrlApplication).audioEngine,
+        onPreparePlayback = { audio.preparePlaybackFocus() },
+    )
     private var recordStopHandle: PlaybackStopHandle? = null
+    private var recordPlayJob: Job? = null
     private var backgroundKeepAlive: BackgroundKeepAlive? = null
     private var idleRelease: AudioIdleReleaseController? = null
     private var isAppInBackground = false
@@ -327,28 +334,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        dmrSession.onPcm = { samples ->
+        dmrSession.onSlotPcm = { slot, samples ->
             runCatching {
                 WearAudioBus.playback?.invoke(samples)
-                audio.playDmr(samples)
-                dmrRecords.append(samples)
+                audio.playDmr(samples, slot)
+                (if (slot == 1) dmrSlot1RxRecords else dmrSlot2RxRecords).append(samples)
                 val level = pcmLevel(samples)
                 if (level > 0f) update { it.copy(audioLevel = level) }
             }
         }
         dmrSession.onRxStart = { source, slot, talkgroup ->
             runCatching {
-                saveDmrRecord(dmrRecords.start(source, slot, talkgroup, isSelf = false))
+                val tracker = if (slot == 1) dmrSlot1RxRecords else dmrSlot2RxRecords
+                saveDmrRecord(tracker.start(source, slot, talkgroup, isSelf = false))
                 val radioId = (getApplication<Application>() as NrlApplication).radioIds.record(source.toInt())
                 val resolved = DmrIdentityResolver.resolve("", radioId).callsign
                 val speaker = if (resolved.isNotBlank()) "$resolved ($source)" else "DMR $source"
-                update { it.copy(activeSpeaker = speaker, audioLevel = 0.2f) }
+                dmrActiveSpeakers[slot] = speaker
+                val label = if (dmrActiveSpeakers.size > 1) {
+                    dmrActiveSpeakers.entries.sortedBy { it.key }.joinToString(" · ") { (s, name) -> "TS$s $name" }
+                } else {
+                    speaker
+                }
+                update { it.copy(activeSpeaker = label, audioLevel = 0.2f) }
             }
         }
-        dmrSession.onRxEnd = {
+        dmrSession.onSlotRxEnd = { slot ->
             runCatching {
-                saveDmrRecord(dmrRecords.finish())
-                update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+                val tracker = if (slot == 1) dmrSlot1RxRecords else dmrSlot2RxRecords
+                saveDmrRecord(tracker.finish())
+                dmrActiveSpeakers.remove(slot)
+                val remaining = if (dmrActiveSpeakers.size > 1) {
+                    dmrActiveSpeakers.entries.sortedBy { it.key }.joinToString(" · ") { (s, name) -> "TS$s $name" }
+                } else {
+                    dmrActiveSpeakers.values.firstOrNull()
+                }
+                update { it.copy(activeSpeaker = remaining, audioLevel = if (remaining == null) 0f else it.audioLevel) }
             }
         }
         val initial = _state.value
@@ -1809,6 +1830,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nrlSession.disconnect()
         monitor.disconnect()
         saveDmrRecord(dmrRecords.finish())
+        saveDmrRecord(dmrSlot1RxRecords.finish())
+        saveDmrRecord(dmrSlot2RxRecords.finish())
+        dmrActiveSpeakers.clear()
         dmrLifecycle.deactivate()
         dmrSession.disconnect()
         closeFmoRuntime()
@@ -2833,9 +2857,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun playTailTone(clip: TailToneClip) {
-        val samples = runCatching { tailToneSamples(clip) }
-            .getOrElse { showError(it.message ?: "无法播放尾音"); return }
-        audio.playTone(samples)
+        viewModelScope.launch(Dispatchers.IO) {
+            val samples = runCatching { tailToneSamples(clip) }
+                .getOrElse { showError(it.message ?: "无法播放尾音"); return@launch }
+            runCatching { audio.playPreview(samples, 16_000) }
+                .onFailure { showError(it.message ?: "无法播放尾音") }
+        }
     }
 
     private fun shareTailTone(clip: TailToneClip) {
@@ -3061,31 +3088,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stopRecordPlayback()
         val path = record.audioFile
         if (path == null) return showError("这条记录没有本地音频")
-        val bytes = repositories.history.readAudio(path)
-        if (bytes == null) return showError("录音文件已不存在")
-        runCatching {
-            if (record.codec in setOf("AMBE+", "FMO PCM")) {
-                bytes.toPcm16() to 8_000
-            } else if (record.codec == AudioCodec.OPUS.label) {
-                val pcm = NativeOpusCodec(decoderOnly = true).use { OpusRecording.decodePcm(bytes, it) }
-                pcm to 16_000
-            } else g711.decode(bytes) to 8_000
-        }.onSuccess { (samples, rate) ->
-            update { it.copy(playingRecordId = record.id) }
-            recordPlayer.play(samples, rate) {
+        update { it.copy(playingRecordId = record.id) }
+        recordPlayJob = viewModelScope.launch(Dispatchers.IO) {
+            val bytes = repositories.history.readAudio(path)
+            if (bytes == null) {
                 if (_state.value.playingRecordId == record.id) update { it.copy(playingRecordId = null) }
-                recordStopHandle = null
-                scheduleBackgroundIdleRelease()
+                showError("录音文件已不存在")
+                return@launch
             }
-            recordStopHandle = recordPlayer.currentStopHandle()
-            idleRelease?.cancel()
-        }.onFailure {
-            stopRecordPlayback()
-            showError(it.message ?: "无法解码录音")
+            runCatching {
+                if (record.codec in setOf("AMBE+", "FMO PCM")) {
+                    bytes.toPcm16() to 8_000
+                } else if (record.codec == AudioCodec.OPUS.label) {
+                    val pcm = NativeOpusCodec(decoderOnly = true).use { OpusRecording.decodePcm(bytes, it) }
+                    pcm to 16_000
+                } else g711.decode(bytes) to 8_000
+            }.onSuccess { (samples, rate) ->
+                if (!isActive || _state.value.playingRecordId != record.id) return@onSuccess
+                runCatching {
+                    recordPlayer.play(samples, rate) {
+                        if (_state.value.playingRecordId == record.id) update { it.copy(playingRecordId = null) }
+                        recordStopHandle = null
+                        scheduleBackgroundIdleRelease()
+                    }
+                    recordStopHandle = recordPlayer.currentStopHandle()
+                    idleRelease?.cancel()
+                }.onFailure {
+                    stopRecordPlayback()
+                    showError(it.message ?: "无法播放录音")
+                }
+            }.onFailure {
+                stopRecordPlayback()
+                showError(it.message ?: "无法解码录音")
+            }
         }
     }
 
     private fun stopRecordPlayback() {
+        recordPlayJob?.cancel()
+        recordPlayJob = null
         recordStopHandle?.stop()
         recordStopHandle = null
         recordPlayer.stop()

@@ -2,7 +2,10 @@ package com.nrlptt.pttapp.audio
 
 fun interface PlaybackStopHandle { fun stop() }
 
-class RecordPlayer(private val engine: AudioEngine) {
+class RecordPlayer(
+    private val engine: AudioEngine,
+    private val onPreparePlayback: (() -> Unit)? = null,
+) {
     private val liveSources = listOf(AudioSource.NRL, AudioSource.DMR, AudioSource.FMO)
     private var generation = 0L
     private var resumeEngine = false
@@ -22,9 +25,15 @@ class RecordPlayer(private val engine: AudioEngine) {
             engine.stop(source)
         }
         isPlaying = true
-        engine.start()
-        engine.play(samples, sampleRate, AudioSource.RECORD) {
-            if (finish(current)) onComplete?.invoke()
+        try {
+            onPreparePlayback?.invoke()
+            engine.start()
+            engine.play(samples, sampleRate, AudioSource.RECORD) {
+                if (finish(current)) onComplete?.invoke()
+            }
+        } catch (error: Throwable) {
+            finishCurrent(stopEngine = true)
+            throw error
         }
         return PlaybackStopHandle { stop(current) }
     }
@@ -49,7 +58,9 @@ class RecordPlayer(private val engine: AudioEngine) {
         engine.stop(AudioSource.RECORD)
         mutedBeforePlayback.forEach { (source, muted) -> engine.setMuted(source, muted) }
         isPlaying = false
-        if (stopEngine && !resumeEngine) engine.stop()
+        if (stopEngine && !resumeEngine && !engine.isTransmitting && !engine.hasActiveLiveAudio()) {
+            engine.stop()
+        }
     }
 
     private fun finish(expected: Long): Boolean = synchronized(this) {

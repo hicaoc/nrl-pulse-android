@@ -140,8 +140,17 @@ class AudioFloatRingBuffer {
             underrunCount.incrementAndGet()
             isBuffering.set(true)
             underrunFlag.set(true)
+            if (actual == 0) {
+                rmsLevel = 0f
+                peakLevel = 0f
+            }
         }
         return actual
+    }
+
+    @Synchronized
+    fun flushBuffering() {
+        if (availableCount() > 0) isBuffering.set(false)
     }
 
     private fun availableCount(): Int {
@@ -162,6 +171,8 @@ class AudioFloatRingBuffer {
         clearTarget.set(writeIndex.get())
         isBuffering.set(true)
         underrunFlag.set(false)
+        rmsLevel = 0f
+        peakLevel = 0f
     }
 
     @Synchronized

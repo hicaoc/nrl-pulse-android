@@ -159,4 +159,49 @@ class UnifiedAudioMixerTestsTest {
         assertEquals(2_880_000, stored.capacity(AudioSource.RECORD))
         assertEquals(96_000, stored.capacity(AudioSource.NRL))
     }
+
+    @Test
+    fun dmrDualSlotSubChannelsMixSimultaneouslyAndShareDmrGainAndMute() {
+        mixer.playChannel(ShortArray(160) { 1000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS1)
+        mixer.playChannel(ShortArray(160) { 1000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS2)
+        mixer.setGain(0.5f, AudioSource.DMR)
+        val mixed = mixer.mix(960)
+        assertEquals(1000 / 32768f, mixed.first(), 0.00001f)
+
+        mixer.playChannel(ShortArray(160) { 1000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS1)
+        mixer.playChannel(ShortArray(160) { 1000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS2)
+        mixer.setMuted(true, AudioSource.DMR)
+        assertTrue(mixer.mix(960).all { it == 0f })
+        mixer.setMuted(false, AudioSource.DMR)
+
+        mixer.play(ShortArray(160) { 1000 }, 8000, AudioSource.NRL)
+        mixer.playChannel(ShortArray(160) { 1000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS1)
+        mixer.stop(AudioSource.DMR)
+        assertEquals(1000 / 32768f, mixer.mix(960).first(), 0.00001f)
+    }
+
+    @Test
+    fun previewChannelPlaysWhenLiveChannelsMutedAndSupportsShortClips() {
+        mixer.setMuted(true, AudioSource.NRL)
+        mixer.setMuted(true, AudioSource.DMR)
+        mixer.setMuted(true, AudioSource.FMO)
+        // Short 10ms clip (< 20ms initial buffer) must still play immediately on preview channel
+        mixer.playChannel(ShortArray(160) { 2000 }, 16000, AudioSource.RECORD, UnifiedAudioMixer.CHANNEL_PREVIEW)
+        val out = mixer.mix(960)
+        assertEquals(2000 / 32768f, out.first(), 0.00001f)
+        // Draining resets level back to zero cleanly
+        mixer.mix(960)
+        assertEquals(0f, mixer.level(AudioSource.NRL), 0.00001f)
+    }
+
+    @Test
+    fun allFiveChannelsMixSmoothlyWithinFullScale() {
+        mixer.play(ShortArray(160) { 12000 }, 8000, AudioSource.NRL)
+        mixer.playChannel(ShortArray(160) { 12000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS1)
+        mixer.playChannel(ShortArray(160) { 12000 }, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS2)
+        mixer.play(ShortArray(160) { 12000 }, 8000, AudioSource.FMO)
+        mixer.playChannel(ShortArray(320) { 12000 }, 16000, AudioSource.RECORD, UnifiedAudioMixer.CHANNEL_PREVIEW)
+        val out = mixer.mix(960)
+        assertTrue(out.all { it in -1f..1f && it > 0.9f })
+    }
 }

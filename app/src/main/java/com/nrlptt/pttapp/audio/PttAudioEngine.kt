@@ -92,9 +92,17 @@ class PttAudioEngine(
         engine.play(samples, 8000, AudioSource.FMO)
     }
 
-    fun playDmr(samples: ShortArray) {
+    fun preparePlaybackFocus() {
         requestAudioFocusIfNeeded()
-        engine.play(samples, 8000, AudioSource.DMR)
+    }
+
+    fun playDmr(samples: ShortArray, slot: Int = 0) {
+        requestAudioFocusIfNeeded()
+        when (slot) {
+            1 -> engine.playChannel(samples, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS1)
+            2 -> engine.playChannel(samples, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS2)
+            else -> engine.play(samples, 8000, AudioSource.DMR)
+        }
     }
 
     fun playTone(samples: ShortArray, sampleRate: Int = 16_000, onFinished: () -> Unit = {}) {
@@ -102,8 +110,15 @@ class PttAudioEngine(
         engine.play(samples, sampleRate, AudioSource.NRL, onFinished)
     }
 
+    fun playPreview(samples: ShortArray, sampleRate: Int = 16_000, onFinished: () -> Unit = {}) {
+        requestAudioFocusIfNeeded()
+        engine.stopChannel(UnifiedAudioMixer.CHANNEL_PREVIEW)
+        engine.playChannel(samples, sampleRate, AudioSource.RECORD, UnifiedAudioMixer.CHANNEL_PREVIEW, onFinished)
+    }
+
     fun stopPlayback() {
         AudioSource.entries.forEach(engine::stop)
+        engine.stopChannel(UnifiedAudioMixer.CHANNEL_PREVIEW)
     }
 
     fun close() {

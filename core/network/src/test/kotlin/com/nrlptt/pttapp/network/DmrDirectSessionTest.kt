@@ -221,6 +221,35 @@ class DmrDirectSessionTest {
         assertEquals(4601, header.destinationId)
     }
 
+    @Test fun dualSlotSimultaneousRxDecodesBothSlotsConcurrently() {
+        val fixture = fixture(factory = { FakeVocoder() })
+        val slot1Frames = CopyOnWriteArrayList<ShortArray>()
+        val slot2Frames = CopyOnWriteArrayList<ShortArray>()
+        val endedSlots = CopyOnWriteArrayList<Int>()
+        fixture.session.onSlotPcm = { slot, samples ->
+            if (slot == 1) slot1Frames += samples else slot2Frames += samples
+        }
+        fixture.session.onSlotRxEnd = { slot -> endedSlots += slot }
+        fixture.session.configureSlots(2, 4601, 46001, true)
+
+        val ts1 = parameters(sourceId = 0x011111, destinationId = 4601, streamId = 0xaaaa0001, slot = 1)
+        val ts2 = parameters(sourceId = 0x022222, destinationId = 46001, streamId = 0xbbbb0002, slot = 2)
+        // Interleave TS1 and TS2 simultaneously before either terminates
+        fixture.transport.receive(DmrFrameCodec.voiceLcHeader(ts1))
+        fixture.transport.receive(DmrFrameCodec.voiceLcHeader(ts2))
+        fixture.transport.receive(DmrFrameCodec.voiceBurst(ambe, 0, 1, ts1))
+        fixture.transport.receive(DmrFrameCodec.voiceBurst(ambe, 0, 1, ts2))
+        await { slot1Frames.size == 3 && slot2Frames.size == 3 }
+
+        // Ending TS1 must NOT interrupt TS2
+        fixture.transport.receive(DmrFrameCodec.terminator(2, ts1))
+        await { endedSlots.contains(1) }
+        fixture.transport.receive(DmrFrameCodec.voiceBurst(ambe, 1, 2, ts2))
+        await { slot2Frames.size == 6 }
+        fixture.transport.receive(DmrFrameCodec.terminator(3, ts2))
+        await { endedSlots.containsAll(listOf(1, 2)) }
+    }
+
     @Test fun sequenceAndBurstRolloverAndStaleTailCancellation() {
         val fixture = fixture()
         fixture.session.startPtt()

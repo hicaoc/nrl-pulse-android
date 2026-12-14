@@ -32,8 +32,15 @@ class DmrDirectSession(
     private var slot = 2
     private var colorCode = 1
 
+    private class SlotRxState {
+        var vocoder: AmbePlusCodec? = null
+        var streamId: Long? = null
+        var sourceId: Long = 0L
+        var watchdog: Job? = null
+    }
+
     private var txVocoder: AmbePlusCodec? = null
-    private var rxVocoder: AmbePlusCodec? = null
+    private val slotRx = mapOf(1 to SlotRxState(), 2 to SlotRxState())
     private var txParameters: DmrFrameParameters? = null
     private var txPcm = ShortArray(0)
     private var txAmbe = ByteArray(0)
@@ -43,13 +50,12 @@ class DmrDirectSession(
     private var txActive = false
     private var txGeneration = 0L
     private var txTailJob: Job? = null
-    private var rxStreamId: Long? = null
-    private var rxSourceId = 0L
-    private var rxWatchdog: Job? = null
 
     @Volatile var onPcm: ((ShortArray) -> Unit)? = null
+    @Volatile var onSlotPcm: ((slot: Int, samples: ShortArray) -> Unit)? = null
     @Volatile var onRxStart: ((sourceId: Long, slot: Int, talkgroup: Long) -> Unit)? = null
     @Volatile var onRxEnd: (() -> Unit)? = null
+    @Volatile var onSlotRxEnd: ((slot: Int) -> Unit)? = null
     val isTransmitting: Boolean get() = synchronized(lock) { txActive }
     val state: HomebrewConnectionState get() = client.state.value
 
@@ -115,6 +121,9 @@ class DmrDirectSession(
             slot2Talkgroup = slot2TG
             selectedTalkgroup = if (slot == 1) slot1TG else slot2TG
             this.dualSlotMonitor = dualSlotMonitor
+            if (!dualSlotMonitor) {
+                resetRxSlot(if (slot == 1) 2 else 1)
+            }
         }
     }
 
@@ -254,26 +263,31 @@ class DmrDirectSession(
         if (!hasConfiguration || txActive) return
         val frame = try { DmrDFrame.parse(packet) } catch (_: Throwable) { return }
         if (!isCurrentCall(frame)) return
+        val rxSlot = frame.slot
+        val state = slotRx[rxSlot] ?: return
         if (frame.isEndOfTransmission) {
-            if (rxStreamId == frame.streamId && rxSourceId == frame.sourceId) resetRx()
+            if (state.streamId == frame.streamId && state.sourceId == frame.sourceId) resetRxSlot(rxSlot)
             return
         }
         if (!frame.isHeader && !frame.isVoice) return
-        val activeStream = rxStreamId
-        if (activeStream != null && (activeStream != frame.streamId || rxSourceId != frame.sourceId)) return
-        if (activeStream != frame.streamId || rxSourceId != frame.sourceId || rxVocoder == null) {
-            resetRx()
+        val activeStream = state.streamId
+        if (activeStream != null && (activeStream != frame.streamId || state.sourceId != frame.sourceId)) return
+        if (activeStream != frame.streamId || state.sourceId != frame.sourceId || state.vocoder == null) {
+            resetRxSlot(rxSlot)
             val vocoder = try { vocoderFactory() } catch (_: Throwable) { return }
-            rxVocoder = vocoder
-            rxStreamId = frame.streamId
-            rxSourceId = frame.sourceId
-            onRxStart?.invoke(frame.sourceId, frame.slot, frame.destinationId)
+            state.vocoder = vocoder
+            state.streamId = frame.streamId
+            state.sourceId = frame.sourceId
+            onRxStart?.invoke(frame.sourceId, rxSlot, frame.destinationId)
         }
-        restartRxWatchdog(frame.streamId)
+        restartRxWatchdog(rxSlot, frame.streamId)
         if (!frame.isVoice) return
-        val vocoder = rxVocoder ?: return
+        val vocoder = state.vocoder ?: return
         frame.ambeFrames.forEach { ambe ->
-            runCatching { vocoder.decode(ambe) }.getOrNull()?.let { samples -> onPcm?.invoke(samples) }
+            runCatching { vocoder.decode(ambe) }.getOrNull()?.let { samples ->
+                onSlotPcm?.invoke(rxSlot, samples)
+                onPcm?.invoke(samples)
+            }
         }
     }
 
@@ -284,12 +298,13 @@ class DmrDirectSession(
         return if (frame.isGroupCall) frame.destinationId > 0 else frame.destinationId == sourceId
     }
 
-    private fun restartRxWatchdog(streamId: Long) {
-        rxWatchdog?.cancel()
-        rxWatchdog = scope.launch {
+    private fun restartRxWatchdog(rxSlot: Int, streamId: Long) {
+        val state = slotRx[rxSlot] ?: return
+        state.watchdog?.cancel()
+        state.watchdog = scope.launch {
             delay(rxTimeoutMs)
             synchronized(lock) {
-                if (rxStreamId == streamId) resetRx()
+                if (state.streamId == streamId) resetRxSlot(rxSlot)
             }
         }
     }
@@ -310,13 +325,23 @@ class DmrDirectSession(
     }
 
     private fun resetRx() {
-        rxWatchdog?.cancel()
-        rxWatchdog = null
-        if (rxStreamId != null) onRxEnd?.invoke()
-        rxStreamId = null
-        rxSourceId = 0
-        rxVocoder?.close()
-        rxVocoder = null
+        resetRxSlot(1)
+        resetRxSlot(2)
+    }
+
+    private fun resetRxSlot(rxSlot: Int) {
+        val state = slotRx[rxSlot] ?: return
+        state.watchdog?.cancel()
+        state.watchdog = null
+        val hadStream = state.streamId != null
+        state.streamId = null
+        state.sourceId = 0
+        state.vocoder?.close()
+        state.vocoder = null
+        if (hadStream) {
+            onSlotRxEnd?.invoke(rxSlot)
+            onRxEnd?.invoke()
+        }
     }
 
     override fun close() {

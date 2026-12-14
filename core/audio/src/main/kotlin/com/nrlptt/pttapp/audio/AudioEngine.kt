@@ -14,7 +14,18 @@ interface AudioEngine : AutoCloseable {
     fun play(samples: ShortArray, sampleRate: Int, source: AudioSource, onFinish: (() -> Unit)? = null) {
         play(samples.toPcm16(), sampleRate, source)
     }
+    fun playChannel(
+        samples: ShortArray,
+        sampleRate: Int,
+        source: AudioSource,
+        channelKey: String,
+        onFinish: (() -> Unit)? = null,
+    ) {
+        play(samples, sampleRate, source, onFinish)
+    }
     fun stop(source: AudioSource)
+    fun stopChannel(channelKey: String) {}
+    fun hasActiveLiveAudio(): Boolean = false
     fun setMuted(source: AudioSource, muted: Boolean) {}
     fun isMuted(source: AudioSource): Boolean = false
     fun stop() {}

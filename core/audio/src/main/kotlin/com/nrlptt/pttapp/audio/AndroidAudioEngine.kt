@@ -55,8 +55,10 @@ class AndroidAudioEngine private constructor(
 
     fun setPreferredOutputDevice(device: AudioDeviceInfo?, useMediaStream: Boolean = false) {
         val target = OutputRoutingTarget(device = device, useMediaStream = useMediaStream)
-        routingTargetRef.set(target)
-        activePlayerRef.get()?.updateRoutingTarget(target)
+        val previous = routingTargetRef.getAndSet(target)
+        val unchanged = previous.useMediaStream == target.useMediaStream &&
+            previous.device?.id == target.device?.id
+        activePlayerRef.get()?.updateRoutingTarget(target, force = !unchanged)
     }
 }
 
@@ -128,6 +130,7 @@ private class AndroidPcmPlayer(
     private val onClosed: (AndroidPcmPlayer) -> Unit,
 ) : PcmPlayer {
     private val lock = Any()
+    private val retiredTracks = ArrayDeque<AudioTrack>()
     @Volatile
     private var closed = false
     private var playing = false
@@ -163,30 +166,47 @@ private class AndroidPcmPlayer(
         return built
     }
 
-    fun updateRoutingTarget(target: OutputRoutingTarget) {
+    private fun swapTrackLocked(target: OutputRoutingTarget) {
+        val old = track
+        val replacement = runCatching { createTrack(target) }.getOrNull() ?: return
+        if (playing) runCatching { replacement.play() }
+        track = replacement
+        // Wake up any blocked write() on `old`, but defer `old.release()` until the playback
+        // thread exits `old.write()` so we never release a track concurrently with native write().
+        runCatching {
+            old.pause()
+            old.flush()
+            old.stop()
+        }
+        retiredTracks.addLast(old)
+    }
+
+    private fun drainRetiredTracks() {
+        while (true) {
+            val stale = synchronized(lock) { retiredTracks.removeFirstOrNull() } ?: break
+            runCatching { stale.release() }
+        }
+    }
+
+    fun updateRoutingTarget(target: OutputRoutingTarget, force: Boolean = true) {
         synchronized(lock) {
             if (closed) return
             val streamChanged = target.useMediaStream != currentTarget.useMediaStream
+            val deviceChanged = target.device?.id != currentTarget.device?.id
             currentTarget = target
-            if (!streamChanged) {
-                runCatching {
-                    if (track.state == AudioTrack.STATE_INITIALIZED) {
-                        track.preferredDevice = target.device
-                    }
-                }
+            if (!force && !streamChanged && !deviceChanged && track.state == AudioTrack.STATE_INITIALIZED) {
+                return
+            }
+            if (!streamChanged && track.state == AudioTrack.STATE_INITIALIZED) {
+                val applied = runCatching {
+                    track.preferredDevice = target.device
+                    true
+                }.getOrDefault(false)
+                if (!applied) swapTrackLocked(target)
             } else {
                 // Switching between A2DP (USAGE_MEDIA) and HFP/BLE/Speaker/Earpiece (USAGE_VOICE_COMMUNICATION)
-                // requires recreating AudioTrack with the matching AudioAttributes.
-                val old = track
-                val replacement = runCatching { createTrack(target) }.getOrNull() ?: return
-                if (playing) runCatching { replacement.play() }
-                track = replacement
-                runCatching {
-                    old.pause()
-                    old.flush()
-                    old.stop()
-                    old.release()
-                }
+                // or recovering an uninitialized track requires recreating AudioTrack cleanly.
+                swapTrackLocked(target)
             }
         }
     }
@@ -195,27 +215,66 @@ private class AndroidPcmPlayer(
         synchronized(lock) {
             if (closed) return
             playing = true
-            track.play()
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                swapTrackLocked(currentTarget)
+            }
+            runCatching { track.play() }.onFailure {
+                swapTrackLocked(currentTarget)
+            }
         }
     }
 
     override fun write(samples: ShortArray) {
         var offset = 0
+        var consecutiveRecoveries = 0
         while (offset < samples.size) {
             val current = synchronized(lock) {
                 if (closed) return
+                if (playing && track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    runCatching { track.play() }
+                }
                 track
             }
             val count = runCatching {
                 current.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
-            }.getOrDefault(0)
-            if (count < 0) {
-                // Track may have been swapped during live route change; retry if not closed
-                if (synchronized(lock) { closed || track !== current }) continue
-                throw IllegalStateException("AudioTrack write failed: $count")
+            }.getOrDefault(AudioTrack.ERROR_DEAD_OBJECT)
+            // Safe point: playback thread is no longer inside any retired track's write().
+            drainRetiredTracks()
+
+            if (count > 0) {
+                offset += count
+                consecutiveRecoveries = 0
+                continue
             }
-            if (count == 0) break
-            offset += count
+
+            // If a route change swapped `track` while we were inside `old.write()`, immediately
+            // continue writing the remaining samples to the new `track` without dropping audio.
+            val swapped = synchronized(lock) { closed || track !== current }
+            if (swapped) {
+                if (closed) return
+                continue
+            }
+
+            // Track became dead/invalidated by HAL during audio device switch: self-heal!
+            consecutiveRecoveries++
+            val recovered = synchronized(lock) {
+                if (closed) return
+                // Clear potentially stale AudioDeviceInfo on retry >= 2 so HAL falls back cleanly.
+                val retryTarget = if (consecutiveRecoveries >= 2) {
+                    currentTarget.copy(device = null)
+                } else {
+                    currentTarget
+                }
+                val before = track
+                swapTrackLocked(retryTarget)
+                track !== before
+            }
+            drainRetiredTracks()
+            if (!recovered || consecutiveRecoveries >= 3) {
+                // Back off briefly (frame duration ~15ms) instead of tight-loop draining the mixer.
+                try { Thread.sleep(15) } catch (_: InterruptedException) { return }
+                if (consecutiveRecoveries >= 3) return
+            }
         }
     }
 
@@ -231,12 +290,20 @@ private class AndroidPcmPlayer(
     }
 
     override fun close() {
+        val toRelease = mutableListOf<AudioTrack>()
         synchronized(lock) {
             if (closed) return
             closed = true
             playing = false
             onClosed(this)
-            runCatching { track.release() }
+            runCatching {
+                track.pause()
+                track.flush()
+                track.stop()
+            }
+            toRelease += track
+            while (retiredTracks.isNotEmpty()) toRelease += retiredTracks.removeFirst()
         }
+        toRelease.forEach { runCatching { it.release() } }
     }
 }
