@@ -32,6 +32,19 @@ class NrlSession(
     private var generation = 0L
     private var nextToken = 0L
     private var token: NrlTxToken? = null
+    private var activeEndpoint: Quadruple? = null
+
+    private data class Quadruple(val host: String, val port: Int, val callsign: String, val ssid: Int)
+
+    fun isConnectedTo(host: String, port: Int, callsign: String, ssid: Int): Boolean = synchronized(lock) {
+        val ep = activeEndpoint
+        ep != null &&
+            ep.host.equals(host.trim(), ignoreCase = true) &&
+            ep.port == port &&
+            ep.callsign.equals(callsign.trim(), ignoreCase = true) &&
+            ep.ssid == ssid &&
+            mutableState.value.connection in setOf(NrlConnectionState.CONNECTING, NrlConnectionState.CONNECTED)
+    }
     private var speakerJob: Job? = null
     private var connectedJob: Job? = null
     private var packetsJob: Job? = null
@@ -44,12 +57,20 @@ class NrlSession(
 
     fun connect(host: String, port: Int, callsign: String, ssid: Int) {
         disconnect()
-        val current = synchronized(lock) { ++generation }
+        val normalizedHost = host.trim()
+        val normalizedCallsign = callsign.trim()
+        val current = synchronized(lock) {
+            activeEndpoint = Quadruple(normalizedHost, port, normalizedCallsign, ssid)
+            ++generation
+        }
         mutableState.value = NrlSessionState(connection = NrlConnectionState.CONNECTING)
         try {
-            udp.connect(host, port, callsign, ssid)
+            udp.connect(normalizedHost, port, normalizedCallsign, ssid)
         } catch (error: Throwable) {
-            if (synchronized(lock) { generation == current }) mutableState.value = NrlSessionState(connection = NrlConnectionState.ERROR)
+            if (synchronized(lock) { generation == current }) {
+                synchronized(lock) { activeEndpoint = null }
+                mutableState.value = NrlSessionState(connection = NrlConnectionState.ERROR)
+            }
             throw error
         }
         connectedJob?.cancel()
@@ -129,6 +150,7 @@ class NrlSession(
         synchronized(lock) {
             generation++
             token = null
+            activeEndpoint = null
             mutableState.value = NrlSessionState()
         }
         udp.close()

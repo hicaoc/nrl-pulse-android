@@ -38,8 +38,11 @@ class NrlUdpClient(
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val offlineCheckMs: Long = 1000,
     private val offlineTimeoutMs: Long = 6000,
+    private val heartbeatIntervalMs: Long = 2000,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lifecycleLock = Any()
+    private val connectAttempt = AtomicLong(0)
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var address: InetAddress? = null
     @Volatile private var port: Int = 60050
@@ -48,10 +51,10 @@ class NrlUdpClient(
     private var monitorJob: Job? = null
     @Volatile private var generation = 0L
     @Volatile private var sequence = 0
-    private var callsign = "N0CALL"
-    private var ssid = Nrl21Protocol.DEFAULT_SSID
-    private var latitude: Double? = null
-    private var longitude: Double? = null
+    @Volatile private var callsign = "N0CALL"
+    @Volatile private var ssid = Nrl21Protocol.DEFAULT_SSID
+    @Volatile private var latitude: Double? = null
+    @Volatile private var longitude: Double? = null
     private val statsLock = Any()
     private val lastReceived = AtomicLong()
     private val lastSequences = mutableMapOf<String, Int>()
@@ -66,31 +69,47 @@ class NrlUdpClient(
     val remoteDescription: String get() = "${address?.hostAddress ?: address?.hostName ?: "未连接"}:$port"
 
     fun connect(host: String, port: Int, callsign: String, ssid: Int) {
-        close()
-        this.port = port
-        this.callsign = callsign
-        this.ssid = ssid
-        stats = UdpStats()
-        lastSequences.clear()
+        val attempt = synchronized(lifecycleLock) {
+            closeLocked()
+            connectAttempt.incrementAndGet()
+        }
         val remote = InetAddress.getByName(host)
-        address = remote
-        val activeSocket = socketFactory().apply {
-            soTimeout = 1000
-        }
-        socket = activeSocket
-        val current = ++generation
-        receiveJob = scope.launch { receiveLoop(activeSocket, current) }
-        heartbeatJob = scope.launch {
-            while (isActive && generation == current) {
-                send(Nrl21Protocol.heartbeat(callsign, ssid, latitude, longitude), NrlPacketType.HEARTBEAT)
-                delay(2000)
+        synchronized(lifecycleLock) {
+            // If close() or a newer connect() arrived while DNS was resolving, abort cleanly.
+            if (connectAttempt.get() != attempt) return
+            closeLocked()
+            this.port = port
+            this.callsign = callsign
+            this.ssid = ssid
+            synchronized(statsLock) {
+                stats = UdpStats()
+                lastSequences.clear()
             }
-        }
-        monitorJob = scope.launch {
-            while (isActive && generation == current) {
-                delay(offlineCheckMs)
-                if (generation == current && _connected.value && nowMs() - lastReceived.get() > offlineTimeoutMs) {
-                    _connected.value = false
+            address = remote
+            val activeSocket = socketFactory().apply {
+                soTimeout = 1000
+            }
+            socket = activeSocket
+            val current = ++generation
+            receiveJob = scope.launch { receiveLoop(activeSocket, current) }
+            heartbeatJob = scope.launch {
+                while (isActive && generation == current && socket === activeSocket && !activeSocket.isClosed) {
+                    sendDirect(
+                        activeSocket,
+                        remote,
+                        port,
+                        Nrl21Protocol.heartbeat(this@NrlUdpClient.callsign, this@NrlUdpClient.ssid, latitude, longitude),
+                        NrlPacketType.HEARTBEAT,
+                    )
+                    delay(heartbeatIntervalMs)
+                }
+            }
+            monitorJob = scope.launch {
+                while (isActive && generation == current && socket === activeSocket) {
+                    delay(offlineCheckMs)
+                    if (generation == current && _connected.value && nowMs() - lastReceived.get() > offlineTimeoutMs) {
+                        _connected.value = false
+                    }
                 }
             }
         }
@@ -116,18 +135,26 @@ class NrlUdpClient(
     private fun send(data: ByteArray, type: NrlPacketType): Boolean {
         val activeSocket = socket ?: return false
         val remote = address ?: return false
+        val targetPort = port
         val isMainThread = runCatching {
             android.os.Looper.getMainLooper()?.thread === Thread.currentThread()
         }.getOrDefault(false)
         if (isMainThread) {
-            scope.launch { sendDirect(activeSocket, remote, data, type) }
+            scope.launch { sendDirect(activeSocket, remote, targetPort, data, type) }
             return true
         }
-        return sendDirect(activeSocket, remote, data, type)
+        return sendDirect(activeSocket, remote, targetPort, data, type)
     }
 
-    private fun sendDirect(activeSocket: DatagramSocket, remote: InetAddress, data: ByteArray, type: NrlPacketType): Boolean {
-        val success = runCatching { activeSocket.send(DatagramPacket(data, data.size, remote, port)) }.isSuccess
+    private fun sendDirect(
+        activeSocket: DatagramSocket,
+        remote: InetAddress,
+        targetPort: Int,
+        data: ByteArray,
+        type: NrlPacketType,
+    ): Boolean {
+        if (activeSocket.isClosed) return false
+        val success = runCatching { activeSocket.send(DatagramPacket(data, data.size, remote, targetPort)) }.isSuccess
         synchronized(statsLock) {
             stats = if (success) stats.copy(
                 sentPackets = stats.sentPackets + 1, sentBytes = stats.sentBytes + data.size,
@@ -192,14 +219,24 @@ class NrlUdpClient(
     }
 
     fun close() {
+        synchronized(lifecycleLock) {
+            connectAttempt.incrementAndGet()
+            closeLocked()
+        }
+    }
+
+    private fun closeLocked() {
         generation++
         heartbeatJob?.cancel()
+        heartbeatJob = null
         receiveJob?.cancel()
+        receiveJob = null
         monitorJob?.cancel()
+        monitorJob = null
         val activeSocket = socket
         socket = null
         address = null
-        activeSocket?.close()
+        runCatching { activeSocket?.close() }
         _connected.value = false
     }
 }

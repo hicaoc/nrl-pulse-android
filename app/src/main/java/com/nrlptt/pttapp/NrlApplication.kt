@@ -40,10 +40,27 @@ class NrlApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var sharedMainViewModel: MainViewModel? = null
     val mainViewModel: MainViewModel
-        get() = synchronized(this) { sharedMainViewModel ?: MainViewModel(this).also { sharedMainViewModel = it } }
+        get() = synchronized(this) {
+            val existing = sharedMainViewModel
+            if (existing != null && !existing.isShutdown) existing
+            else MainViewModel(this).also { sharedMainViewModel = it }
+        }
     fun releaseMainViewModelIfIdle() {
+        val toClose = synchronized(this) {
+            val existing = sharedMainViewModel ?: return
+            val status = existing.state.value.connectionStatus
+            if (status != com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED &&
+                status != com.nrlptt.pttapp.model.ConnectionStatus.CONNECTING
+            ) {
+                sharedMainViewModel = null
+                existing
+            } else null
+        }
+        toClose?.shutdown()
+    }
+    internal fun onViewModelCleared(viewModel: MainViewModel) {
         synchronized(this) {
-            if (sharedMainViewModel?.state?.value?.connectionStatus != com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED) sharedMainViewModel = null
+            if (sharedMainViewModel === viewModel) sharedMainViewModel = null
         }
     }
     val audioSettings by lazy { AudioPlaybackSettings(SharedPreferencesAudioMixerSettings(this)) }

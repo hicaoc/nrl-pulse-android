@@ -160,6 +160,10 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+    @Volatile
+    var isShutdown: Boolean = false
+        private set
+
     private val repositories = AppRepositories(application)
     private val api = NrlApi()
     private val udp = NrlUdpClient()
@@ -1760,12 +1764,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     handleApiError(NrlApiException("登录已过期，请重新登录", true))
                     return
                 }
-                update { it.copy(connectionStatus = ConnectionStatus.CONNECTING, statusMessage = "连接中") }
+                val targetHost = current.selectedServer.udpHost
+                val targetPort = current.selectedServer.udpPort
+                val targetCallsign = current.callsign
+                val targetSsid = current.ssid
+                val reuseSocket = nrlSession.isConnectedTo(targetHost, targetPort, targetCallsign, targetSsid)
+                if (!reuseSocket) {
+                    update { it.copy(connectionStatus = ConnectionStatus.CONNECTING, statusMessage = "连接中") }
+                }
                 connectionJob?.cancel()
                 connectionJob = viewModelScope.launch(Dispatchers.IO) {
                     connectionMutex.withLock {
                         try {
-                            nrlSession.connect(current.selectedServer.udpHost, current.selectedServer.udpPort, current.callsign, current.ssid)
+                            if (!nrlSession.isConnectedTo(targetHost, targetPort, targetCallsign, targetSsid)) {
+                                nrlSession.connect(targetHost, targetPort, targetCallsign, targetSsid)
+                            }
                             ensureActive()
                             backgroundCoordinator.activity()
                             repositories.settings.setRestoreConnection(true)
@@ -1774,10 +1787,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             monitor.setSubscriptions(listOfNotNull(roomKey))
                             if (current.currentGroup?.isSfu == true) sfuMixer.start()
                             runCatching {
-                                runCatching { getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java)) }
+                                getApplication<Application>().startForegroundService(Intent(getApplication(), PttSessionService::class.java))
                             }
                         } catch (error: kotlinx.coroutines.CancellationException) {
-                            nrlSession.disconnect()
+                            if (!reuseSocket) nrlSession.disconnect()
                             throw error
                         } catch (error: Exception) {
                             android.util.Log.e("NRL", "Connection failed", error)
@@ -3260,7 +3273,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    override fun onCleared() {
+    fun shutdown() {
+        synchronized(this) {
+            if (isShutdown) return
+            isShutdown = true
+        }
         companionGeneration++
         systemPttJob?.cancel()
         connectionJob?.cancel()
@@ -3271,6 +3288,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         idleRelease?.close()
         backgroundKeepAlive?.stop()
         saveDmrRecord(dmrRecords.finish())
+        saveDmrRecord(dmrSlot1RxRecords.finish())
+        saveDmrRecord(dmrSlot2RxRecords.finish())
+        dmrActiveSpeakers.clear()
         dmrSession.close()
         fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
         closeFmoRuntime()
@@ -3293,6 +3313,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         transcriptionOpusDecoder?.close()
         cancelLiveTranscription()
         persistHistory()
+    }
+
+    override fun onCleared() {
+        shutdown()
+        (getApplication<Application>() as? NrlApplication)?.onViewModelCleared(this)
         super.onCleared()
     }
 
