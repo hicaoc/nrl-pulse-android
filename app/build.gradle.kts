@@ -37,11 +37,20 @@ android {
         applicationId = "com.nrlptt.pttapp"
         minSdk = 24
         targetSdk = 35
-        versionCode = 261204010
-        versionName = "3.3.25"
+        versionCode = 261204011
+        versionName = "3.3.26"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     buildTypes {

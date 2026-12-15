@@ -19,19 +19,22 @@ object LocaleController {
         Locale.setDefault(locale(context, language))
     }
 
-    fun wrap(context: Context): Context {
+    fun wrap(context: Context): Context = runCatching {
         val locale = locale(context, language(context))
         Locale.setDefault(locale)
         val configuration = Configuration(context.resources.configuration)
         configuration.setLocale(locale)
         configuration.setLocales(LocaleList(locale))
         configuration.setLayoutDirection(locale)
-        return context.createConfigurationContext(configuration)
-    }
+        context.createConfigurationContext(configuration)
+    }.getOrDefault(context)
 
     private fun locale(context: Context, selected: String): Locale = when (selected) {
         CHINESE -> Locale.SIMPLIFIED_CHINESE
         ENGLISH -> Locale.ENGLISH
-        else -> android.content.res.Resources.getSystem().configuration.locales[0]
+        else -> runCatching {
+            val locales = android.content.res.Resources.getSystem().configuration.locales
+            if (!locales.isEmpty) locales[0] else Locale.getDefault()
+        }.getOrDefault(Locale.getDefault())
     }
 }

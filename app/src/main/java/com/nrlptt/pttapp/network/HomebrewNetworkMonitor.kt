@@ -4,13 +4,15 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 
 class HomebrewNetworkMonitor(context: Context, private val client: HomebrewClient) : AutoCloseable {
-    private val manager = context.getSystemService(ConnectivityManager::class.java)
+    private val manager: ConnectivityManager? = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull()
     private val signatures = mutableMapOf<Network, String>()
+    private var registered = false
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            report(network, manager.getNetworkCapabilities(network), available = true)
+            report(network, runCatching { manager?.getNetworkCapabilities(network) }.getOrNull(), available = true)
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
@@ -24,7 +26,15 @@ class HomebrewNetworkMonitor(context: Context, private val client: HomebrewClien
     }
 
     init {
-        manager.registerDefaultNetworkCallback(callback)
+        registered = runCatching {
+            manager?.registerDefaultNetworkCallback(callback)
+            manager != null
+        }.getOrElse {
+            runCatching {
+                manager?.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+                manager != null
+            }.getOrDefault(false)
+        }
     }
 
     private fun report(network: Network, capabilities: NetworkCapabilities?, available: Boolean) {
@@ -37,6 +47,7 @@ class HomebrewNetworkMonitor(context: Context, private val client: HomebrewClien
     }
 
     override fun close() {
-        runCatching { manager.unregisterNetworkCallback(callback) }
+        if (registered) runCatching { manager?.unregisterNetworkCallback(callback) }
+        registered = false
     }
 }

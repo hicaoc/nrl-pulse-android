@@ -132,6 +132,7 @@ fun SettingsScreen(
 ) {
     var clearHistory by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
+    val (appVersionName, _) = rememberAppVersion()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         SettingsSection(stringResource(R.string.s_296c632ec857a0ba)) {
             SettingsRow(Icons.Rounded.Tune, NrlBlue, stringResource(R.string.s_8fc19e0448724e61), stringResource(R.string.s_a44337a782699738)) { onOpen("audio") }
@@ -230,7 +231,7 @@ fun SettingsScreen(
             Text(stringResource(R.string.exit_app), color = NrlRed)
         }
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.s_ea81669e88e5b3c0), color = NrlSecondary, fontSize = 12.sp)
+            Text(stringResource(R.string.settings_version_footer, appVersionName), color = NrlSecondary, fontSize = 12.sp)
             Text(stringResource(R.string.s_5d2317072bb096f1), color = NrlSecondary, fontSize = 10.sp)
         }
     }
@@ -1141,14 +1142,19 @@ private fun PermissionInfo() = LegalText(stringResource(R.string.s_3d69f64243925
 private fun HelpInfo() = LegalText(stringResource(R.string.s_334c20e1a48091b9), stringResource(R.string.s_89c3db70ab7eea02))
 
 @Composable
-private fun AboutInfo() {
+private fun rememberAppVersion(): Pair<String, String> {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val (versionName, buildNumber) = remember(context) {
+    return remember(context) {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         val vName = info?.versionName?.takeIf(String::isNotBlank) ?: "1.0.0"
         val vCode = info?.let(androidx.core.content.pm.PackageInfoCompat::getLongVersionCode)?.toString() ?: "1"
         vName to vCode
     }
+}
+
+@Composable
+private fun AboutInfo() {
+    val (versionName, buildNumber) = rememberAppVersion()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

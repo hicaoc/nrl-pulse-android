@@ -135,7 +135,8 @@ class NrlApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
+        installCrashLogger()
+        runCatching { Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE)) }
         applicationScope.launch {
             SessionRestoreBus.requests.collect { request ->
                 val controller = mainViewModel
@@ -147,6 +148,23 @@ class NrlApplication : Application() {
                 FcmTokenStore(this).token = token
                 FcmTokenBus.tokens.tryEmit(token)
             }
+        }
+    }
+
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val report = buildString {
+                    appendLine("time=${System.currentTimeMillis()} sdk=${android.os.Build.VERSION.SDK_INT} abi=${android.os.Build.SUPPORTED_ABIS.joinToString()} device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                    appendLine("thread=${thread.name}")
+                    appendLine(android.util.Log.getStackTraceString(throwable))
+                }
+                android.util.Log.e("NrlCrash", report)
+                File(filesDir, "last_crash.txt").writeText(report)
+                getExternalFilesDir(null)?.let { dir -> File(dir, "last_crash.txt").writeText(report) }
+            }
+            previous?.uncaughtException(thread, throwable)
         }
     }
 }

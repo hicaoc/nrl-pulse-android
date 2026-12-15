@@ -37,7 +37,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
         val network = runCatching { NetworkMode.valueOf(preferences.getString("network", "NRL")!!) }.getOrDefault(NetworkMode.NRL)
         val style = runCatching { VoiceStyle.valueOf(preferences.getString("voice_style", "RADIO")!!) }.getOrDefault(VoiceStyle.RADIO)
         val codec = runCatching { AudioCodec.valueOf(preferences.getString("codec", "G711")!!) }.getOrDefault(AudioCodec.G711)
-        val dmrPassword = secrets.get(DMR_NAMESPACE, "password")?.toString(Charsets.UTF_8) ?: "mmdvm"
+        val dmrPassword = runCatching { secrets.get(DMR_NAMESPACE, "password")?.toString(Charsets.UTF_8) }.getOrNull() ?: "mmdvm"
         val legacyDmr = DmrConfiguration(
             callsign = preferences.getString("dmr_callsign", "N0CALL")!!,
             dmrId = preferences.getInt("dmr_id", 0),
@@ -75,7 +75,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             mdcIdentity = preferences.getString("mdc_identity", "")!!,
             isGuestMode = preferences.getBoolean("guest", false),
             savedLoginHosts = preferences.getStringSet("saved_login_hosts", emptySet()) ?: emptySet(),
-            savedPassword = credentials.password(host).orEmpty(),
+            savedPassword = runCatching { credentials.password(host) }.getOrNull().orEmpty(),
             draftMessage = preferences.getString("draft_message", "")!!,
             voiceStyle = style,
             pttEffect = PttEffectType.fromRaw(preferences.getString("ptt_effect_type", null)),
@@ -157,17 +157,19 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             .apply()
     }
 
-    fun token(host: String): String? = credentials.token(host)
+    fun token(host: String): String? = runCatching { credentials.token(host) }.getOrNull()
     fun shouldRestoreConnection(): Boolean = preferences.getBoolean("restore_connection", false)
     fun setRestoreConnection(enabled: Boolean) {
         preferences.edit().putBoolean("restore_connection", enabled).apply()
     }
     fun saveToken(host: String, token: String?) {
-        if (token == null) secrets.delete(credentialsNamespace(host), "token") else credentials.saveToken(host, token)
+        runCatching {
+            if (token == null) secrets.delete(credentialsNamespace(host), "token") else credentials.saveToken(host, token)
+        }
         updateSavedLoginHosts(host)
     }
-    fun password(host: String): String = credentials.password(host).orEmpty()
-    fun username(host: String): String = credentials.username(host).orEmpty()
+    fun password(host: String): String = runCatching { credentials.password(host) }.getOrNull().orEmpty()
+    fun username(host: String): String = runCatching { credentials.username(host) }.getOrNull().orEmpty()
     fun saveCredentials(host: String, username: String, password: String, remember: Boolean) {
         credentials.saveLogin(host, username, password, remember)
         updateSavedLoginHosts(host)
@@ -181,34 +183,36 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
 
     private fun updateSavedLoginHosts(host: String) {
         val hosts = preferences.getStringSet("saved_login_hosts", emptySet()).orEmpty().toMutableSet()
-        if (credentials.token(host) != null) {
+        if (runCatching { credentials.token(host) }.getOrNull() != null) {
             hosts += host.trim().lowercase()
         } else hosts -= host.trim().lowercase()
         preferences.edit().putStringSet("saved_login_hosts", hosts).apply()
     }
 
     private fun migrateLegacySecrets() {
-        val snapshot = preferences.all
-        val editor = preferences.edit()
-        snapshot.forEach { (key, value) ->
-            val secret = value as? String ?: return@forEach
-            when {
-                key.startsWith("token_") -> {
-                    credentials.saveToken(key.removePrefix("token_"), secret)
-                    editor.remove(key)
-                }
-                key.startsWith("password_") -> {
-                    val host = key.removePrefix("password_")
-                    credentials.saveLogin(host, preferences.getString("username", "").orEmpty(), secret, secret.isNotEmpty())
-                    editor.remove(key)
-                }
-                key == "dmr_password" -> {
-                    secrets.put(DMR_NAMESPACE, "password", secret.toByteArray())
-                    editor.remove(key)
+        runCatching {
+            val snapshot = preferences.all
+            val editor = preferences.edit()
+            snapshot.forEach { (key, value) ->
+                val secret = value as? String ?: return@forEach
+                when {
+                    key.startsWith("token_") -> {
+                        credentials.saveToken(key.removePrefix("token_"), secret)
+                        editor.remove(key)
+                    }
+                    key.startsWith("password_") -> {
+                        val host = key.removePrefix("password_")
+                        credentials.saveLogin(host, preferences.getString("username", "").orEmpty(), secret, secret.isNotEmpty())
+                        editor.remove(key)
+                    }
+                    key == "dmr_password" -> {
+                        secrets.put(DMR_NAMESPACE, "password", secret.toByteArray())
+                        editor.remove(key)
+                    }
                 }
             }
+            editor.commit()
         }
-        editor.commit()
     }
 
     private fun credentialsNamespace(host: String) = "nrl/${host.trim().lowercase()}"

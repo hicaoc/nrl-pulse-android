@@ -4,16 +4,18 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 
 class SessionNetworkMonitor(context: Context, private val onChange: (Boolean) -> Unit) : AutoCloseable {
-    private val manager = context.getSystemService(ConnectivityManager::class.java)
+    private val manager: ConnectivityManager? = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull()
     private val signatures = mutableMapOf<Network, String>()
+    private var registered = false
     private val coordinator = NetworkSwitchCoordinator(
         onOffline = { onChange(false) },
         onAvailable = { onChange(true) },
     )
     private val callback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = report(network, manager.getNetworkCapabilities(network), true)
+        override fun onAvailable(network: Network) = report(network, runCatching { manager?.getNetworkCapabilities(network) }.getOrNull(), true)
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = report(network, capabilities, true)
         override fun onLost(network: Network) {
             val signature = synchronized(signatures) { signatures.remove(network) }.orEmpty()
@@ -22,7 +24,17 @@ class SessionNetworkMonitor(context: Context, private val onChange: (Boolean) ->
         }
     }
 
-    init { manager.registerDefaultNetworkCallback(callback) }
+    init {
+        registered = runCatching {
+            manager?.registerDefaultNetworkCallback(callback)
+            manager != null
+        }.getOrElse {
+            runCatching {
+                manager?.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+                manager != null
+            }.getOrDefault(false)
+        }
+    }
 
     private fun report(network: Network, capabilities: NetworkCapabilities?, available: Boolean) {
         if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == false) return
@@ -31,5 +43,8 @@ class SessionNetworkMonitor(context: Context, private val onChange: (Boolean) ->
         coordinator.onEvent(network.toString(), transports, available)
     }
 
-    override fun close() { runCatching { manager.unregisterNetworkCallback(callback) } }
+    override fun close() {
+        if (registered) runCatching { manager?.unregisterNetworkCallback(callback) }
+        registered = false
+    }
 }

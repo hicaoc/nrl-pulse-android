@@ -149,7 +149,7 @@ class AudioRouteController(
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = onDevicesChanged()
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = onDevicesChanged()
         }
-        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        runCatching { manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper())) }
         return AutoCloseable { runCatching { manager.unregisterAudioDeviceCallback(callback) } }
     }
 
@@ -228,11 +228,11 @@ class AudioRouteController(
                     manager.isSpeakerphoneOn = false
                 }
             }
-            manager.mode = AudioManager.MODE_NORMAL
+            runCatching { manager.mode = AudioManager.MODE_NORMAL }
         } else {
-            manager.mode = AudioManager.MODE_IN_COMMUNICATION
+            runCatching { manager.mode = AudioManager.MODE_IN_COMMUNICATION }
             if (Build.VERSION.SDK_INT >= 31) {
-                val commDevices = manager.availableCommunicationDevices
+                val commDevices = runCatching { manager.availableCommunicationDevices }.getOrDefault(emptyList())
                 val commDevice = findCommunicationDevice(commDevices, effectiveType, preferredDeviceId)
                 val setOk = commDevice != null && runCatching { manager.setCommunicationDevice(commDevice) }.getOrDefault(false)
                 if (!setOk) {
@@ -252,15 +252,19 @@ class AudioRouteController(
                     }
                 }
             } else {
-                // Legacy Android 8–11 routing
+                // Legacy Android 7–11 routing
                 if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
-                    manager.isSpeakerphoneOn = false
-                    manager.startBluetoothSco()
-                    manager.isBluetoothScoOn = true
+                    runCatching {
+                        manager.isSpeakerphoneOn = false
+                        manager.startBluetoothSco()
+                        manager.isBluetoothScoOn = true
+                    }
                 } else {
-                    manager.stopBluetoothSco()
-                    manager.isBluetoothScoOn = false
-                    manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER)
+                    runCatching {
+                        manager.stopBluetoothSco()
+                        manager.isBluetoothScoOn = false
+                        manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER)
+                    }
                 }
             }
         }
