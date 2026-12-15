@@ -60,6 +60,8 @@ sealed interface AppAction {
     data class ToggleMonitorRoom(val group: PttGroup) : AppAction
     data object ToggleGroupSort : AppAction
     data class Login(val username: String, val password: String, val remember: Boolean) : AppAction
+    data class LoginWithLongToken(val token: String) : AppAction
+    data class LoginWithDeviceMac(val hamIdUsername: String = "", val hamIdPassword: String = "") : AppAction
     data class GuestLogin(val callsign: String, val ssid: Int) : AppAction
     data object Logout : AppAction
     data class LogoutServer(val server: ServerProfile) : AppAction
@@ -305,7 +307,8 @@ object AppStateReducer {
         is AppAction.OidcError -> state.copy(isLoggingIn = false, errorMessage = action.message)
         is AppAction.PlayRecord -> state.copy(playingRecordId = action.record.id)
         AppAction.StopRecordPlayback -> state.copy(playingRecordId = null)
-        is AppAction.Login -> state.copy(username = action.username, isLoggingIn = true)
+        is AppAction.Login -> state.copy(username = action.username, isLoggingIn = true, errorMessage = null)
+        is AppAction.LoginWithLongToken, is AppAction.LoginWithDeviceMac -> state.copy(isLoggingIn = true, errorMessage = null)
         is AppAction.ImportTailTone, is AppAction.SaveRecordedTailTone, is AppAction.PlayTailTone, is AppAction.ShareTailTone, is AppAction.SendTailTone -> state
     }
 }

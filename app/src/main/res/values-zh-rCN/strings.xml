@@ -1509,4 +1509,24 @@ NRL21 协议 © BH4RPN</string>
     <string name="exit_app">退出程序</string>
     <string name="exit_app_confirm_title">退出程序</string>
     <string name="exit_app_confirm_message">确定要退出程序吗？退出后将断开当前通联并停止后台运行。</string>
+    <string name="login_tab_long_token">长期令牌</string>
+    <string name="login_tab_mac_bind">MAC 绑定</string>
+    <string name="login_long_token_hint">在 %1$s 个人中心「API 令牌」创建长期令牌（hamid_pat_...）后粘贴，无需浏览器。</string>
+    <string name="login_long_token_label">HAM ID 长期令牌</string>
+    <string name="login_long_token_placeholder">粘贴 hamid_pat_...</string>
+    <string name="login_long_token_action">使用长期令牌登录</string>
+    <string name="login_paste_token">粘贴</string>
+    <string name="login_mac_device_label">本机设备 MAC</string>
+    <string name="login_mac_copy">复制</string>
+    <string name="login_mac_copied">已复制</string>
+    <string name="login_mac_issuer_label">认证平台：%1$s</string>
+    <string name="login_mac_hint">在 %1$s「我的设备」中绑定上方 MAC 后，直接点击下方激活登录（无需浏览器）。</string>
+    <string name="login_mac_activate_action">已绑定，激活并登录</string>
+    <string name="login_mac_direct_bind_toggle">尚未绑定？使用 HAM ID 账号直接绑定</string>
+    <string name="login_mac_direct_bind_hide">收起 HAM ID 账号绑定</string>
+    <string name="login_mac_hamid_username">HAM ID 呼号或手机号</string>
+    <string name="login_mac_hamid_password">HAM ID 密码</string>
+    <string name="login_mac_bind_action">绑定本机 MAC 并登录</string>
+    <string name="login_oidc_fallback_hint">浏览器白屏或不兼容？可切换上方「长期令牌」或「MAC 绑定」免浏览器登录。</string>
+    <string name="login_oidc_use_fallback">令牌 / MAC</string>
 </resources>

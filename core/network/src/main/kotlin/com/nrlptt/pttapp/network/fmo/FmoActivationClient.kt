@@ -85,7 +85,21 @@ class FmoActivationRequest(
 
 data class FmoActivationDeviceKey(val seed: ByteArray, val publicKey: ByteArray)
 
+data class FmoDeviceTokenActivationResult(
+    val mac: String,
+    val callsign: String,
+    val apiToken: String?,
+    val apiTokenIssued: Boolean,
+)
+
+data class FmoHamIdLoginResult(
+    val token: String,
+    val callsign: String,
+)
+
 object FmoActivation {
+    const val DEFAULT_BASE_URL = "https://www.hamptt.com"
+    const val LONG_TOKEN_PREFIX = "hamid_pat_"
     const val DEVICE_MODEL = "PTTApp Android"
     fun firmwareHash(applicationIdentifier: String, firmwareVersion: String) =
         MessageDigest.getInstance("SHA-256").digest("$applicationIdentifier/$firmwareVersion".toByteArray())
@@ -99,8 +113,85 @@ class FmoActivationClient(
     private val deviceIdStorage: FmoSecretStorage,
     private val transport: FmoHttpTransport = OkHttpFmoHttpTransport(),
     private val randomBytes: (Int) -> ByteArray = { count -> ByteArray(count).also(SecureRandom()::nextBytes) },
-    private val baseUrl: String = "https://www.hamptt.com",
+    private val baseUrl: String = FmoActivation.DEFAULT_BASE_URL,
+    private val onApiTokenIssued: ((baseUrl: String, token: String) -> Unit)? = null,
 ) {
+    fun deviceMacHex(): String = ensureDeviceId().hex(true)
+
+    suspend fun loginHamId(
+        username: String,
+        password: String,
+        baseUrl: String = this.baseUrl,
+    ): FmoHamIdLoginResult {
+        val normalizedUser = username.trim()
+        if (normalizedUser.isEmpty() || password.isEmpty()) {
+            throw FmoActivationException(FmoActivationErrorKind.INVALID_REQUEST, message = "请输入 HAM ID 呼号/手机号和密码")
+        }
+        val resolvedBase = resolveBaseUrl(baseUrl)
+        val body = JSONObject().put("username", normalizedUser).put("password", password).toString().toByteArray()
+        val result = post("$resolvedBase/api/auth/login", null, body, "HAM ID 登录")
+            ?: throw FmoActivationException(FmoActivationErrorKind.INVALID_RESPONSE, message = "HAM ID 登录响应无效：缺少 JSON 对象")
+        val token = result.optString("token").trim()
+        if (token.isEmpty()) {
+            throw FmoActivationException(FmoActivationErrorKind.INVALID_RESPONSE, message = "HAM ID 登录响应无效：缺少 token")
+        }
+        val user = result.opt("user")
+        val callsign = when (user) {
+            is String -> user.trim()
+            is JSONObject -> listOf("callsign", "username", "name").firstNotNullOfOrNull { key ->
+                user.optString(key).trim().takeIf(String::isNotEmpty)
+            }.orEmpty()
+            else -> ""
+        }
+        return FmoHamIdLoginResult(token = token, callsign = callsign.uppercase())
+    }
+
+    suspend fun activateDeviceForApiToken(
+        nowSeconds: Long,
+        baseUrl: String = this.baseUrl,
+        bindToken: String? = null,
+        nonce: ByteArray? = null,
+        firmwareVersion: String,
+        applicationIdentifier: String = "com.nrlptt.pttapp",
+    ): FmoDeviceTokenActivationResult {
+        val resolvedBase = resolveBaseUrl(baseUrl)
+        val deviceKey = ensureDeviceKey()
+        val deviceId = ensureDeviceId()
+        val trimmedBindToken = bindToken?.trim()?.takeIf(String::isNotEmpty)
+        if (trimmedBindToken != null) {
+            bind(deviceId, trimmedBindToken, resolvedBase)
+        }
+        val fields = FmoActivationRequest(
+            deviceId, nowSeconds.coerceAtLeast(0).toULong(), nonce ?: randomBytes(6), firmwareVersion,
+            FmoActivation.firmwareHash(applicationIdentifier, firmwareVersion), "CN", deviceKey.publicKey,
+        )
+        val signature = FmoEd25519.sign(deviceKey.seed, fields.cborData())
+        val result = post("$resolvedBase/api/device/activate", trimmedBindToken, fields.jsonData(signature), "设备激活")
+            ?: throw FmoActivationException(FmoActivationErrorKind.INVALID_RESPONSE, message = "激活响应无效：缺少 JSON 对象")
+        val code = responseCode(result)
+        val reason = responseReason(result)
+        if (result.optString("result") == "pending" || code == 100) throw FmoActivationException.server(100, reason)
+        if (result.optString("result") != "ok") throw FmoActivationException.server(code, reason)
+        val apiTokenIssued = result.optBoolean("apiTokenIssued", false)
+        val apiToken = result.optString("apiToken").trim().takeIf(String::isNotEmpty)
+        if (apiToken != null) {
+            onApiTokenIssued?.invoke(resolvedBase, apiToken)
+        }
+        val callsign = result.optJSONObject("certPackage")
+            ?.optJSONObject("userCert")
+            ?.optJSONObject("subject")
+            ?.optString("callsign")
+            ?.trim()
+            ?.uppercase()
+            .orEmpty()
+        return FmoDeviceTokenActivationResult(
+            mac = deviceId.hex(true),
+            callsign = callsign,
+            apiToken = apiToken,
+            apiTokenIssued = apiTokenIssued && apiToken != null,
+        )
+    }
+
     suspend fun activate(
         token: String?,
         nowSeconds: Long,
@@ -109,34 +200,42 @@ class FmoActivationClient(
         applicationIdentifier: String = "com.nrlptt.pttapp",
     ): FmoIdentity {
         if (token.isNullOrBlank()) throw FmoActivationException(FmoActivationErrorKind.MISSING_TOKEN, message = "请先登录 www.hamptt.com 后再申请证书")
+        val resolvedBase = resolveBaseUrl(baseUrl)
         val deviceKey = ensureDeviceKey()
         val deviceId = ensureDeviceId()
-        bind(deviceId, token)
+        bind(deviceId, token, resolvedBase)
         val fields = FmoActivationRequest(
             deviceId, nowSeconds.coerceAtLeast(0).toULong(), nonce ?: randomBytes(6), firmwareVersion,
             FmoActivation.firmwareHash(applicationIdentifier, firmwareVersion), "CN", deviceKey.publicKey,
         )
         val signature = FmoEd25519.sign(deviceKey.seed, fields.cborData())
-        val result = post("$baseUrl/api/device/activate", token, fields.jsonData(signature), "证书申请")
+        val result = post("$resolvedBase/api/device/activate", token, fields.jsonData(signature), "证书申请")
             ?: throw FmoActivationException(FmoActivationErrorKind.INVALID_RESPONSE, message = "激活响应无效：缺少 JSON 对象")
         val code = responseCode(result)
         val reason = responseReason(result)
         if (result.optString("result") == "pending" || code == 100) throw FmoActivationException.server(100, reason)
         if (result.optString("result") != "ok") throw FmoActivationException.server(code, reason)
+        val apiToken = result.optString("apiToken").trim().takeIf(String::isNotEmpty)
+        if (apiToken != null) {
+            onApiTokenIssued?.invoke(resolvedBase, apiToken)
+        }
         val certificatePackage = result.optJSONObject("certPackage")
         val user = certificatePackage?.optJSONObject("userCert")
         val intermediate = certificatePackage?.optJSONObject("intermediateCert")
         if (user == null || intermediate == null) throw FmoActivationException(FmoActivationErrorKind.INVALID_RESPONSE, message = "激活响应无效：缺少 certPackage")
-        val root = fetchRootCertificate()
+        val root = fetchRootCertificate(resolvedBase)
         val deviceKeyJson = JSONObject().put("type", "deviceKey").put("seed", FmoBase64Url.encode(deviceKey.seed))
             .put("pubKey", FmoBase64Url.encode(deviceKey.publicKey)).toString().toByteArray()
         certificateStore.importSet(user.toString().toByteArray(), intermediate.toString().toByteArray(), root, deviceKeyJson, nowSeconds)
         return certificateStore.validateIdentity(nowSeconds)
     }
 
-    private suspend fun bind(deviceId: ByteArray, token: String) {
+    private fun resolveBaseUrl(raw: String): String =
+        raw.trim().trimEnd('/').ifBlank { baseUrl.trim().trimEnd('/') }
+
+    private suspend fun bind(deviceId: ByteArray, token: String, resolvedBase: String) {
         val body = JSONObject().put("mac", deviceId.hex(true)).put("model", FmoActivation.DEVICE_MODEL).toString().toByteArray()
-        val result = post("$baseUrl/api/account/devices/bind", token, body, "设备绑定")
+        val result = post("$resolvedBase/api/account/devices/bind", token, body, "设备绑定")
         val resultText = result?.optString("result")
         if (!resultText.isNullOrEmpty() && resultText !in listOf("ok", "success")) {
             throw FmoActivationException(FmoActivationErrorKind.BIND_SERVER, code = responseCode(result), message = "设备绑定失败 code=${responseCode(result)}：${responseReason(result)}")
@@ -145,11 +244,16 @@ class FmoActivationClient(
         if (error.isNotEmpty()) throw FmoActivationException(FmoActivationErrorKind.BIND_SERVER, code = responseCode(result), message = "设备绑定失败：$error")
     }
 
-    private suspend fun post(url: String, token: String, body: ByteArray, action: String): JSONObject? {
-        val response = transport.execute(FmoHttpRequest(url, "POST", mapOf(
-            "Content-Type" to "application/json", "Accept" to "application/json",
-            "Authorization" to "Bearer $token", "x-token" to token,
-        ), body))
+    private suspend fun post(url: String, token: String?, body: ByteArray, action: String): JSONObject? {
+        val headers = buildMap {
+            put("Content-Type", "application/json")
+            put("Accept", "application/json")
+            if (!token.isNullOrBlank()) {
+                put("Authorization", "Bearer $token")
+                put("x-token", token)
+            }
+        }
+        val response = transport.execute(FmoHttpRequest(url, "POST", headers, body))
         val json = if (response.data.isEmpty()) null else runCatching { JSONObject(String(response.data)) }.getOrNull()
         if (response.status !in 200..299) {
             val reason = responseReason(json)
@@ -159,9 +263,9 @@ class FmoActivationClient(
         return json
     }
 
-    private suspend fun fetchRootCertificate(): ByteArray {
+    private suspend fun fetchRootCertificate(resolvedBase: String): ByteArray {
         val response = try {
-            transport.execute(FmoHttpRequest("$baseUrl/api/ca/root.json", "GET", mapOf("Accept" to "application/json")))
+            transport.execute(FmoHttpRequest("$resolvedBase/api/ca/root.json", "GET", mapOf("Accept" to "application/json")))
         } catch (error: Throwable) {
             throw FmoActivationException(FmoActivationErrorKind.ROOT_FETCH, message = "获取根证书失败：${error.message}")
         }

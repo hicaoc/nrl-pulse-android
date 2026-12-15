@@ -23,8 +23,13 @@ class NrlApiClient(
         val request = try {
             Request.Builder().url(baseUrl.trim().trimEnd('/') + operation.path).apply {
                 header("Accept", "application/json")
-                if (operation.authenticated) header("x-token", token!!)
-                else if (operation.optionalAuthentication && !token.isNullOrBlank()) header("x-token", token)
+                if (operation.authenticated) {
+                    header("x-token", token!!)
+                    if (token.startsWith("hamid_pat_")) header("Authorization", "Bearer $token")
+                } else if (operation.optionalAuthentication && !token.isNullOrBlank()) {
+                    header("x-token", token)
+                    if (token.startsWith("hamid_pat_")) header("Authorization", "Bearer $token")
+                }
                 if (operation.method == "GET") get() else method(operation.method, body.toString().toRequestBody(JSON_TYPE))
             }.build()
         } catch (error: IllegalArgumentException) {
@@ -43,8 +48,9 @@ class NrlApiClient(
             }
             val code = json.optInt("code")
             if (code != 20000 && code != 60204) {
-                if (code == 401 || code == 403) this@NrlApiClient.token = null
-                throw ApiError(json.optString("message").ifBlank { "Server request failed" }, code = code, httpStatus = response.code, authenticationFailed = code == 401 || code == 403)
+                val authFailed = code == 401 || code == 403 || code == 50008 || code == 50012 || code == 50014
+                if (authFailed) this@NrlApiClient.token = null
+                throw ApiError(json.optString("message").ifBlank { "Server request failed" }, code = code, httpStatus = response.code, authenticationFailed = authFailed)
             }
             ApiResponse(code, json)
         }

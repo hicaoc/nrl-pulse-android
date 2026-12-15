@@ -17,7 +17,10 @@ class NrlApiException(message: String, val authenticationFailed: Boolean = false
 object NrlApiParser {
     fun check(json: JSONObject) {
         val code = json.optInt("code")
-        if (code != 20000 && code != 60204) throw NrlApiException(json.optString("message").ifBlank { "服务器请求失败" })
+        if (code != 20000 && code != 60204) {
+            val authFailed = code == 401 || code == 403 || code == 50008 || code == 50012 || code == 50014
+            throw NrlApiException(json.optString("message").ifBlank { "服务器请求失败" }, authenticationFailed = authFailed)
+        }
     }
 
     fun token(json: JSONObject): String {
@@ -223,7 +226,12 @@ class NrlApi {
             connectTimeout = 10_000
             readTimeout = 10_000
             setRequestProperty("Accept", "application/json")
-            if (token != null) setRequestProperty("x-token", token)
+            if (token != null) {
+                setRequestProperty("x-token", token)
+                if (token.startsWith("hamid_pat_")) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+            }
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")

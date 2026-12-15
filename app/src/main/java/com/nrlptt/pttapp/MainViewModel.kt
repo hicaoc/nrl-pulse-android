@@ -555,6 +555,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshServers()
         refreshOidcConfiguration()
+        viewModelScope.launch(Dispatchers.IO) {
+            val mac = runCatching { (application as NrlApplication).fmoActivationClient.deviceMacHex() }.getOrDefault("")
+            if (mac.isNotEmpty()) {
+                update { if (it.deviceMac == mac) it else it.copy(deviceMac = mac) }
+            }
+        }
         if (_state.value.isLoggedIn) {
             val startupServer = _state.value.selectedServer
             viewModelScope.launch {
@@ -713,6 +719,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             is AppAction.Login -> login(action.username, action.password, action.remember)
+            is AppAction.LoginWithLongToken -> loginWithLongToken(action.token)
+            is AppAction.LoginWithDeviceMac -> loginWithDeviceMac(action.hamIdUsername, action.hamIdPassword)
             AppAction.Logout -> {
                 stopAllConnections()
                 repositories.settings.clearCredentials(reduced.selectedServer.udpHost)
@@ -1030,13 +1038,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val server = _state.value.selectedServer
         oidcConfiguration = null
         oidcConfigurationHost = server.apiUrl
-        update { it.copy(oidcEnabled = false, oidcButtonName = "") }
+        update {
+            it.copy(
+                oidcEnabled = false,
+                oidcButtonName = "",
+                oidcTokenLoginEnabled = false,
+                oidcIssuer = "",
+            )
+        }
         viewModelScope.launch {
             val presentation = runCatching { queryOidcPresentation(server) }.getOrNull() ?: return@launch
             if (_state.value.selectedServer.apiUrl != server.apiUrl) return@launch
             oidcConfiguration = presentation.configuration
             oidcConfigurationHost = server.apiUrl
-            update { it.copy(oidcEnabled = presentation.enabled, oidcButtonName = presentation.buttonName) }
+            update {
+                it.copy(
+                    oidcEnabled = presentation.enabled,
+                    oidcButtonName = presentation.buttonName,
+                    oidcTokenLoginEnabled = presentation.tokenLoginEnabled,
+                    oidcIssuer = presentation.issuer,
+                )
+            }
         }
     }
 
@@ -1050,7 +1072,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return presentation.configuration to presentation.buttonName
     }
 
-    private fun completeOidcToken(accessToken: String) {
+    private fun completeOidcToken(accessToken: String, loginLabel: String = "OIDC") {
         val trimmedToken = accessToken.trim()
         val server = _state.value.selectedServer
         if (!server.apiUrl.startsWith("http://") && !server.apiUrl.startsWith("https://")) {
@@ -1060,52 +1082,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (trimmedToken.isEmpty()) {
             update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
-            showError("OIDC 登录失败：未获取到访问令牌")
+            showError("$loginLabel 登录失败：未获取到访问令牌")
             return
         }
         update { it.copy(isLoggingIn = true, connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
         loginJob?.cancel()
         loginJob = viewModelScope.launch {
-            val host = server.udpHost
             try {
-                val (user, groups, currentDevice) = kotlinx.coroutines.withTimeout(15_000L) {
-                    api.restoreToken(trimmedToken)
-                    val info = api.userInfo(server)
-                    val list = runCatching { api.groups(server) }.getOrDefault(emptyList())
-                    val callsign = info.optString("callsign").ifBlank { _state.value.callsign }
-                    val dev = runCatching { api.device(server, callsign, com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID) }.getOrNull()
-                    Triple(info, list, dev)
-                }
-                repositories.settings.saveToken(host, trimmedToken)
-                val resolvedUsername = user.optString("username").ifBlank { user.optString("callsign") }
-                val savedGroup = _state.value.currentGroup
-                val deviceGroup = currentDevice?.let { resolveGroupForId(server, it.groupId, groups) }
-                update {
-                    it.copy(
-                        isLoggedIn = true,
-                        isGuestMode = false,
-                        isLoggingIn = false,
-                        username = resolvedUsername.ifBlank { it.username },
-                        isAdmin = isAdminUser(user),
-                        callsign = user.optString("callsign").ifBlank { it.callsign },
-                        ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
-                        dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
-                        mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
-                        groups = groups.ifEmpty { it.groups },
-                        currentGroup = deviceGroup ?: groups.firstOrNull { g -> g.id == savedGroup?.id } ?: groups.firstOrNull() ?: it.currentGroup,
-                        savedLoginHosts = it.savedLoginHosts + host.trim().lowercase(),
-                        connectionStatus = ConnectionStatus.DISCONNECTED,
-                        errorMessage = null,
-                    )
-                }
-                repositories.settings.save(_state.value)
-                loadMyDevices()
-                connectCurrentNetwork()
+                authenticateAndApplyToken(server, trimmedToken)
             } catch (error: kotlinx.coroutines.CancellationException) {
                 if (error is kotlinx.coroutines.TimeoutCancellationException) {
                     api.clearToken()
                     update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
-                    showError("OIDC 登录超时，请检查网络连接")
+                    showError("$loginLabel 登录超时，请检查网络连接")
                 } else {
                     update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
                     throw error
@@ -1113,7 +1102,181 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 api.clearToken()
                 update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
-                showError(error.message?.ifBlank { null } ?: "OIDC 登录失败")
+                showError(error.message?.ifBlank { null } ?: "$loginLabel 登录失败")
+            }
+        }
+    }
+
+    private suspend fun authenticateAndApplyToken(
+        server: com.nrlptt.pttapp.model.ServerProfile,
+        trimmedToken: String,
+        expectedCallsign: String = "",
+    ) {
+        val host = server.udpHost
+        val (user, groups, currentDevice) = kotlinx.coroutines.withTimeout(15_000L) {
+            api.restoreToken(trimmedToken)
+            val info = api.userInfo(server)
+            val resolvedCallsign = info.optString("callsign").trim()
+            if (expectedCallsign.isNotBlank() && resolvedCallsign.isNotBlank() &&
+                !resolvedCallsign.equals(expectedCallsign, ignoreCase = true)
+            ) {
+                throw com.nrlptt.pttapp.network.NrlApiException(
+                    "设备令牌所属呼号（$resolvedCallsign）与当前登录呼号（$expectedCallsign）不一致",
+                    authenticationFailed = true,
+                )
+            }
+            val list = runCatching { api.groups(server) }.getOrDefault(emptyList())
+            val callsign = resolvedCallsign.ifBlank { _state.value.callsign }
+            val dev = runCatching { api.device(server, callsign, com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID) }.getOrNull()
+            Triple(info, list, dev)
+        }
+        repositories.settings.saveToken(host, trimmedToken)
+        val resolvedUsername = user.optString("username").ifBlank { user.optString("callsign") }
+        val savedGroup = _state.value.currentGroup
+        val deviceGroup = currentDevice?.let { resolveGroupForId(server, it.groupId, groups) }
+        update {
+            it.copy(
+                isLoggedIn = true,
+                isGuestMode = false,
+                isLoggingIn = false,
+                username = resolvedUsername.ifBlank { it.username },
+                isAdmin = isAdminUser(user),
+                callsign = user.optString("callsign").ifBlank { it.callsign },
+                ssid = com.nrlptt.pttapp.protocol.Nrl21Protocol.DEFAULT_SSID,
+                dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
+                mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
+                groups = groups.ifEmpty { it.groups },
+                currentGroup = deviceGroup ?: groups.firstOrNull { g -> g.id == savedGroup?.id } ?: groups.firstOrNull() ?: it.currentGroup,
+                savedLoginHosts = it.savedLoginHosts + host.trim().lowercase(),
+                connectionStatus = ConnectionStatus.DISCONNECTED,
+                errorMessage = null,
+            )
+        }
+        repositories.settings.save(_state.value)
+        loadMyDevices()
+        connectCurrentNetwork()
+    }
+
+    private fun loginWithLongToken(rawToken: String) {
+        if (!_state.value.hasAcceptedLegal) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请先同意用户协议和隐私政策")
+            return
+        }
+        if (!_state.value.oidcTokenLoginEnabled) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("当前服务器不支持长期令牌登录")
+            return
+        }
+        val trimmed = rawToken.trim()
+        val prefix = com.nrlptt.pttapp.network.fmo.FmoActivation.LONG_TOKEN_PREFIX
+        if (!trimmed.startsWith(prefix) || trimmed.length <= prefix.length) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请输入以 $prefix 开头的 HAM ID 长期令牌")
+            return
+        }
+        completeOidcToken(trimmed, loginLabel = "长期令牌")
+    }
+
+    private fun loginWithDeviceMac(hamIdUsername: String, hamIdPassword: String) {
+        if (!_state.value.hasAcceptedLegal) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请先同意用户协议和隐私政策")
+            return
+        }
+        if (!_state.value.oidcTokenLoginEnabled) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("当前服务器不支持 MAC 设备绑定登录")
+            return
+        }
+        val server = _state.value.selectedServer
+        if (!server.apiUrl.startsWith("http://") && !server.apiUrl.startsWith("https://")) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("服务器地址无效")
+            return
+        }
+        val trimmedUser = hamIdUsername.trim()
+        if (trimmedUser.isNotEmpty() && hamIdPassword.isEmpty()) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请输入 HAM ID 密码")
+            return
+        }
+        if (trimmedUser.isEmpty() && hamIdPassword.isNotEmpty()) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请输入 HAM ID 呼号或手机号")
+            return
+        }
+        val withCredentials = trimmedUser.isNotEmpty() && hamIdPassword.isNotEmpty()
+        val issuer = _state.value.oidcIssuer.trim().trimEnd('/')
+            .ifBlank { com.nrlptt.pttapp.network.fmo.FmoActivation.DEFAULT_BASE_URL }
+
+        update { it.copy(isLoggingIn = true, connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
+        loginJob?.cancel()
+        loginJob = viewModelScope.launch {
+            val app = getApplication<Application>() as NrlApplication
+            try {
+                val mac = kotlinx.coroutines.withContext(Dispatchers.IO) { app.fmoActivationClient.deviceMacHex() }
+                update { if (it.deviceMac == mac) it else it.copy(deviceMac = mac) }
+
+                var bindToken: String? = null
+                var expectedCallsign = ""
+                if (withCredentials) {
+                    val hamIdLogin = kotlinx.coroutines.withTimeout(15_000L) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            app.fmoActivationClient.loginHamId(trimmedUser, hamIdPassword, issuer)
+                        }
+                    }
+                    bindToken = hamIdLogin.token
+                    expectedCallsign = hamIdLogin.callsign
+                }
+
+                val cachedToken = kotlinx.coroutines.withContext(Dispatchers.IO) { app.loadHamIdDeviceToken(issuer) }
+                if (!cachedToken.isNullOrBlank()) {
+                    try {
+                        authenticateAndApplyToken(server, cachedToken, expectedCallsign = expectedCallsign)
+                        return@launch
+                    } catch (authError: com.nrlptt.pttapp.network.NrlApiException) {
+                        if (!authError.authenticationFailed) throw authError
+                        api.clearToken()
+                        kotlinx.coroutines.withContext(Dispatchers.IO) { app.clearHamIdDeviceToken(issuer) }
+                    }
+                }
+
+                val versionName = runCatching {
+                    app.packageManager.getPackageInfo(app.packageName, 0).versionName
+                }.getOrNull().orEmpty().ifBlank { "0.0.0" }
+                val activation = kotlinx.coroutines.withTimeout(15_000L) {
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        app.fmoActivationClient.activateDeviceForApiToken(
+                            nowSeconds = System.currentTimeMillis() / 1000,
+                            baseUrl = issuer,
+                            bindToken = bindToken,
+                            firmwareVersion = versionName,
+                        )
+                    }
+                }
+                val issuedToken = activation.apiToken
+                if (issuedToken.isNullOrBlank()) {
+                    api.clearToken()
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                    showError("设备（${activation.mac}）已签发过长期令牌，平台仅首次激活返回明文。请前往 $issuer 「API 令牌」吊销该设备旧令牌后重试，或改用手动长期令牌登录。")
+                    return@launch
+                }
+                kotlinx.coroutines.withContext(Dispatchers.IO) { app.saveHamIdDeviceToken(issuer, issuedToken) }
+                authenticateAndApplyToken(server, issuedToken, expectedCallsign = expectedCallsign)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                    api.clearToken()
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                    showError("MAC 设备登录超时，请检查网络连接")
+                } else {
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+                    throw error
+                }
+            } catch (error: Exception) {
+                api.clearToken()
+                update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                showError(error.message?.ifBlank { null } ?: "MAC 设备登录失败")
             }
         }
     }

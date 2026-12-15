@@ -73,4 +73,13 @@ class NrlApiParserTest {
         assertEquals(1, group.onlineCount)
         assertEquals(2, group.deviceCount)
     }
+
+    @Test
+    fun marksTokenFailureCodeAsAuthenticationFailed() {
+        val err = runCatching {
+            NrlApiParser.check(JSONObject("""{"code":50008,"message":"令牌错误"}"""))
+        }.exceptionOrNull() as NrlApiException
+        assertEquals(true, err.authenticationFailed)
+        assertEquals("令牌错误", err.message)
+    }
 }

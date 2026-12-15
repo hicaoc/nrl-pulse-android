@@ -116,7 +116,37 @@ class NrlApplication : Application() {
         FmoActivationClient(
             fmoCertificateStore,
             KeystoreFmoSecretStorage(fmoSecretStore, "fmo/deviceId", "id"),
+            onApiTokenIssued = { issuer, token -> saveHamIdDeviceToken(issuer, token) },
         )
+    }
+
+    fun loadHamIdDeviceToken(issuer: String): String? = runCatching {
+        fmoSecretStore.get(HAMID_DEVICE_TOKEN_NAMESPACE, normalizeIssuerKey(issuer))
+            ?.toString(Charsets.UTF_8)
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+    }.getOrNull()
+
+    fun saveHamIdDeviceToken(issuer: String, token: String) {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) return
+        runCatching {
+            fmoSecretStore.put(HAMID_DEVICE_TOKEN_NAMESPACE, normalizeIssuerKey(issuer), trimmed.toByteArray(Charsets.UTF_8))
+        }
+    }
+
+    fun clearHamIdDeviceToken(issuer: String) {
+        runCatching {
+            fmoSecretStore.delete(HAMID_DEVICE_TOKEN_NAMESPACE, normalizeIssuerKey(issuer))
+        }
+    }
+
+    private fun normalizeIssuerKey(issuer: String): String =
+        issuer.trim().trimEnd('/').lowercase(java.util.Locale.ROOT)
+            .ifBlank { com.nrlptt.pttapp.network.fmo.FmoActivation.DEFAULT_BASE_URL }
+
+    private companion object {
+        const val HAMID_DEVICE_TOKEN_NAMESPACE = "hamid/deviceToken"
     }
     val fmoActivationFlow by lazy {
         FmoActivationFlow(fmoAuthentication) { token ->

@@ -54,6 +54,12 @@ class ServerAndAuthStateTest {
         assertTrue(state.isGuestMode)
         state = AppStateReducer.reduce(state, AppAction.Login("user", "password", true))
         assertTrue(state.isLoggingIn)
+        state = AppStateReducer.reduce(state.copy(isLoggingIn = false, errorMessage = "old"), AppAction.LoginWithLongToken("hamid_pat_123"))
+        assertTrue(state.isLoggingIn)
+        assertNull(state.errorMessage)
+        state = AppStateReducer.reduce(state.copy(isLoggingIn = false, errorMessage = "old"), AppAction.LoginWithDeviceMac("BG1ABC", "secret"))
+        assertTrue(state.isLoggingIn)
+        assertNull(state.errorMessage)
         state = AppStateReducer.reduce(state, AppAction.RefreshServers)
         assertTrue(state.isLoadingServers)
     }

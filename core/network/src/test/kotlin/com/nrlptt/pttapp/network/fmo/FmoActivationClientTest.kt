@@ -164,6 +164,63 @@ class FmoActivationClientTest {
         assertEquals(31, secrets.savedData!!.size)
     }
 
+    @Test fun activateDeviceForApiTokenWorksWithoutBindTokenAndPersistsIssuedToken() = runTest {
+        val secrets = MemoryFmoSecretStorage().apply { save(ByteArray(32) { it.toByte() }) }
+        val identifiers = MemoryFmoSecretStorage().apply { save(byteArrayOf(0xd0.toByte(), 0xcf.toByte(), 0x13, 0x51, 0x0c, 0x4c)) }
+        val store = FmoCertificateStore(Files.createTempDirectory("fmo-device-token").toFile(), secrets)
+        val transport = FakeTransport()
+        val issuedCallbacks = mutableListOf<Pair<String, String>>()
+        val client = FmoActivationClient(store, identifiers, transport, onApiTokenIssued = { url, token -> issuedCallbacks += url to token })
+        transport.activationData = JSONObject()
+            .put("result", "ok")
+            .put("code", 0)
+            .put("apiTokenIssued", true)
+            .put("apiToken", "hamid_pat_device123")
+            .put("certPackage", JSONObject().put("userCert", JSONObject().put("subject", JSONObject().put("callsign", "bg1abc"))))
+            .toString()
+            .toByteArray()
+
+        val result = client.activateDeviceForApiToken(1500, baseUrl = "https://id.example/", firmwareVersion = "3.4.0")
+        assertEquals("D0CF13510C4C", result.mac)
+        assertEquals("BG1ABC", result.callsign)
+        assertTrue(result.apiTokenIssued)
+        assertEquals("hamid_pat_device123", result.apiToken)
+        assertEquals(listOf("https://id.example/api/device/activate"), transport.requests.map { it.url })
+        assertNull(transport.requests.single().headers["Authorization"])
+        assertNull(transport.requests.single().headers["x-token"])
+        assertEquals(listOf("https://id.example" to "hamid_pat_device123"), issuedCallbacks)
+    }
+
+    @Test fun activateDeviceForApiTokenWithBindTokenAndAlreadyIssuedHandling() = runTest {
+        val fixture = clientWithKey()
+        fixture.transport.activationData = JSONObject()
+            .put("result", "ok")
+            .put("code", 0)
+            .put("apiTokenIssued", false)
+            .toString()
+            .toByteArray()
+
+        val result = fixture.client.activateDeviceForApiToken(1500, baseUrl = "https://id.example", bindToken = "hamid-jwt", firmwareVersion = "3.4.0")
+        assertEquals(listOf("https://id.example/api/account/devices/bind", "https://id.example/api/device/activate"), fixture.transport.requests.map { it.url })
+        assertEquals("Bearer hamid-jwt", fixture.transport.requests[0].headers["Authorization"])
+        assertFalse(result.apiTokenIssued)
+        assertNull(result.apiToken)
+    }
+
+    @Test fun loginHamIdReturnsTokenAndUppercaseCallsign() = runTest {
+        val fixture = clientWithKey()
+        fixture.transport.loginData = JSONObject()
+            .put("token", "session-jwt")
+            .put("user", JSONObject().put("callsign", "bh4rpn"))
+            .toString()
+            .toByteArray()
+
+        val login = fixture.client.loginHamId("bh4rpn", "secret123", "https://id.example/")
+        assertEquals("session-jwt", login.token)
+        assertEquals("BH4RPN", login.callsign)
+        assertEquals("https://id.example/api/auth/login", fixture.transport.requests.single().url)
+    }
+
     private data class Fixture(val client: FmoActivationClient, val store: FmoCertificateStore, val transport: FakeTransport)
     private fun clientWithKey(withSeed: Boolean = true): Fixture {
         val secrets = MemoryFmoSecretStorage()
@@ -196,6 +253,8 @@ class FmoActivationClientTest {
 
 private class FakeTransport : FmoHttpTransport {
     val requests = mutableListOf<FmoHttpRequest>()
+    var loginData = "{}".toByteArray()
+    var loginStatus = 200
     var bindData = "{}".toByteArray()
     var bindStatus = 200
     var activationData = ByteArray(0)
@@ -205,6 +264,7 @@ private class FakeTransport : FmoHttpTransport {
     override suspend fun execute(request: FmoHttpRequest): FmoHttpResponse {
         requests += request
         return when {
+            request.url.endsWith("/api/auth/login") -> FmoHttpResponse(loginStatus, loginData)
             request.url.endsWith("/api/account/devices/bind") -> FmoHttpResponse(bindStatus, bindData)
             request.url.endsWith("/api/device/activate") -> FmoHttpResponse(activationStatus, activationData)
             else -> FmoHttpResponse(rootStatus, rootData)
