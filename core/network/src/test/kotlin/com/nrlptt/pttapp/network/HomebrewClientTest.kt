@@ -454,18 +454,33 @@ internal class FakeFactory : HomebrewTransportFactory {
 }
 
 internal class FakeTransport : HomebrewTransport {
+    private val lock = Any()
     private var handler: ((HomebrewTransportEvent) -> Unit)? = null
+    private val pending = mutableListOf<HomebrewTransportEvent>()
     val sent = CopyOnWriteArrayList<ByteArray>()
     @Volatile var cancelled = false
     @Volatile var onSend: (() -> Unit)? = null
-    override fun start(handler: (HomebrewTransportEvent) -> Unit) { this.handler = handler }
+    override fun start(handler: (HomebrewTransportEvent) -> Unit) {
+        val toDeliver = synchronized(lock) {
+            this.handler = handler
+            pending.toList().also { pending.clear() }
+        }
+        toDeliver.forEach(handler)
+    }
     override fun send(data: ByteArray): Boolean {
         onSend?.invoke()
         sent += data.copyOf()
         return true
     }
     override fun cancel() { cancelled = true }
-    fun emit(event: HomebrewTransportEvent) { handler?.invoke(event) }
+    fun emit(event: HomebrewTransportEvent) {
+        val target = synchronized(lock) {
+            val h = handler
+            if (h == null) pending += event
+            h
+        }
+        target?.invoke(event)
+    }
     fun receive(data: ByteArray) = emit(HomebrewTransportEvent.Received(data))
 }
 

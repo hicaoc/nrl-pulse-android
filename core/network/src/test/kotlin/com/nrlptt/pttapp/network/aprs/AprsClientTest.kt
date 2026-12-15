@@ -81,12 +81,27 @@ private class FakeAprsFactory : AprsTransportFactory {
     override fun create(host: String, port: Int): AprsTransport = FakeAprsTransport(port).also(connections::add)
 }
 private class FakeAprsTransport(val port: Int) : AprsTransport {
+    private val lock = Any()
     private var handler: ((AprsTransportEvent) -> Unit)? = null
+    private val pending = mutableListOf<AprsTransportEvent>()
     val sent = CopyOnWriteArrayList<ByteArray>()
-    override fun start(handler: (AprsTransportEvent) -> Unit) { this.handler = handler }
+    override fun start(handler: (AprsTransportEvent) -> Unit) {
+        val toDeliver = synchronized(lock) {
+            this.handler = handler
+            pending.toList().also { pending.clear() }
+        }
+        toDeliver.forEach(handler)
+    }
     override fun send(data: ByteArray): Boolean { sent += data; return true }
     override fun cancel() = Unit
-    fun emit(event: AprsTransportEvent) { handler?.invoke(event) }
+    fun emit(event: AprsTransportEvent) {
+        val target = synchronized(lock) {
+            val h = handler
+            if (h == null) pending += event
+            h
+        }
+        target?.invoke(event)
+    }
     fun receive(text: String) = receiveBytes(text.toByteArray())
     fun receiveBytes(data: ByteArray) { emit(AprsTransportEvent.Received(data)) }
 }

@@ -44,11 +44,26 @@ private class BeaconFactory : AprsTransportFactory {
     override fun create(host: String, port: Int): AprsTransport = BeaconTransport().also(transports::add)
 }
 private class BeaconTransport : AprsTransport {
+    private val lock = Any()
     private var handler: ((AprsTransportEvent) -> Unit)? = null
+    private val pending = mutableListOf<AprsTransportEvent>()
     val sent = CopyOnWriteArrayList<ByteArray>()
-    override fun start(handler: (AprsTransportEvent) -> Unit) { this.handler = handler }
+    override fun start(handler: (AprsTransportEvent) -> Unit) {
+        val toDeliver = synchronized(lock) {
+            this.handler = handler
+            pending.toList().also { pending.clear() }
+        }
+        toDeliver.forEach(handler)
+    }
     override fun send(data: ByteArray): Boolean { sent += data; return true }
     override fun cancel() = Unit
-    fun emit(event: AprsTransportEvent) { handler?.invoke(event) }
+    fun emit(event: AprsTransportEvent) {
+        val target = synchronized(lock) {
+            val h = handler
+            if (h == null) pending += event
+            h
+        }
+        target?.invoke(event)
+    }
     fun receive(text: String) = emit(AprsTransportEvent.Received(text.toByteArray()))
 }

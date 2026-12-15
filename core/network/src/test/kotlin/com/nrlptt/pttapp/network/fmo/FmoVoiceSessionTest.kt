@@ -154,14 +154,27 @@ private class VoiceFakeFactory : MqttTransportFactory {
     override fun create(host: String, port: Int, tls: Boolean): MqttTransport = VoiceFakeTransport().also(transports::add)
 }
 private class VoiceFakeTransport : MqttTransport {
+    private val lock = Any()
     private var handler: ((MqttTransportEvent) -> Unit)? = null
+    private val pending = mutableListOf<MqttTransportEvent>()
     val sent = CopyOnWriteArrayList<ByteArray>()
     override fun start(handler: (MqttTransportEvent) -> Unit) {
-        this.handler = handler
+        val toDeliver = synchronized(lock) {
+            this.handler = handler
+            pending.toList().also { pending.clear() }
+        }
         handler(MqttTransportEvent.Ready)
+        toDeliver.forEach(handler)
     }
     override fun send(data: ByteArray): Boolean { sent += data.copyOf(); return true }
     override fun cancel() = Unit
-    fun emit(event: MqttTransportEvent) { handler?.invoke(event) }
+    fun emit(event: MqttTransportEvent) {
+        val target = synchronized(lock) {
+            val h = handler
+            if (h == null) pending += event
+            h
+        }
+        target?.invoke(event)
+    }
     fun receive(data: ByteArray) = emit(MqttTransportEvent.Received(data))
 }
