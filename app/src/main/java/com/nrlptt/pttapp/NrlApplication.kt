@@ -171,19 +171,21 @@ class NrlApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashLogger()
-        runCatching { Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE)) }
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { Configuration.getInstance().load(this@NrlApplication, getSharedPreferences("osmdroid", MODE_PRIVATE)) }
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    FcmTokenStore(this@NrlApplication).token = token
+                    FcmTokenBus.tokens.tryEmit(token)
+                }
+            }
+        }
         applicationScope.launch {
             SessionRestoreBus.requests.collect { request ->
                 runCatching {
                     val controller = mainViewModel
                     if (request != null) controller.handleSystemPttRequest(request)
                 }.onFailure { android.util.Log.e("NrlApplication", "SessionRestoreBus handler failed", it) }
-            }
-        }
-        runCatching {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                FcmTokenStore(this).token = token
-                FcmTokenBus.tokens.tryEmit(token)
             }
         }
     }

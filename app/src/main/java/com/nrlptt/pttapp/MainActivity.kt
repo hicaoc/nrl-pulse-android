@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_NRL)
         super.onCreate(savedInstanceState)
         runCatching { enableEdgeToEdge() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

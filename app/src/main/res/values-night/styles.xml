@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NRL" parent="android:Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#0D1117</item>
+        <item name="android:navigationBarColor">#0D1117</item>
+        <item name="android:windowBackground">#0D1117</item>
+        <item name="android:colorAccent">#0A84FF</item>
+    </style>
+
+    <style name="Theme.NRL.Splash" parent="Theme.NRL">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+</resources>

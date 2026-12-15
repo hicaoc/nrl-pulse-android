@@ -18,14 +18,38 @@ import com.nrlptt.pttapp.security.KeystoreAesGcmSecretStore
 import com.nrlptt.pttapp.security.SecretStore
 import com.nrlptt.pttapp.security.ServerCredentialStore
 
+data class SettingsSecrets(
+    val dmrPassword: String,
+    val savedPassword: String,
+    val token: String?,
+)
+
 class SettingsStore(context: Context, private val secrets: SecretStore = KeystoreAesGcmSecretStore(context)) {
     private val preferences = context.getSharedPreferences("nrl_settings", Context.MODE_PRIVATE)
     private val credentials = ServerCredentialStore(secrets)
 
     init { migrateLegacySecrets() }
 
+    /**
+     * Loads UI-visible preferences purely from SharedPreferences without touching Android Keystore,
+     * so cold start can render the first frame immediately without Binder/TEE latency.
+     */
+    fun loadFast(): AppUiState = loadInternal(includeSecrets = false)
+
     fun load(): AppUiState {
         migrateLegacySecrets()
+        return loadInternal(includeSecrets = true)
+    }
+
+    fun loadSecrets(host: String): SettingsSecrets {
+        migrateLegacySecrets()
+        val dmrPassword = runCatching { secrets.get(DMR_NAMESPACE, "password")?.toString(Charsets.UTF_8) }.getOrNull() ?: "mmdvm"
+        val savedPassword = runCatching { credentials.password(host) }.getOrNull().orEmpty()
+        val token = runCatching { credentials.token(host) }.getOrNull()
+        return SettingsSecrets(dmrPassword = dmrPassword, savedPassword = savedPassword, token = token)
+    }
+
+    private fun loadInternal(includeSecrets: Boolean): AppUiState {
         val defaults = AppUiState()
         val host = preferences.getString("host", defaults.selectedServer.udpHost)!!
         val api = preferences.getString("api", defaults.selectedServer.apiUrl)!!
@@ -37,7 +61,11 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
         val network = runCatching { NetworkMode.valueOf(preferences.getString("network", "NRL")!!) }.getOrDefault(NetworkMode.NRL)
         val style = runCatching { VoiceStyle.valueOf(preferences.getString("voice_style", "RADIO")!!) }.getOrDefault(VoiceStyle.RADIO)
         val codec = runCatching { AudioCodec.valueOf(preferences.getString("codec", "G711")!!) }.getOrDefault(AudioCodec.G711)
-        val dmrPassword = runCatching { secrets.get(DMR_NAMESPACE, "password")?.toString(Charsets.UTF_8) }.getOrNull() ?: "mmdvm"
+        val dmrPassword = if (includeSecrets) {
+            runCatching { secrets.get(DMR_NAMESPACE, "password")?.toString(Charsets.UTF_8) }.getOrNull() ?: "mmdvm"
+        } else {
+            "mmdvm"
+        }
         val legacyDmr = DmrConfiguration(
             callsign = preferences.getString("dmr_callsign", "N0CALL")!!,
             dmrId = preferences.getInt("dmr_id", 0),
@@ -75,7 +103,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             mdcIdentity = preferences.getString("mdc_identity", "")!!,
             isGuestMode = preferences.getBoolean("guest", false),
             savedLoginHosts = preferences.getStringSet("saved_login_hosts", emptySet()) ?: emptySet(),
-            savedPassword = runCatching { credentials.password(host) }.getOrNull().orEmpty(),
+            savedPassword = if (includeSecrets) runCatching { credentials.password(host) }.getOrNull().orEmpty() else "",
             draftMessage = preferences.getString("draft_message", "")!!,
             voiceStyle = style,
             pttEffect = PttEffectType.fromRaw(preferences.getString("ptt_effect_type", null)),
@@ -192,6 +220,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
     private fun migrateLegacySecrets() {
         runCatching {
             val snapshot = preferences.all
+            var migrated = false
             val editor = preferences.edit()
             snapshot.forEach { (key, value) ->
                 val secret = value as? String ?: return@forEach
@@ -199,19 +228,22 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
                     key.startsWith("token_") -> {
                         credentials.saveToken(key.removePrefix("token_"), secret)
                         editor.remove(key)
+                        migrated = true
                     }
                     key.startsWith("password_") -> {
                         val host = key.removePrefix("password_")
                         credentials.saveLogin(host, preferences.getString("username", "").orEmpty(), secret, secret.isNotEmpty())
                         editor.remove(key)
+                        migrated = true
                     }
                     key == "dmr_password" -> {
                         secrets.put(DMR_NAMESPACE, "password", secret.toByteArray())
                         editor.remove(key)
+                        migrated = true
                     }
                 }
             }
-            editor.commit()
+            if (migrated) editor.commit()
         }
     }
 

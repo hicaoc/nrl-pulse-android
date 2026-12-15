@@ -40,6 +40,18 @@ data class ServerProfile(
 fun ServerProfile.displayName(defaultLabel: String): String =
     if (!isCustom && (name == "选择服务器" || name == "Select Server")) defaultLabel else name
 
+fun ServerProfile.hasSelectedServer(): Boolean =
+    udpHost.isNotBlank() &&
+        (isCustom || (id != "default" && name.isNotBlank() && name != "选择服务器" && name != "Select Server"))
+
+fun AppUiState.shouldShowTopLoginButton(): Boolean {
+    if (selectedNetwork != NetworkMode.NRL) return false
+    if (!selectedServer.hasSelectedServer()) return false
+    if (isLoggedIn) return false
+    val hostKey = selectedServer.udpHost.trim().lowercase()
+    return hostKey !in savedLoginHosts
+}
+
 fun customServer(id: String?, name: String, host: String, port: String, apiUrl: String): ServerProfile? {
     val normalizedHost = host.trim()
     val udpPort = port.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null

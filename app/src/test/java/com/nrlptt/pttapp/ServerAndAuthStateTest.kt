@@ -6,6 +6,8 @@ import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.ServerProfile
 import com.nrlptt.pttapp.model.customServer
 import com.nrlptt.pttapp.model.displayName
+import com.nrlptt.pttapp.model.hasSelectedServer
+import com.nrlptt.pttapp.model.shouldShowTopLoginButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,5 +67,33 @@ class ServerAndAuthStateTest {
         assertNull(state.errorMessage)
         state = AppStateReducer.reduce(state, AppAction.RefreshServers)
         assertTrue(state.isLoadingServers)
+    }
+
+    @Test fun topLoginButtonHiddenWithoutServerOrWhenServerLoggedIn() {
+        val unselectedDefault = AppUiState()
+        assertFalse(unselectedDefault.selectedServer.hasSelectedServer())
+        assertFalse(unselectedDefault.shouldShowTopLoginButton())
+
+        val unselectedLoadedFromPrefs = AppUiState(
+            selectedServer = ServerProfile(id = "nrl.xzfer.com:60050", name = "选择服务器", udpHost = "nrl.xzfer.com"),
+        )
+        assertFalse(unselectedLoadedFromPrefs.selectedServer.hasSelectedServer())
+        assertFalse(unselectedLoadedFromPrefs.shouldShowTopLoginButton())
+
+        val selectedUnlogged = AppUiState(
+            selectedServer = ServerProfile(id = "nrl.example:60050", name = "NRL 主服", udpHost = "nrl.example"),
+            isLoggedIn = false,
+        )
+        assertTrue(selectedUnlogged.selectedServer.hasSelectedServer())
+        assertTrue(selectedUnlogged.shouldShowTopLoginButton())
+
+        assertFalse(selectedUnlogged.copy(isLoggedIn = true).shouldShowTopLoginButton())
+        assertFalse(selectedUnlogged.copy(savedLoginHosts = setOf("nrl.example")).shouldShowTopLoginButton())
+
+        val customUnlogged = AppUiState(
+            selectedServer = customServer(null, "My Server", "127.0.0.1", "60050", "http://127.0.0.1:8080")!!,
+        )
+        assertTrue(customUnlogged.shouldShowTopLoginButton())
+        assertFalse(customUnlogged.copy(savedLoginHosts = setOf("127.0.0.1")).shouldShowTopLoginButton())
     }
 }

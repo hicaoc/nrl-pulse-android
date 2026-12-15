@@ -83,6 +83,9 @@ class NrlAppFlowTest {
 
     @Test fun loginConsentOidcAndSavedCredentialsAreInteractive() {
         val state = mutableStateOf(AppUiState(
+            selectedServer = com.nrlptt.pttapp.model.ServerProfile(
+                id = "nrl.example:60050", name = "NRL Demo", apiUrl = "https://nrl.example", udpHost = "nrl.example",
+            ),
             username = "saved-user", savedPassword = "saved-secret",
             oidcEnabled = true, oidcButtonName = "NRL SSO",
         ))
@@ -134,7 +137,12 @@ class NrlAppFlowTest {
     }
 
     @Test fun englishLoginUsesLocalizedActions() {
-        val english = mutableStateOf(AppUiState(oidcEnabled = true, oidcButtonName = "NRL SSO", username = "user", savedPassword = "password"))
+        val english = mutableStateOf(AppUiState(
+            selectedServer = com.nrlptt.pttapp.model.ServerProfile(
+                id = "nrl.example:60050", name = "NRL Demo", apiUrl = "https://nrl.example", udpHost = "nrl.example",
+            ),
+            oidcEnabled = true, oidcButtonName = "NRL SSO", username = "user", savedPassword = "password",
+        ))
         setLocalizedContent(english, "english")
         composeRule.onNodeWithContentDescription("Sign In").performClick()
         composeRule.onNodeWithTag("local-auth-tab").performClick()

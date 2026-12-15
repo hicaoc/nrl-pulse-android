@@ -169,7 +169,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val api = NrlApi()
     private val udp = NrlUdpClient()
     private val nrlSession = NrlSession(udp)
-    private val monitor = (application as NrlApplication).callsMonitor
+    private val monitorDelegate = lazy { (application as NrlApplication).callsMonitor }
+    private val monitor by monitorDelegate
     private val monitorTracker = MonitorRoomTracker()
     private val homebrew = HomebrewClient()
     private val homebrewNetworkMonitor = HomebrewNetworkMonitor(application, homebrew)
@@ -233,9 +234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var yaesuSavedCodec: AudioCodec? = null
     private val wearBridge = WearBridge(application)
     private var wearTxJob: Job? = null
-    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false).also {
-        (application as NrlApplication).audioRoutes.ensureApplied()
-    }
+    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false)
     private val receiver = NrlAudioReceiver(
         sink = { samples, rate ->
             WearAudioBus.playback?.invoke(samples)
@@ -287,7 +286,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         override suspend fun join(channel: ChannelDescriptor) { sessionStore.save(channel) }
     }, viewModelScope)
 
-    private val _state = MutableStateFlow(repositories.settings.load().copy(
+    private val _state = MutableStateFlow(repositories.settings.loadFast().copy(
         isRestoring = true,
         pttKeyBinding = pttKeyStore.load(),
         softwarePttEnabled = pttKeyStore.isSoftwarePttEnabled(),
@@ -381,48 +380,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val initial = _state.value
-        _state.value = initial.copy(
-            records = repositories.history.loadRecords(),
-            messages = repositories.history.loadMessages(),
-            tailTones = repositories.tones.load(),
-            servers = repositories.customServers.load(),
-            hasAcceptedLegal = repositories.authStorage.isConsentAccepted(),
-        )
-        val storedToken = repositories.settings.token(initial.selectedServer.udpHost)
-        val validToken = storedToken?.takeUnless(NrlAccessToken::isExpired)
-        if (storedToken != null && validToken == null) repositories.settings.saveToken(initial.selectedServer.udpHost, null)
-        api.restoreToken(validToken)
-        if (validToken != null && !initial.isGuestMode) _state.value = _state.value.copy(isLoggedIn = true)
         audio.microphoneGain = initial.microphoneVolume
-        update { it.copy(locationSettings = repositories.locationSettings.load(), locationSharing = repositories.locationSettings.load().sharingEnabled, nrlAprsSettings = repositories.locationSettings.loadNrlAprs()) }
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                repositories.location.pruneExpired()
-                val peers = repositories.location.loadPeers()
-                val tracks = repositories.location.loadTracks()
-                update { it.copy(peers = (it.peers + peers).distinctBy { peer -> peer.id }, tracks = tracks) }
-            }.onFailure { android.util.Log.w("NRL", "Failed to load persisted APRS peers", it) }
-        }
-        syncFmoState()
-        val radioIds = (application as NrlApplication).radioIds
-        update { it.copy(radioIdSourceUrl = radioIds.sourceURLString) }
-        viewModelScope.launch {
-            radioIds.status.collect { status ->
-                update {
-                    it.copy(
-                        radioIdLastUpdated = status.lastUpdated,
-                        radioIdRecordCount = status.recordCount,
-                        isUpdatingRadioId = status.isUpdating,
-                        radioIdLastError = status.lastError,
-                        radioIdSourceUrl = radioIds.sourceURLString,
-                    )
-                }
-            }
-        }
         viewModelScope.launch {
             yaesu.state.collect { radio -> update { it.copy(yaesu = radio) } }
         }
-        update { it.copy(yaesuFavorites = yaesuFavoriteStore.load()) }
         viewModelScope.launch {
             WearAudioBus.commands.collect { start ->
                 runCatching {
@@ -455,12 +416,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .onFailure { android.util.Log.w("NRL", "System PTT request failed", it) }
             }
         }
-        hyteraPdc.start()
         viewModelScope.launch {
             FcmTokenBus.tokens.collect { token -> syncPushRegistration(token) }
         }
-        val fcmToken = FcmTokenStore(application).token
-        if (fcmToken.isNotBlank()) syncPushRegistration(fcmToken)
         viewModelScope.launch {
             localDiscovery.discovered.collect { devices -> update { it.copy(localDevices = devices) } }
         }
@@ -503,28 +461,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            monitor.audio.collect { samples ->
-                val current = _state.value
-                if (current.selectedNetwork == NetworkMode.NRL && current.activeSpeaker == null) {
-                    runCatching { audio.playTone(samples, 8000) }
-                }
-            }
-        }
-        viewModelScope.launch {
-            monitor.state.collect { monitorState ->
-                val current = _state.value
-                val selectedRoom = current.currentGroup?.let { group -> monitorState.rooms.values.firstOrNull { it.roomId == group.id } }
-                if (current.selectedNetwork == NetworkMode.NRL && selectedRoom != null && selectedRoom.roomKey !in monitorState.subscriptions) {
-                    monitor.subscribe(listOf(selectedRoom.roomKey))
-                }
-                monitorTracker.update(monitorState.rooms.values.toList(), System.currentTimeMillis())
-                update { state -> mergeMonitorState(state, monitorState) }
-            }
-        }
-        viewModelScope.launch {
             while (isActive) {
                 delay(1000)
-                monitorTracker.update(monitor.state.value.rooms.values.toList(), System.currentTimeMillis())
+                if (monitorDelegate.isInitialized()) {
+                    monitorTracker.update(monitor.state.value.rooms.values.toList(), System.currentTimeMillis())
+                }
                 conferenceAudio.prune(System.currentTimeMillis())
                 val activeIds = monitorTracker.slots().map { it.roomId }
                 if (_state.value.activeRoomIds != activeIds) update { it.copy(activeRoomIds = activeIds) }
@@ -553,65 +494,178 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 delay(20)
             }
         }
-        refreshServers()
-        refreshOidcConfiguration()
+        // Hydrate Room, Keystore secrets, audio routing, OkHttp monitors, and FMO identity off the main thread
+        // so the first Compose UI frame renders immediately without a blank white screen.
         viewModelScope.launch(Dispatchers.IO) {
-            val mac = runCatching { (application as NrlApplication).fmoActivationClient.deviceMacHex() }.getOrDefault("")
+            val app = application as NrlApplication
+            val secrets = runCatching { repositories.settings.loadSecrets(initial.selectedServer.udpHost) }.getOrNull()
+            val storedToken = secrets?.token
+            val validToken = storedToken?.takeUnless(NrlAccessToken::isExpired)
+            if (storedToken != null && validToken == null) {
+                repositories.settings.saveToken(initial.selectedServer.udpHost, null)
+            }
+            val records = repositories.history.loadRecords()
+            val messages = repositories.history.loadMessages()
+            val tailTones = repositories.tones.load()
+            val customServers = repositories.customServers.load()
+            val hasAcceptedLegal = runCatching { repositories.authStorage.isConsentAccepted() }.getOrDefault(false)
+            val locSettings = runCatching { repositories.locationSettings.load() }.getOrDefault(initial.locationSettings)
+            val aprsSettings = runCatching { repositories.locationSettings.loadNrlAprs() }.getOrDefault(initial.nrlAprsSettings)
+            val yaesuFavorites = runCatching { yaesuFavoriteStore.load() }.getOrDefault(emptyList())
+            val persistedFmoServers = runCatching { fmoServerDirectory.load(fmoDirectoryStore.load()) }.getOrDefault(emptyList())
+            val uiPersistedFmo = persistedFmoServers.map { it.toUiModel() }
+
+            val stillSameStartupServer = _state.value.selectedServer.id == initial.selectedServer.id && !_state.value.isLoggingIn
+            if (stillSameStartupServer && validToken != null) {
+                api.restoreToken(validToken)
+            }
+            update { state ->
+                val sameServer = state.selectedServer.id == initial.selectedServer.id && !state.isLoggingIn
+                val mergedDmr = if (secrets != null && state.dmr.password == "mmdvm") {
+                    state.dmr.copy(password = secrets.dmrPassword)
+                } else state.dmr
+                val mergedSavedPassword = if (sameServer && state.savedPassword.isEmpty() && secrets != null) {
+                    secrets.savedPassword
+                } else state.savedPassword
+                val mergedLoggedIn = if (sameServer && validToken != null && !state.isGuestMode) true else state.isLoggedIn
+                val selectedFmo = if (uiPersistedFmo.isNotEmpty()) {
+                    uiPersistedFmo.firstOrNull { it.id == state.fmoServer.id } ?: uiPersistedFmo.first()
+                } else state.fmoServer
+                state.copy(
+                    records = (records + state.records).distinctBy { it.id },
+                    messages = (messages + state.messages).distinctBy { it.id },
+                    tailTones = if (state.tailTones.isEmpty()) tailTones else state.tailTones,
+                    servers = (state.servers + customServers).distinctBy { it.id },
+                    hasAcceptedLegal = state.hasAcceptedLegal || hasAcceptedLegal,
+                    dmr = mergedDmr,
+                    savedPassword = mergedSavedPassword,
+                    isLoggedIn = mergedLoggedIn,
+                    locationSettings = locSettings,
+                    locationSharing = locSettings.sharingEnabled,
+                    nrlAprsSettings = aprsSettings,
+                    yaesuFavorites = yaesuFavorites,
+                    fmoServers = if (uiPersistedFmo.isNotEmpty()) uiPersistedFmo else state.fmoServers,
+                    fmoServer = selectedFmo,
+                    isRestoring = false,
+                )
+            }
+
+            if (isShutdown) return@launch
+            runCatching { app.audioRoutes.ensureApplied() }
+            runCatching { hyteraPdc.start() }
+            val fcmToken = runCatching { FcmTokenStore(application).token }.getOrDefault("")
+            if (fcmToken.isNotBlank()) syncPushRegistration(fcmToken)
+
+            val callsMonitor = monitor
+            viewModelScope.launch {
+                callsMonitor.audio.collect { samples ->
+                    val current = _state.value
+                    if (current.selectedNetwork == NetworkMode.NRL && current.activeSpeaker == null) {
+                        runCatching { audio.playTone(samples, 8000) }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                callsMonitor.state.collect { monitorState ->
+                    val current = _state.value
+                    val selectedRoom = current.currentGroup?.let { group -> monitorState.rooms.values.firstOrNull { it.roomId == group.id } }
+                    if (current.selectedNetwork == NetworkMode.NRL && selectedRoom != null && selectedRoom.roomKey !in monitorState.subscriptions) {
+                        callsMonitor.subscribe(listOf(selectedRoom.roomKey))
+                    }
+                    monitorTracker.update(monitorState.rooms.values.toList(), System.currentTimeMillis())
+                    update { state -> mergeMonitorState(state, monitorState) }
+                }
+            }
+
+            val radioIds = app.radioIds
+            update { it.copy(radioIdSourceUrl = radioIds.sourceURLString) }
+            viewModelScope.launch {
+                radioIds.status.collect { status ->
+                    update {
+                        it.copy(
+                            radioIdLastUpdated = status.lastUpdated,
+                            radioIdRecordCount = status.recordCount,
+                            isUpdatingRadioId = status.isUpdating,
+                            radioIdLastError = status.lastError,
+                            radioIdSourceUrl = radioIds.sourceURLString,
+                        )
+                    }
+                }
+            }
+
+            refreshServers()
+            refreshOidcConfiguration()
+            val mac = runCatching { app.fmoActivationClient.deviceMacHex() }.getOrDefault("")
             if (mac.isNotEmpty()) {
                 update { if (it.deviceMac == mac) it else it.copy(deviceMac = mac) }
             }
-        }
-        if (_state.value.isLoggedIn) {
-            val startupServer = _state.value.selectedServer
-            viewModelScope.launch {
-                runCatching { api.userInfo(startupServer) }
-                    .onSuccess { user ->
-                        if (_state.value.selectedServer.id == startupServer.id && _state.value.isLoggedIn) {
-                            val prevCallsign = _state.value.callsign
-                            val resolvedCallsign = user.optString("callsign").ifBlank { prevCallsign }
-                            update {
-                                it.copy(
-                                    isAdmin = isAdminUser(user),
-                                    callsign = resolvedCallsign,
-                                    dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
-                                    mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
-                                )
-                            }
-                            repositories.settings.save(_state.value)
-                            syncCurrentDeviceRoom()
-                            if (!resolvedCallsign.equals(prevCallsign, ignoreCase = true) && _state.value.selectedNetwork == NetworkMode.NRL) {
-                                connectCurrentNetwork()
-                            }
-                        }
-                    }
-                    .onFailure { err ->
-                        if (err is NrlApiException && err.authenticationFailed && _state.value.selectedServer.id == startupServer.id) {
-                            api.clearToken()
-                            repositories.settings.saveToken(startupServer.udpHost, null)
-                            update {
-                                it.copy(
-                                    isLoggedIn = false,
-                                    isAdmin = false,
-                                    savedLoginHosts = it.savedLoginHosts - startupServer.udpHost.trim().lowercase(),
-                                )
+
+            if (_state.value.isLoggedIn) {
+                val startupServer = _state.value.selectedServer
+                viewModelScope.launch {
+                    runCatching { api.userInfo(startupServer) }
+                        .onSuccess { user ->
+                            if (_state.value.selectedServer.id == startupServer.id && _state.value.isLoggedIn) {
+                                val prevCallsign = _state.value.callsign
+                                val resolvedCallsign = user.optString("callsign").ifBlank { prevCallsign }
+                                update {
+                                    it.copy(
+                                        isAdmin = isAdminUser(user),
+                                        callsign = resolvedCallsign,
+                                        dmrIdentity = user.optString("dmrid").ifBlank { it.dmrIdentity },
+                                        mdcIdentity = user.optString("mdcid").ifBlank { it.mdcIdentity },
+                                    )
+                                }
+                                repositories.settings.save(_state.value)
+                                syncCurrentDeviceRoom()
+                                if (!resolvedCallsign.equals(prevCallsign, ignoreCase = true) && _state.value.selectedNetwork == NetworkMode.NRL) {
+                                    connectCurrentNetwork()
+                                }
                             }
                         }
-                    }
+                        .onFailure { err ->
+                            if (err is NrlApiException && err.authenticationFailed && _state.value.selectedServer.id == startupServer.id) {
+                                api.clearToken()
+                                repositories.settings.saveToken(startupServer.udpHost, null)
+                                update {
+                                    it.copy(
+                                        isLoggedIn = false,
+                                        isAdmin = false,
+                                        savedLoginHosts = it.savedLoginHosts - startupServer.udpHost.trim().lowercase(),
+                                    )
+                                }
+                            }
+                        }
+                }
+                refreshGroups()
+                loadMyDevices()
+            } else if (_state.value.isGuestMode && _state.value.selectedNetwork == NetworkMode.NRL) {
+                syncCurrentDeviceRoom()
             }
-            refreshGroups()
-            loadMyDevices()
-        } else if (_state.value.isGuestMode && _state.value.selectedNetwork == NetworkMode.NRL) {
-            syncCurrentDeviceRoom()
-        }
-        refreshFmoIdentity()
-        val persistedFmoServers = fmoServerDirectory.load(fmoDirectoryStore.load())
-        if (persistedFmoServers.isNotEmpty()) {
-            val uiPersisted = persistedFmoServers.map { it.toUiModel() }
-            update { state ->
-                val selected = uiPersisted.firstOrNull { it.id == state.fmoServer.id } ?: uiPersisted.first()
-                state.copy(fmoServers = uiPersisted, fmoServer = selected)
+
+            if (_state.value.selectedNetwork == NetworkMode.NRL &&
+                (validToken != null || NrlRestorePolicy.shouldRestore(repositories.settings.shouldRestoreConnection(), _state.value.isGuestMode, false))
+            ) {
+                connectCurrentNetwork()
+            } else if (_state.value.selectedNetwork == NetworkMode.FMO) {
+                connectFmo()
             }
-            viewModelScope.launch(Dispatchers.IO) { fmoProbeCoordinator.reconcile(persistedFmoServers) }
+
+            runCatching { syncFmoState() }
+            runCatching { refreshFmoIdentity() }
+            if (persistedFmoServers.isNotEmpty()) {
+                runCatching { fmoProbeCoordinator.reconcile(persistedFmoServers) }
+            }
+            runCatching {
+                repositories.location.pruneExpired()
+                val peers = repositories.location.loadPeers()
+                val tracks = repositories.location.loadTracks()
+                update { it.copy(peers = (it.peers + peers).distinctBy { peer -> peer.id }, tracks = tracks) }
+            }.onFailure { android.util.Log.w("NRL", "Failed to load persisted APRS peers", it) }
+
+            if (!isShutdown) {
+                sessionNetworkMonitor = SessionNetworkMonitor(application, ::onSessionNetworkChange)
+            }
         }
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
@@ -639,12 +693,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.onFailure { android.util.Log.w("NRL", "Periodic prune loop failed", it) }
             }
         }
-        if (initial.selectedNetwork == NetworkMode.NRL &&
-            (validToken != null || NrlRestorePolicy.shouldRestore(repositories.settings.shouldRestoreConnection(), initial.isGuestMode, false))
-        ) connectCurrentNetwork()
-        else if (initial.selectedNetwork == NetworkMode.FMO) connectFmo()
-        update { it.copy(isRestoring = false) }
-        sessionNetworkMonitor = SessionNetworkMonitor(application, ::onSessionNetworkChange)
     }
 
     private fun onSessionNetworkChange(available: Boolean) {
@@ -3718,7 +3766,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         receiver.close()
         yaesu.close()
         nrlSession.close()
-        monitor.disconnect()
+        if (monitorDelegate.isInitialized()) monitor.disconnect()
         networkReconnectJob?.cancel()
         sessionNetworkMonitor?.close()
         homebrewNetworkMonitor.close()

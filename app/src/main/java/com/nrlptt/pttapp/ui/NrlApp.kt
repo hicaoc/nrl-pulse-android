@@ -85,6 +85,8 @@ import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.ServerProfile
 import com.nrlptt.pttapp.model.customServer
 import com.nrlptt.pttapp.model.displayName
+import com.nrlptt.pttapp.model.hasSelectedServer
+import com.nrlptt.pttapp.model.shouldShowTopLoginButton
 import com.nrlptt.pttapp.ui.components.NetworkSwitcher
 import com.nrlptt.pttapp.ui.components.NrlBottomNavigation
 import com.nrlptt.pttapp.ui.components.NrlNavigationRail
@@ -322,7 +324,7 @@ private fun MainTopBar(
                         showArrow = false,
                     )
                 }
-                if (!state.isLoggedIn) {
+                if (state.shouldShowTopLoginButton()) {
                     IconButton(onClick = onLogin) { Icon(Icons.Rounded.Person, stringResource(R.string.s_1e2df9c3075ae9e4), tint = NrlOrange) }
                 } else {
                     Spacer(Modifier.width(8.dp))
@@ -332,7 +334,13 @@ private fun MainTopBar(
                         icon = Icons.Rounded.Groups,
                         title = state.currentGroup?.name ?: stringResource(R.string.s_3d52574ce1500561),
                         subtitle = state.currentGroup?.let { stringResource(R.string.s_4d9805e79e36bf17, it.id, it.onlineCount) } ?: stringResource(R.string.s_fbb1a627cd222c5b),
-                        onClick = { if (state.currentGroup != null && state.isLoggedIn) onRooms() else onLogin() },
+                        onClick = {
+                            when {
+                                !state.selectedServer.hasSelectedServer() -> onServers()
+                                state.currentGroup != null && state.isLoggedIn -> onRooms()
+                                else -> onLogin()
+                            }
+                        },
                         showArrow = false,
                         alignEnd = true,
                     )
