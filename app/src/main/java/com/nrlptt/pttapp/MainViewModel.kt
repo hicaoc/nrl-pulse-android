@@ -309,7 +309,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var receiveGeneration = 0L
     @Volatile private var pttToken: NrlTxToken? = null
     @Volatile private var suppressMonitorAudioUntilMs = 0L
-    private val manuallyUnsubscribedMonitorRooms = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private var pttRequestGeneration = 0L
     private var tailJob: Job? = null
     private var connectionJob: Job? = null
@@ -584,20 +583,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 callsMonitor.state.collect { monitorState ->
                     val current = _state.value
-                    val selectedRoom = current.currentGroup?.let { group -> monitorState.rooms.values.firstOrNull { it.roomId == group.id } }
-                    if (current.selectedNetwork == NetworkMode.NRL) {
-                        if (current.selectedTab != AppTab.CONNECTIONS) {
-                            // Never subscribe to any room on the Voice/Call tab (or non-Connections tabs).
-                            if (monitorState.subscriptions.isNotEmpty()) {
-                                callsMonitor.setSubscriptions(emptyList())
-                            }
-                        } else if (selectedRoom != null &&
-                            selectedRoom.roomKey !in monitorState.subscriptions &&
-                            selectedRoom.roomKey !in manuallyUnsubscribedMonitorRooms
-                        ) {
-                            // On the Connections tab, subscribe to the user's current room.
-                            callsMonitor.subscribe(listOf(selectedRoom.roomKey))
-                        }
+                    if (current.selectedNetwork == NetworkMode.NRL && current.selectedTab != AppTab.CONNECTIONS && monitorState.subscriptions.isNotEmpty()) {
+                        // Never keep monitor audio subscriptions outside the Connections tab.
+                        callsMonitor.setSubscriptions(emptyList())
                     }
                     monitorTracker.update(monitorState.rooms.values.toList(), System.currentTimeMillis())
                     update { state -> mergeMonitorState(state, monitorState) }
@@ -767,24 +755,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.ClearPttKeyBinding -> pttKeyStore.clearBinding()
             is AppAction.SetSoftwarePttEnabled -> pttKeyStore.setSoftwarePttEnabled(action.enabled)
             is AppAction.SelectTab -> {
-                if (action.tab == com.nrlptt.pttapp.model.AppTab.CONNECTIONS) {
-                    manuallyUnsubscribedMonitorRooms.clear()
-                    if (reduced.selectedNetwork == NetworkMode.NRL && (reduced.isLoggedIn || reduced.isGuestMode)) {
-                        if (monitor.state.value.connection == com.nrlptt.pttapp.network.CallsMonitorConnection.DISCONNECTED) {
-                            monitor.connect(reduced.selectedServer.apiUrl, if (reduced.isGuestMode) null else api.token)
-                        }
-                        val roomKey = reduced.currentGroup?.let { group ->
-                            monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey
-                        }
-                        if (roomKey != null && roomKey !in monitor.state.value.subscriptions) {
-                            monitor.subscribe(listOf(roomKey))
-                        }
+                if (action.tab == AppTab.CONNECTIONS) {
+                    if (reduced.selectedNetwork == NetworkMode.NRL &&
+                        (reduced.isLoggedIn || reduced.isGuestMode) &&
+                        monitor.state.value.connection == com.nrlptt.pttapp.network.CallsMonitorConnection.DISCONNECTED
+                    ) {
+                        monitor.connect(reduced.selectedServer.apiUrl, if (reduced.isGuestMode) null else api.token)
                     }
                 } else if (monitorDelegate.isInitialized()) {
                     // Leaving Connections tab (e.g. entering Voice/Call tab): clear all room subscriptions.
                     monitor.setSubscriptions(emptyList())
                 }
-                if (action.tab == com.nrlptt.pttapp.model.AppTab.LOCATION && fmoAprs == null) {
+                if (action.tab == AppTab.LOCATION && fmoAprs == null) {
                     connectFmoAprsOnly()
                 }
             }
@@ -856,7 +838,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.PttDown -> startTransmission()
             AppAction.PttUp -> finishTransmission()
             is AppAction.JoinGroup -> {
-                manuallyUnsubscribedMonitorRooms.clear()
                 roomSyncGeneration++
                 roomSyncJob?.cancel()
                 backgroundCoordinator.activity()
@@ -1700,10 +1681,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.selectedTab != AppTab.CONNECTIONS) return
         val roomKey = monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey ?: return
         if (roomKey in monitor.state.value.subscriptions) {
-            manuallyUnsubscribedMonitorRooms.add(roomKey)
             monitor.unsubscribe(listOf(roomKey))
         } else {
-            manuallyUnsubscribedMonitorRooms.remove(roomKey)
             monitor.subscribe(listOf(roomKey))
         }
     }
@@ -2216,9 +2195,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             ensureActive()
                             backgroundCoordinator.activity()
                             repositories.settings.setRestoreConnection(true)
-                            val roomKey = current.currentGroup?.let { group -> monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey }
                             monitor.connect(current.selectedServer.apiUrl, if (current.isGuestMode) null else api.token)
-                            monitor.setSubscriptions(if (_state.value.selectedTab == AppTab.CONNECTIONS) listOfNotNull(roomKey) else emptyList())
+                            monitor.setSubscriptions(emptyList())
                             if (current.currentGroup?.isSfu == true) sfuMixer.start()
                             runCatching {
                                 ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java))
