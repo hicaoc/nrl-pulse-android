@@ -50,6 +50,7 @@ import com.nrlptt.pttapp.data.AppRepositories
 import com.nrlptt.pttapp.data.FmoServerDirectoryStore
 import com.nrlptt.pttapp.location.AprsPacket
 import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppTab
 import com.nrlptt.pttapp.model.AppStateReducer
 import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.AudioCodec
@@ -306,7 +307,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var transcriptionOpusDecoder: NativeOpusCodec? = null
     private var receiveRecordId = ""
     private var receiveGeneration = 0L
-    private var pttToken: NrlTxToken? = null
+    @Volatile private var pttToken: NrlTxToken? = null
+    @Volatile private var suppressMonitorAudioUntilMs = 0L
+    private val manuallyUnsubscribedMonitorRooms = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private var pttRequestGeneration = 0L
     private var tailJob: Job? = null
     private var connectionJob: Job? = null
@@ -560,17 +563,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 callsMonitor.audio.collect { samples ->
                     val current = _state.value
-                    if (current.selectedNetwork == NetworkMode.NRL && current.activeSpeaker == null) {
-                        runCatching { audio.playTone(samples, 8000) }
+                    if (current.selectedNetwork != NetworkMode.NRL) return@collect
+                    if (current.selectedTab != AppTab.CONNECTIONS) return@collect
+                    if (current.isTransmitting || pttToken != null || audio.isTransmitting) return@collect
+                    if (System.currentTimeMillis() < suppressMonitorAudioUntilMs) return@collect
+                    if (current.activeSpeaker != null) return@collect
+                    val monitorState = callsMonitor.state.value
+                    val selfSpeakingInMonitor = monitorState.rooms.values.any { room ->
+                        room.roomKey in monitorState.subscriptions &&
+                            room.active &&
+                            (
+                                (room.callsign.equals(current.callsign, true) && room.ssid == current.ssid) ||
+                                    room.speakers.any { it.callsign.equals(current.callsign, true) && it.ssid == current.ssid }
+                            )
                     }
+                    if (selfSpeakingInMonitor) return@collect
+                    runCatching { audio.playTone(samples, 8000) }
                 }
             }
             viewModelScope.launch {
                 callsMonitor.state.collect { monitorState ->
                     val current = _state.value
                     val selectedRoom = current.currentGroup?.let { group -> monitorState.rooms.values.firstOrNull { it.roomId == group.id } }
-                    if (current.selectedNetwork == NetworkMode.NRL && selectedRoom != null && selectedRoom.roomKey !in monitorState.subscriptions) {
-                        callsMonitor.subscribe(listOf(selectedRoom.roomKey))
+                    if (current.selectedNetwork == NetworkMode.NRL) {
+                        if (current.selectedTab != AppTab.CONNECTIONS) {
+                            // Never subscribe to any room on the Voice/Call tab (or non-Connections tabs).
+                            if (monitorState.subscriptions.isNotEmpty()) {
+                                callsMonitor.setSubscriptions(emptyList())
+                            }
+                        } else if (selectedRoom != null &&
+                            selectedRoom.roomKey !in monitorState.subscriptions &&
+                            selectedRoom.roomKey !in manuallyUnsubscribedMonitorRooms
+                        ) {
+                            // On the Connections tab, subscribe to the user's current room.
+                            callsMonitor.subscribe(listOf(selectedRoom.roomKey))
+                        }
                     }
                     monitorTracker.update(monitorState.rooms.values.toList(), System.currentTimeMillis())
                     update { state -> mergeMonitorState(state, monitorState) }
@@ -740,12 +767,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.ClearPttKeyBinding -> pttKeyStore.clearBinding()
             is AppAction.SetSoftwarePttEnabled -> pttKeyStore.setSoftwarePttEnabled(action.enabled)
             is AppAction.SelectTab -> {
-                if (action.tab == com.nrlptt.pttapp.model.AppTab.CONNECTIONS &&
-                    reduced.selectedNetwork == NetworkMode.NRL &&
-                    (reduced.isLoggedIn || reduced.isGuestMode) &&
-                    monitor.state.value.connection == com.nrlptt.pttapp.network.CallsMonitorConnection.DISCONNECTED
-                ) {
-                    monitor.connect(reduced.selectedServer.apiUrl, if (reduced.isGuestMode) null else api.token)
+                if (action.tab == com.nrlptt.pttapp.model.AppTab.CONNECTIONS) {
+                    manuallyUnsubscribedMonitorRooms.clear()
+                    if (reduced.selectedNetwork == NetworkMode.NRL && (reduced.isLoggedIn || reduced.isGuestMode)) {
+                        if (monitor.state.value.connection == com.nrlptt.pttapp.network.CallsMonitorConnection.DISCONNECTED) {
+                            monitor.connect(reduced.selectedServer.apiUrl, if (reduced.isGuestMode) null else api.token)
+                        }
+                        val roomKey = reduced.currentGroup?.let { group ->
+                            monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey
+                        }
+                        if (roomKey != null && roomKey !in monitor.state.value.subscriptions) {
+                            monitor.subscribe(listOf(roomKey))
+                        }
+                    }
+                } else if (monitorDelegate.isInitialized()) {
+                    // Leaving Connections tab (e.g. entering Voice/Call tab): clear all room subscriptions.
+                    monitor.setSubscriptions(emptyList())
                 }
                 if (action.tab == com.nrlptt.pttapp.model.AppTab.LOCATION && fmoAprs == null) {
                     connectFmoAprsOnly()
@@ -819,6 +856,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.PttDown -> startTransmission()
             AppAction.PttUp -> finishTransmission()
             is AppAction.JoinGroup -> {
+                manuallyUnsubscribedMonitorRooms.clear()
                 roomSyncGeneration++
                 roomSyncJob?.cancel()
                 backgroundCoordinator.activity()
@@ -1659,8 +1697,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun toggleMonitorRoom(group: PttGroup) {
+        if (_state.value.selectedTab != AppTab.CONNECTIONS) return
         val roomKey = monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey ?: return
-        if (roomKey in monitor.state.value.subscriptions) monitor.unsubscribe(listOf(roomKey)) else monitor.subscribe(listOf(roomKey))
+        if (roomKey in monitor.state.value.subscriptions) {
+            manuallyUnsubscribedMonitorRooms.add(roomKey)
+            monitor.unsubscribe(listOf(roomKey))
+        } else {
+            manuallyUnsubscribedMonitorRooms.remove(roomKey)
+            monitor.subscribe(listOf(roomKey))
+        }
     }
 
     private fun refreshGroups() {
@@ -2173,7 +2218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             repositories.settings.setRestoreConnection(true)
                             val roomKey = current.currentGroup?.let { group -> monitor.state.value.rooms.values.firstOrNull { it.roomId == group.id }?.roomKey }
                             monitor.connect(current.selectedServer.apiUrl, if (current.isGuestMode) null else api.token)
-                            monitor.setSubscriptions(listOfNotNull(roomKey))
+                            monitor.setSubscriptions(if (_state.value.selectedTab == AppTab.CONNECTIONS) listOfNotNull(roomKey) else emptyList())
                             if (current.currentGroup?.isSfu == true) sfuMixer.start()
                             runCatching {
                                 ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java))
@@ -2761,6 +2806,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             pttToken = token
+            suppressMonitorAudioUntilMs = Long.MAX_VALUE
             transmitStartedAt = System.currentTimeMillis()
             transmitAudio = ByteArrayOutputStream()
             runCatching {
@@ -2783,6 +2829,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { error ->
                 nrlSession.stopPtt(token)
                 pttToken = null
+                suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
                 showError("无法启动麦克风：${error.message}")
             }
@@ -2943,8 +2990,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             finishFmoTransmission()
             return
         }
-        if (!audio.isTransmitting && transmitStartedAt == 0L) return
+        if (!audio.isTransmitting && transmitStartedAt == 0L) {
+            suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
+            return
+        }
         audio.stopTransmission()
+        suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
         val owner = pttToken
         val codec = if (transmitCodec == AudioCodec.OPUS.label) AudioCodec.OPUS else AudioCodec.G711
         val duration = (System.currentTimeMillis() - transmitStartedAt) / 1000.0
@@ -2972,6 +3023,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 owner?.let(nrlSession::stopPtt)
                 if (pttToken == owner) pttToken = null
+                suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
                 scheduleBackgroundIdleRelease()
             }
         }
@@ -3006,7 +3058,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NrlPacketType.VOICE, NrlPacketType.SERVER_VOICE, NrlPacketType.OPUS -> {
                 backgroundCoordinator.activity()
                 idleRelease?.cancel()
-                if (packet.callsign.equals(current.callsign, true) && packet.ssid == current.ssid) return
+                val isSelfPacket = (packet.callsign.equals(current.callsign, true) && packet.ssid == current.ssid) ||
+                    (packet.displayCallsign.equals(current.callsign, true) && packet.displaySsid == current.ssid)
+                if (isSelfPacket) return
                 if (current.blockedCallsigns.any { it.equals(packet.displayCallsign, ignoreCase = true) }) return
                 if (current.currentGroup?.isSfu == true) {
                     handleSfuVoice(packet)
