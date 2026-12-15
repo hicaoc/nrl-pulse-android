@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +80,9 @@ import com.nrlptt.pttapp.model.ChatMessage
 import com.nrlptt.pttapp.model.FmoServer
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.VoiceStyle
+import com.nrlptt.pttapp.model.displayName
+import com.nrlptt.pttapp.ui.AdaptiveLayoutPolicy
+import com.nrlptt.pttapp.ui.FoldPosture
 import com.nrlptt.pttapp.ui.components.DmrTalkgroupPickerSheet
 import com.nrlptt.pttapp.ui.components.EmptyHistory
 import com.nrlptt.pttapp.ui.components.HistoryRow
@@ -102,16 +108,111 @@ import com.nrlptt.pttapp.ui.theme.NrlTeal
 import com.nrlptt.pttapp.ui.theme.NrlText
 
 @Composable
-fun VoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, foldingBounds: android.graphics.Rect? = null) {
-    when (state.selectedNetwork) {
-        NetworkMode.NRL -> if (state.currentGroup?.isConference == true || state.currentGroup?.isSfu == true) ConferenceScreen(state, dispatch) else NrlVoiceScreen(state, dispatch, foldingBounds)
-        NetworkMode.DMR -> DmrVoiceScreen(state, dispatch)
-        NetworkMode.FMO -> FmoVoiceScreen(state, dispatch)
+fun VoiceScreen(
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    foldingBounds: android.graphics.Rect? = null,
+    layoutPolicy: AdaptiveLayoutPolicy? = null,
+) {
+    val density = LocalDensity.current.density
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val policy = layoutPolicy ?: AdaptiveLayoutPolicy.forPosture(
+            widthDp = maxWidth.value.toInt(),
+            heightDp = maxHeight.value.toInt(),
+            posture = FoldPosture.fromBounds(foldingBounds),
+            density = density,
+        )
+        when (state.selectedNetwork) {
+            NetworkMode.NRL -> if (state.currentGroup?.isConference == true || state.currentGroup?.isSfu == true) {
+                ConferenceScreen(state, dispatch)
+            } else {
+                NrlVoiceScreen(state, dispatch, policy)
+            }
+            NetworkMode.DMR -> DmrVoiceScreen(state, dispatch, policy)
+            NetworkMode.FMO -> FmoVoiceScreen(state, dispatch, policy)
+        }
     }
 }
 
 @Composable
-private fun NrlVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, foldingBounds: android.graphics.Rect?) {
+private fun FoldableVoiceLayout(
+    state: AppUiState,
+    policy: AdaptiveLayoutPolicy,
+    primaryContent: @Composable (Modifier) -> Unit,
+    compactFooter: @Composable () -> Unit = {},
+    consoleSummary: @Composable () -> Unit = {},
+    pttDock: @Composable (buttonHeightDp: Int) -> Unit,
+) {
+    when {
+        policy.twoPane -> {
+            Row(Modifier.fillMaxSize()) {
+                val leftModifier = if (policy.hasVerticalSplitBounds) {
+                    Modifier.width(policy.firstPaneWidthDp.dp).fillMaxHeight()
+                } else {
+                    Modifier.weight(1.04f).fillMaxHeight()
+                }
+                val rightModifier = if (policy.hasVerticalSplitBounds) {
+                    Modifier.width(policy.secondPaneWidthDp.dp).fillMaxHeight()
+                } else {
+                    Modifier.weight(0.96f).widthIn(min = 290.dp, max = 440.dp).fillMaxHeight()
+                }
+                Column(leftModifier) {
+                    primaryContent(Modifier.weight(1f))
+                    compactFooter()
+                }
+                Spacer(Modifier.width(policy.hingeGapDp.dp))
+                Column(
+                    rightModifier.padding(end = 12.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (!policy.compactHeight) {
+                        NrlCard(Modifier.weight(1f).fillMaxWidth()) {
+                            Column(
+                                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                RadioStatusRing(state, Modifier.size(172.dp))
+                                Spacer(Modifier.height(12.dp))
+                                consoleSummary()
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(20.dp))) {
+                        pttDock(if (policy.compactHeight) 80 else 96)
+                    }
+                }
+            }
+        }
+        policy.tabletop -> {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(policy.topPaneHeightDp.dp)) {
+                    primaryContent(Modifier.fillMaxSize())
+                }
+                Spacer(Modifier.height(policy.hingeGapDp.dp))
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    compactFooter()
+                    pttDock(92)
+                }
+            }
+        }
+        else -> {
+            Column(Modifier.fillMaxSize()) {
+                primaryContent(Modifier.weight(1f))
+                compactFooter()
+                pttDock(80)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NrlVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, policy: AdaptiveLayoutPolicy) {
     var selectedIds by remember(state.selectedServer.id, state.currentGroup?.id) { mutableStateOf(setOf<String>()) }
     var reporting by remember(state.selectedServer.id) { mutableStateOf<CallRecord?>(null) }
     val toggleSelection: (String) -> Unit = { id ->
@@ -125,14 +226,40 @@ private fun NrlVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, fol
                 TextButton(onClick = { selectedIds = emptySet() }) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) }
             }
         }
-        if (state.voiceStyle == VoiceStyle.CLASSIC) {
-            ClassicVoice(state, dispatch, selectedIds, toggleSelection, { reporting = it }, Modifier.weight(1f))
-        } else Column(Modifier.fillMaxSize()) {
-            RadioHistory(state, dispatch, Modifier.weight(1f).padding(horizontal = 12.dp).testTag("nrl-history"), selectedIds, toggleSelection, { reporting = it })
-            OnlineMemberPanel(state)
-            MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
-            PttDock(state, dispatch)
-        }
+        FoldableVoiceLayout(
+            state = state,
+            policy = policy,
+            primaryContent = { contentModifier ->
+                if (state.voiceStyle == VoiceStyle.CLASSIC) {
+                    ClassicVoiceList(state, dispatch, selectedIds, toggleSelection, { reporting = it }, contentModifier)
+                } else {
+                    RadioHistory(state, dispatch, contentModifier.padding(horizontal = 12.dp).testTag("nrl-history"), selectedIds, toggleSelection, { reporting = it })
+                }
+            },
+            compactFooter = {
+                if (state.voiceStyle == VoiceStyle.CLASSIC) {
+                    MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
+                    OnlineMemberPanel(state)
+                } else {
+                    OnlineMemberPanel(state)
+                    MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
+                }
+            },
+            consoleSummary = {
+                val roomTitle = state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))
+                Text(roomTitle, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NrlText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${state.txCodec.label} · ${stringResource(R.string.s_77700035939e111b, state.currentGroup?.onlineCount ?: state.devices.count { it.isOnline })}",
+                    fontSize = 11.sp,
+                    color = NrlSecondary,
+                    maxLines = 1,
+                )
+            },
+            pttDock = { btnHeight ->
+                PttDock(state, dispatch, buttonHeightDp = btnHeight)
+            },
+        )
     }
     reporting?.let { record ->
         ReportRecordDialog(record, onDismiss = { reporting = null }) { reason, details ->
@@ -193,6 +320,7 @@ private fun RadioStatusRing(state: AppUiState, modifier: Modifier = Modifier) {
         state.activeSpeaker != null -> NrlGreen
         else -> NrlSky
     }
+    val ringFill = NrlCard
     val sweep by animateFloatAsState(if (state.isTransmitting || state.activeSpeaker != null) 300f else 235f, label = "ring")
     Box(modifier, contentAlignment = Alignment.Center) {
         PttEffect(state.pttEffect, if (state.isTransmitting || state.activeSpeaker != null) state.audioLevel else 0.15f,
@@ -202,15 +330,20 @@ private fun RadioStatusRing(state: AppUiState, modifier: Modifier = Modifier) {
             drawCircle(color.copy(alpha = 0.45f), radius = size.minDimension / 2 - stroke, style = Stroke(stroke))
             drawArc(color.copy(alpha = 0.16f), -90f, sweep, false, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
             if (state.isTransmitting && state.activeSpeaker != null) drawArc(NrlPurple, -90f, 360f, false, style = Stroke(3.dp.toPx()))
-            drawCircle(Color.White, radius = size.minDimension * 0.38f)
-            drawCircle(color.copy(alpha = 0.05f), radius = size.minDimension * 0.46f)
+            drawCircle(ringFill, radius = size.minDimension * 0.38f)
+            drawCircle(color.copy(alpha = 0.08f), radius = size.minDimension * 0.46f)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(if (state.isTransmitting) Icons.Rounded.Mic else Icons.Rounded.Headphones, null, tint = color, modifier = Modifier.size(34.dp))
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(if (state.isTransmitting) Icons.Rounded.Mic else Icons.Rounded.Headphones, null, tint = color, modifier = Modifier.size(32.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 when { state.isTransmitting -> stringResource(R.string.s_cfd5ab87d11c7950); state.activeSpeaker != null -> stringResource(R.string.s_5f8b6cd3635a8855); else -> stringResource(R.string.s_d23fb7f3436b6812) },
-                color = NrlSecondary, fontSize = 11.sp,
+                color = NrlSecondary,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -291,7 +424,7 @@ private fun RadioHistory(
 }
 
 @Composable
-private fun ClassicVoice(
+private fun ClassicVoiceList(
     state: AppUiState,
     dispatch: (AppAction) -> Unit,
     selectedIds: Set<String>,
@@ -302,45 +435,40 @@ private fun ClassicVoice(
     val items = CallHistory.combine(state.currentRecords, state.currentMessages)
     val listState = rememberLazyListState()
     LaunchedEffect(items.size) { if (items.isNotEmpty()) listState.animateScrollToItem(items.lastIndex) }
-    Column(modifier.fillMaxSize()) {
-        if (items.isEmpty()) {
-            EmptyHistory(Modifier.weight(1f))
-        } else {
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(items, key = { it.id }) { item ->
-                    item.voice?.let { record ->
-                        var showMenu by remember(record.id) { mutableStateOf(false) }
-                        ClassicVoiceBubble(
+    if (items.isEmpty()) {
+        EmptyHistory(modifier)
+    } else {
+        LazyColumn(modifier.fillMaxWidth().padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(items, key = { it.id }) { item ->
+                item.voice?.let { record ->
+                    var showMenu by remember(record.id) { mutableStateOf(false) }
+                    ClassicVoiceBubble(
+                        record = record,
+                        onPlay = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) },
+                        isPlaying = state.playingRecordId == record.id,
+                        selectionMode = selectedIds.isNotEmpty(), isSelected = record.id in selectedIds,
+                        onToggleSelect = { onToggleSelect(record.id) },
+                        onLongPress = {
+                            if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
+                            else showMenu = true
+                        },
+                    )
+                    if (showMenu) {
+                        RecordContextMenuDialog(
                             record = record,
-                            onPlay = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) },
-                            isPlaying = state.playingRecordId == record.id,
-                            selectionMode = selectedIds.isNotEmpty(), isSelected = record.id in selectedIds,
-                            onToggleSelect = { onToggleSelect(record.id) },
-                            onLongPress = {
-                                if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
-                                else showMenu = true
-                            },
+                            state = state,
+                            dispatch = dispatch,
+                            onMultiSelect = { onToggleSelect(record.id); showMenu = false },
+                            onReport = { onReport(record); showMenu = false },
+                            onDismiss = { showMenu = false },
                         )
-                        if (showMenu) {
-                            RecordContextMenuDialog(
-                                record = record,
-                                state = state,
-                                dispatch = dispatch,
-                                onMultiSelect = { onToggleSelect(record.id); showMenu = false },
-                                onReport = { onReport(record); showMenu = false },
-                                onDismiss = { showMenu = false },
-                            )
-                        }
                     }
-                    item.message?.let { message ->
-                        ClassicTextBubble(message, selectedIds.isNotEmpty(), message.id in selectedIds) { onToggleSelect(message.id) }
-                    }
+                }
+                item.message?.let { message ->
+                    ClassicTextBubble(message, selectedIds.isNotEmpty(), message.id in selectedIds) { onToggleSelect(message.id) }
                 }
             }
         }
-        MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
-        OnlineMemberPanel(state)
-        PttDock(state, dispatch)
     }
 }
 
@@ -451,37 +579,44 @@ private fun ClassicTextBubble(message: ChatMessage, selectionMode: Boolean = fal
 }
 
 @Composable
-private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
+private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, policy: AdaptiveLayoutPolicy) {
     var editingSlot by remember { mutableStateOf<Int?>(null) }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            BoxWithConstraints {
-                if (maxWidth >= 600.dp) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) { DmrConnectionCard(state, dispatch) { editingSlot = it } }
-                        Column(Modifier.weight(1f)) {
-                            MiniHistoryCard(
-                                state.currentRecords,
-                                { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
-                                playingRecordId = state.playingRecordId,
-                            )
-                        }
-                    }
-                } else {
-                    Column {
-                        DmrConnectionCard(state, dispatch) { editingSlot = it }
-                        Spacer(Modifier.height(12.dp))
-                        MiniHistoryCard(
-                            state.currentRecords,
-                            { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
-                            playingRecordId = state.playingRecordId,
-                        )
-                    }
-                }
+    FoldableVoiceLayout(
+        state = state,
+        policy = policy,
+        primaryContent = { contentModifier ->
+            Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                DmrConnectionCard(state, dispatch) { editingSlot = it }
+                Spacer(Modifier.height(12.dp))
+                MiniHistoryCard(
+                    state.currentRecords,
+                    { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
+                    playingRecordId = state.playingRecordId,
+                )
+                Spacer(Modifier.height(8.dp))
             }
-        }
-        PttDock(state, dispatch)
-    }
+        },
+        consoleSummary = {
+            Text(
+                "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName}",
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 15.sp,
+                color = NrlText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "CC ${state.dmr.colorCode} · ${if (state.dmr.dualSlotMonitor) stringResource(R.string.s_83f890f760a93301) else stringResource(R.string.s_0927e1ca19f14c53)}",
+                fontSize = 11.sp,
+                color = NrlSecondary,
+            )
+        },
+        pttDock = { btnHeight ->
+            PttDock(state, dispatch, buttonHeightDp = btnHeight)
+        },
+    )
     editingSlot?.let { slot ->
         DmrTalkgroupPickerSheet(
             config = state.dmr,
@@ -598,7 +733,7 @@ private fun InfoLine(start: String, end: String) {
 }
 
 @Composable
-private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
+private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, policy: AdaptiveLayoutPolicy) {
     var showServers by remember { mutableStateOf(false) }
     var qsoPeer by remember { mutableStateOf("") }
     var qsoUid by remember { mutableStateOf("") }
@@ -606,65 +741,83 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
     val defaultQsoComment = stringResource(R.string.default_qso_comment)
     var qsoComment by remember { mutableStateOf(defaultQsoComment) }
     var qsoFrequency by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            NrlCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(stringResource(R.string.s_2388cbc6a486af9f), Icons.Rounded.Router) {
-                        StatusChip(if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED) stringResource(R.string.s_5be0323e8adcaeae) else if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTING) stringResource(R.string.s_a898478be1813b95) else stringResource(R.string.s_3d52574ce1500561), state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED)
-                    }
-                    Column(Modifier.fillMaxWidth().clickable { showServers = true }) {
-                        Text(state.fmoServer.name, fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                        Text("${state.fmoServer.host}:${state.fmoServer.port}", color = NrlSecondary, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
-                        Row {
-                            Text(state.fmoServer.callsign, color = NrlSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                            Text(stringResource(R.string.s_4c9ba40ec70bcb0a, state.fmoServer.online), color = NrlSecondary, fontSize = 11.sp)
+    FoldableVoiceLayout(
+        state = state,
+        policy = policy,
+        primaryContent = { contentModifier ->
+            Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                NrlCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(stringResource(R.string.s_2388cbc6a486af9f), Icons.Rounded.Router) {
+                            StatusChip(if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED) stringResource(R.string.s_5be0323e8adcaeae) else if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTING) stringResource(R.string.s_a898478be1813b95) else stringResource(R.string.s_3d52574ce1500561), state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED)
+                        }
+                        Column(Modifier.fillMaxWidth().clickable { showServers = true }) {
+                            Text(state.fmoServer.name, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                            Text("${state.fmoServer.host}:${state.fmoServer.port}", color = NrlSecondary, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                            Row {
+                                Text(state.fmoServer.callsign, color = NrlSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                Text(stringResource(R.string.s_4c9ba40ec70bcb0a, state.fmoServer.online), color = NrlSecondary, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(12.dp))
-            MiniHistoryCard(
-                state.currentRecords,
-                { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
-                playingRecordId = state.playingRecordId,
-            )
-            Spacer(Modifier.height(12.dp))
-            NrlCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(stringResource(R.string.fmo_qso_title), Icons.Rounded.History)
-                    state.fmoPendingQso?.let { pending ->
-                        Text("${pending.peer} · ${pending.comment}", color = NrlOrange)
-                        TextButton(onClick = {
-                            dispatch(AppAction.SendFmoQso(pending.peer, pending.peerUid.toLong(), qsoGrid, qsoComment,
+                Spacer(Modifier.height(12.dp))
+                MiniHistoryCard(
+                    state.currentRecords,
+                    { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
+                    playingRecordId = state.playingRecordId,
+                )
+                Spacer(Modifier.height(12.dp))
+                NrlCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeader(stringResource(R.string.fmo_qso_title), Icons.Rounded.History)
+                        state.fmoPendingQso?.let { pending ->
+                            Text("${pending.peer} · ${pending.comment}", color = NrlOrange)
+                            TextButton(onClick = {
+                                dispatch(AppAction.SendFmoQso(pending.peer, pending.peerUid.toLong(), qsoGrid, qsoComment,
+                                    ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
+                            }) { Text(stringResource(R.string.fmo_qso_send)) }
+                        }
+                        OutlinedTextField(qsoPeer, { qsoPeer = it.uppercase() }, label = { Text(stringResource(R.string.fmo_qso_peer)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(qsoUid, { qsoUid = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.fmo_qso_uid)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(qsoGrid, { qsoGrid = it }, label = { Text(stringResource(R.string.fmo_qso_grid)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(qsoComment, { qsoComment = it }, label = { Text(stringResource(R.string.fmo_qso_comment)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(qsoFrequency, { qsoFrequency = it }, label = { Text(stringResource(R.string.fmo_qso_frequency)) }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            dispatch(AppAction.SendFmoQso(qsoPeer, qsoUid.toLong(), qsoGrid, qsoComment,
                                 ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
-                        }) { Text(stringResource(R.string.fmo_qso_send)) }
+                        }, enabled = qsoPeer.isNotBlank() && (qsoUid.toLongOrNull() ?: 0) > 0) { Text(stringResource(R.string.fmo_qso_send)) }
+                        state.fmoQsoRecords.take(3).forEach { record -> Text("${record.peer} · ${record.status.name}", color = NrlSecondary, fontSize = 11.sp) }
                     }
-                    OutlinedTextField(qsoPeer, { qsoPeer = it.uppercase() }, label = { Text(stringResource(R.string.fmo_qso_peer)) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(qsoUid, { qsoUid = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.fmo_qso_uid)) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(qsoGrid, { qsoGrid = it }, label = { Text(stringResource(R.string.fmo_qso_grid)) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(qsoComment, { qsoComment = it }, label = { Text(stringResource(R.string.fmo_qso_comment)) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(qsoFrequency, { qsoFrequency = it }, label = { Text(stringResource(R.string.fmo_qso_frequency)) }, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        dispatch(AppAction.SendFmoQso(qsoPeer, qsoUid.toLong(), qsoGrid, qsoComment,
-                            ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
-                    }, enabled = qsoPeer.isNotBlank() && (qsoUid.toLongOrNull() ?: 0) > 0) { Text(stringResource(R.string.fmo_qso_send)) }
-                    state.fmoQsoRecords.take(3).forEach { record -> Text("${record.peer} · ${record.status.name}", color = NrlSecondary, fontSize = 11.sp) }
                 }
+                Spacer(Modifier.height(8.dp))
             }
-        }
-        PttDock(
-            state = state,
-            dispatch = dispatch,
-            onFmoQsoClick = {
-                state.fmoPendingQso?.let { pending ->
-                    qsoPeer = pending.peer
-                    qsoUid = pending.peerUid.toString()
-                }
-            },
-            onFmoServerPickerClick = { showServers = true },
-        )
-    }
+        },
+        consoleSummary = {
+            Text(state.fmoServer.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NrlText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online),
+                fontSize = 11.sp,
+                color = NrlSecondary,
+                maxLines = 1,
+            )
+        },
+        pttDock = { btnHeight ->
+            PttDock(
+                state = state,
+                dispatch = dispatch,
+                onFmoQsoClick = {
+                    state.fmoPendingQso?.let { pending ->
+                        qsoPeer = pending.peer
+                        qsoUid = pending.peerUid.toString()
+                    }
+                },
+                onFmoServerPickerClick = { showServers = true },
+                buttonHeightDp = btnHeight,
+            )
+        },
+    )
     if (showServers) {
         val connectableServers = remember(state.fmoServers, state.fmoServerProbeStates) {
             state.fmoServers

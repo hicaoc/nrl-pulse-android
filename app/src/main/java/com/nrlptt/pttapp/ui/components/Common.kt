@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -328,6 +330,7 @@ fun PttButton(
     expanded: Boolean = false,
     effect: com.nrlptt.pttapp.model.PttEffectType = com.nrlptt.pttapp.model.PttEffectType.RIPPLE,
     audioLevel: Float = 0f,
+    heightDp: Int = 80,
 ) {
     val pttLabel = if (isTransmitting) stringResource(R.string.s_cfd5ab87d11c7950) else stringResource(R.string.s_4e6046e3c0e59881)
     var pressed by remember { mutableStateOf(false) }
@@ -340,7 +343,7 @@ fun PttButton(
     else Brush.linearGradient(colors.pttIdleColors)
     Box(
         modifier = modifier
-            .height(80.dp)
+            .height(heightDp.dp)
             .clip(shape)
             .background(brush)
             .border(if (isTransmitting || pressed) 2.dp else 1.dp, if (isTransmitting) NrlRed.copy(alpha = 0.5f) else NrlBlue.copy(alpha = if (pressed) 0.8f else 0.3f), shape)
@@ -401,13 +404,20 @@ fun PttButton(
                 amplitude = audioLevel.coerceAtLeast(0.25f),
                 color = NrlRed.copy(alpha = 0.35f),
                 active = true,
-                modifier = Modifier.fillMaxWidth().height(80.dp),
+                modifier = Modifier.fillMaxWidth().height(heightDp.dp),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Mic, null, tint = if (isTransmitting) NrlRed else NrlSky, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(pttLabel, color = if (isTransmitting) NrlRed else NrlSky, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Mic, null, tint = if (isTransmitting) NrlRed else NrlSky, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                pttLabel,
+                color = if (isTransmitting) NrlRed else NrlSky,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -420,6 +430,7 @@ fun PttDock(
     modifier: Modifier = Modifier,
     onFmoQsoClick: () -> Unit = {},
     onFmoServerPickerClick: () -> Unit = {},
+    buttonHeightDp: Int = 80,
 ) {
     var showAudio by remember { mutableStateOf(false) }
     var showTones by remember { mutableStateOf(false) }
@@ -445,6 +456,7 @@ fun PttDock(
                     expanded = state.pttExpanded,
                     effect = state.pttEffect,
                     audioLevel = state.audioLevel,
+                    heightDp = buttonHeightDp,
                 )
             } else Spacer(Modifier.weight(1f))
             if (!state.pttExpanded) {
@@ -560,8 +572,8 @@ fun PttDock(
             Row(
                 Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatusChip(state.statusMessage.ifBlank { connectionText(state.connectionStatus) }, state.connectionStatus == ConnectionStatus.CONNECTED)
@@ -645,7 +657,7 @@ fun StatusChip(text: String, active: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(if (active) NrlGreen else Color(0xFFAEAEB2)))
         Spacer(Modifier.width(4.dp))
-        Text(text, fontSize = 9.sp, color = NrlSecondary)
+        Text(text, fontSize = 9.sp, color = NrlSecondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -726,12 +738,12 @@ fun formatDuration(seconds: Double): String = String.format(Locale.US, stringRes
 fun formatDate(timestamp: Long): String = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
 
 @Composable
-fun NrlBottomNavigation(selected: AppTab, onSelected: (AppTab) -> Unit) {
+fun NrlBottomNavigation(selected: AppTab, compact: Boolean = false, onSelected: (AppTab) -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 18.dp, vertical = 7.dp),
         shape = RoundedCornerShape(30.dp), color = NrlCard, shadowElevation = 2.dp,
     ) {
-        Row(Modifier.height(62.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(if (compact) 56.dp else 62.dp).padding(horizontal = if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppTab.entries.forEach { tab ->
                 val tabLabel = if (tab == AppTab.LOCATION) "APRS" else stringResource(tab.labelRes)
                 val icon = when (tab) {
@@ -746,8 +758,71 @@ fun NrlBottomNavigation(selected: AppTab, onSelected: (AppTab) -> Unit) {
                         .clickable { onSelected(tab) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else NrlSecondary, modifier = Modifier.size(23.dp))
-                    Text(tabLabel, fontSize = 10.sp, color = if (tab == selected) NrlBlue else NrlSecondary)
+                    Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else NrlSecondary, modifier = Modifier.size(if (compact) 21.dp else 23.dp))
+                    Text(tabLabel, fontSize = if (compact) 9.sp else 10.sp, maxLines = 1, color = if (tab == selected) NrlBlue else NrlSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NrlNavigationRail(
+    selected: AppTab,
+    modifier: Modifier = Modifier,
+    onSelected: (AppTab) -> Unit,
+) {
+    Box(
+        modifier
+            .width(76.dp)
+            .fillMaxHeight()
+            .background(NrlBackground)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxHeight().fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = NrlCard,
+            shadowElevation = 2.dp,
+        ) {
+            Column(
+                Modifier.fillMaxHeight().padding(vertical = 12.dp, horizontal = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AppTab.entries.forEach { tab ->
+                    val tabLabel = if (tab == AppTab.LOCATION) "APRS" else stringResource(tab.labelRes)
+                    val icon = when (tab) {
+                        AppTab.VOICE -> Icons.Rounded.Headphones
+                        AppTab.CONNECTIONS -> Icons.Rounded.Language
+                        AppTab.LOCATION -> Icons.Rounded.LocationOn
+                        AppTab.SETTINGS -> Icons.Rounded.Settings
+                    }
+                    val active = tab == selected
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(62.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (active) NrlBlue.copy(alpha = 0.14f) else Color.Transparent)
+                            .clickable { onSelected(tab) }
+                            .padding(horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(icon, tabLabel, tint = if (active) NrlBlue else NrlSecondary, modifier = Modifier.size(23.dp))
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            tabLabel,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            color = if (active) NrlBlue else NrlSecondary,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
                 }
             }
         }

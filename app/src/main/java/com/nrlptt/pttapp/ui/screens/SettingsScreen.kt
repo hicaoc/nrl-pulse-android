@@ -128,6 +128,7 @@ fun SettingsScreen(
     state: AppUiState,
     dispatch: (AppAction) -> Unit,
     onExitApp: () -> Unit = {},
+    selectedRoute: String? = null,
     onOpen: (String) -> Unit,
 ) {
     var clearHistory by remember { mutableStateOf(false) }
@@ -135,7 +136,7 @@ fun SettingsScreen(
     val (appVersionName, _) = rememberAppVersion()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         SettingsSection(stringResource(R.string.s_296c632ec857a0ba)) {
-            SettingsRow(Icons.Rounded.Tune, NrlBlue, stringResource(R.string.s_8fc19e0448724e61), stringResource(R.string.s_a44337a782699738)) { onOpen("audio") }
+            SettingsRow(Icons.Rounded.Tune, NrlBlue, stringResource(R.string.s_8fc19e0448724e61), stringResource(R.string.s_a44337a782699738), selected = selectedRoute == "audio") { onOpen("audio") }
             SettingsRow(
                 Icons.Rounded.Mic, NrlBlue, stringResource(R.string.software_ptt), stringResource(R.string.software_ptt_visibility),
                 trailing = { Switch(checked = state.softwarePttEnabled, onCheckedChange = { dispatch(AppAction.SetSoftwarePttEnabled(it)) }, modifier = Modifier.testTag("software-ptt-switch")) },
@@ -148,20 +149,21 @@ fun SettingsScreen(
                     state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
                     else -> stringResource(R.string.no_ptt_binding)
                 },
+                selected = selectedRoute == "pttkeys",
                 modifier = Modifier.testTag("settings-ptt-key-learning"),
             ) { onOpen("pttkeys") }
-            SettingsRow(Icons.Rounded.GraphicEq, NrlOrange, stringResource(R.string.s_4dfcf7d18945c910), stringResource(R.string.s_95d46243fb145e79)) { onOpen("tailtones") }
-            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_dc8edc3dabc4306d), stringResource(R.string.s_87c33378a2a2d550)) { onOpen("speech") }
+            SettingsRow(Icons.Rounded.GraphicEq, NrlOrange, stringResource(R.string.s_4dfcf7d18945c910), stringResource(R.string.s_95d46243fb145e79), selected = selectedRoute == "tailtones") { onOpen("tailtones") }
+            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_dc8edc3dabc4306d), stringResource(R.string.s_87c33378a2a2d550), selected = selectedRoute == "speech") { onOpen("speech") }
         }
         SettingsSection(stringResource(R.string.s_7af68d7ac6f9605b)) {
-            SettingsRow(Icons.Rounded.Headphones, NrlBlue, stringResource(R.string.s_be8c46d8eb367422), stringResource(R.string.s_3fa3b3fd67c8e18d)) { onOpen("nrl") }
-            SettingsRow(Icons.Rounded.Radio, NrlOrange, stringResource(R.string.s_f7d02bc1306341f9), stringResource(R.string.s_e120c957859aa9f7)) { onOpen("dmr") }
-            SettingsRow(Icons.Rounded.Radio, NrlTeal, stringResource(R.string.s_d44df5943d2384da), stringResource(R.string.s_dea81dafff72fdc3)) { onOpen("fmo") }
+            SettingsRow(Icons.Rounded.Headphones, NrlBlue, stringResource(R.string.s_be8c46d8eb367422), stringResource(R.string.s_3fa3b3fd67c8e18d), selected = selectedRoute == "nrl") { onOpen("nrl") }
+            SettingsRow(Icons.Rounded.Radio, NrlOrange, stringResource(R.string.s_f7d02bc1306341f9), stringResource(R.string.s_e120c957859aa9f7), selected = selectedRoute == "dmr") { onOpen("dmr") }
+            SettingsRow(Icons.Rounded.Radio, NrlTeal, stringResource(R.string.s_d44df5943d2384da), stringResource(R.string.s_dea81dafff72fdc3), selected = selectedRoute == "fmo") { onOpen("fmo") }
         }
         SettingsSection(stringResource(R.string.s_9bb882c6229ac143)) {
             SettingsRow(Icons.Rounded.Description, NrlBlue, stringResource(R.string.s_58a32667af6daf41), stringResource(R.string.s_6051d6ef7e5bb489, state.records.size + state.messages.size), onClick = null)
             SettingsRow(Icons.Rounded.Delete, NrlRed, stringResource(R.string.s_52948c76002d847d), stringResource(R.string.s_7b5b16a4a8293d00)) { clearHistory = true }
-            SettingsRow(Icons.Rounded.PersonOff, NrlOrange, stringResource(R.string.s_34ee7f42354ead76), if (state.blockedCallsigns.isEmpty()) stringResource(R.string.s_a2b3b12edb751469) else stringResource(R.string.s_2351f9da3179ce30, state.blockedCallsigns.size)) { onOpen("blocked") }
+            SettingsRow(Icons.Rounded.PersonOff, NrlOrange, stringResource(R.string.s_34ee7f42354ead76), if (state.blockedCallsigns.isEmpty()) stringResource(R.string.s_a2b3b12edb751469) else stringResource(R.string.s_2351f9da3179ce30, state.blockedCallsigns.size), selected = selectedRoute == "blocked") { onOpen("blocked") }
         }
         SettingsSection(stringResource(R.string.s_b2d0ea723c82fec8)) {
             Row(
@@ -212,12 +214,12 @@ fun SettingsScreen(
                 "chinese" -> stringResource(R.string.s_7f1f4d0f988c9d0d)
                 "english" -> java.util.Locale.ENGLISH.displayLanguage
                 else -> stringResource(R.string.s_217cfe7db1e3d10a)
-            }) { onOpen("language") }
-            SettingsRow(Icons.Rounded.Security, NrlPurple, stringResource(R.string.s_5e005e16af379ce9)) { onOpen("permissions") }
-            SettingsRow(Icons.Rounded.Help, NrlGreen, stringResource(R.string.s_a57cfcb8428da408)) { onOpen("help") }
-            SettingsRow(Icons.Rounded.Info, NrlBlue, stringResource(R.string.s_0e8e4f3783481483), stringResource(R.string.s_0f50878e665429f5)) { onOpen("about") }
-            SettingsRow(Icons.Rounded.PrivacyTip, NrlPurple, stringResource(R.string.s_e464b41fd5c45ba5)) { onOpen("privacy") }
-            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_4fe66feee9c7718e)) { onOpen("eula") }
+            }, selected = selectedRoute == "language") { onOpen("language") }
+            SettingsRow(Icons.Rounded.Security, NrlPurple, stringResource(R.string.s_5e005e16af379ce9), selected = selectedRoute == "permissions") { onOpen("permissions") }
+            SettingsRow(Icons.Rounded.Help, NrlGreen, stringResource(R.string.s_a57cfcb8428da408), selected = selectedRoute == "help") { onOpen("help") }
+            SettingsRow(Icons.Rounded.Info, NrlBlue, stringResource(R.string.s_0e8e4f3783481483), stringResource(R.string.s_0f50878e665429f5), selected = selectedRoute == "about") { onOpen("about") }
+            SettingsRow(Icons.Rounded.PrivacyTip, NrlPurple, stringResource(R.string.s_e464b41fd5c45ba5), selected = selectedRoute == "privacy") { onOpen("privacy") }
+            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_4fe66feee9c7718e), selected = selectedRoute == "eula") { onOpen("eula") }
         }
         if (state.isLoggedIn || state.isGuestMode) {
             OutlinedButton(onClick = { dispatch(AppAction.Logout) }, modifier = Modifier.fillMaxWidth()) {
@@ -290,15 +292,23 @@ fun SettingsRow(
     color: Color,
     title: String,
     subtitle: String? = null,
-    trailing: @Composable () -> Unit = { Icon(Icons.Rounded.ChevronRight, null, tint = NrlSecondary) },
+    selected: Boolean = false,
+    trailing: @Composable () -> Unit = { Icon(Icons.Rounded.ChevronRight, null, tint = if (selected) NrlBlue else NrlSecondary) },
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .then(if (selected) Modifier.background(NrlBlue.copy(alpha = 0.11f)) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp)
+            Text(title, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) NrlBlue else NrlText)
             if (subtitle != null) Text(subtitle, color = NrlSecondary, fontSize = 11.sp)
         }
         trailing()

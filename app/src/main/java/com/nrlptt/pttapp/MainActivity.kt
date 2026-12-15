@@ -43,6 +43,7 @@ import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import com.nrlptt.pttapp.platform.push.PttSessionService
 import com.nrlptt.pttapp.widget.CompanionActionReceiver
 import com.nrlptt.pttapp.widget.SnapshotStore
+import com.nrlptt.pttapp.ui.FoldPosture
 import com.nrlptt.pttapp.ui.NrlApp
 import com.nrlptt.pttapp.ui.theme.NrlTheme
 
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var pendingPtt = false
-    private var foldingBounds by mutableStateOf<android.graphics.Rect?>(null)
+    private var foldPosture by mutableStateOf(FoldPosture())
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true && pendingPtt) viewModel.dispatch(AppAction.PttDown)
@@ -80,7 +81,18 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 runCatching {
                     WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { info ->
-                        foldingBounds = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()?.bounds
+                        val feature = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+                        foldPosture = if (feature == null) {
+                            FoldPosture()
+                        } else {
+                            FoldPosture(
+                                bounds = feature.bounds,
+                                isVertical = feature.orientation == FoldingFeature.Orientation.VERTICAL,
+                                isHorizontal = feature.orientation == FoldingFeature.Orientation.HORIZONTAL,
+                                isHalfOpened = feature.state == FoldingFeature.State.HALF_OPENED,
+                                isSeparating = feature.isSeparating,
+                            )
+                        }
                     }
                 }
             }
@@ -124,7 +136,8 @@ class MainActivity : ComponentActivity() {
             NrlTheme(darkTheme = isDark) {
                 NrlApp(
                     state = state,
-                    foldingBounds = foldingBounds,
+                    foldingBounds = foldPosture.bounds,
+                    foldPosture = foldPosture,
                     onExitApp = { exitApp() },
                 ) { action ->
                     if (action == AppAction.PttDown && ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

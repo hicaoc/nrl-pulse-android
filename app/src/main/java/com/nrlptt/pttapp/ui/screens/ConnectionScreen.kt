@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -115,6 +117,7 @@ import com.nrlptt.pttapp.model.GroupSortMode
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.PttDevice
 import com.nrlptt.pttapp.model.PttGroup
+import com.nrlptt.pttapp.ui.AdaptiveLayoutPolicy
 import com.nrlptt.pttapp.ui.components.NetworkSwitcher
 import com.nrlptt.pttapp.ui.components.NrlCard
 import com.nrlptt.pttapp.ui.components.SectionHeader
@@ -130,9 +133,14 @@ import com.nrlptt.pttapp.ui.theme.NrlSky
 import com.nrlptt.pttapp.ui.theme.NrlTeal
 
 @Composable
-fun ConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onLogin: () -> Unit = {}) {
+fun ConnectionScreen(
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    onLogin: () -> Unit = {},
+    layoutPolicy: AdaptiveLayoutPolicy? = null,
+) {
     when (state.selectedNetwork) {
-        NetworkMode.NRL -> NrlGroupsScreen(state, dispatch, onLogin)
+        NetworkMode.NRL -> NrlGroupsScreen(state, dispatch, onLogin, layoutPolicy)
         NetworkMode.DMR -> DmrConnectionScreen(state, dispatch)
         NetworkMode.FMO -> FmoConnectionScreen(state, dispatch)
     }
@@ -143,12 +151,18 @@ private val NrlOnlineDotGreen = Color(0xFF33A654)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun NrlGroupsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onLogin: () -> Unit) {
+private fun NrlGroupsScreen(
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    onLogin: () -> Unit,
+    layoutPolicy: AdaptiveLayoutPolicy? = null,
+) {
     var query by remember { mutableStateOf("") }
     var showAll by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<PttGroup?>(null) }
-    if (detail != null) {
+    val splitDetail = detail != null && layoutPolicy?.twoPane == true
+    if (detail != null && !splitDetail) {
         GroupDetailScreen(state, detail!!, dispatch) { detail = null }
         return
     }
@@ -160,10 +174,16 @@ private fun NrlGroupsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, on
     }
     val activeCount = activeRooms.size
 
+    Row(Modifier.fillMaxSize()) {
+    val listPaneModifier = when {
+        !splitDetail -> Modifier.fillMaxSize()
+        layoutPolicy?.hasVerticalSplitBounds == true -> Modifier.width(layoutPolicy.firstPaneWidthDp.dp).fillMaxHeight()
+        else -> Modifier.weight(0.55f).fillMaxHeight()
+    }
     PullToRefreshBox(
         isRefreshing = state.isLoadingGroups,
         onRefresh = { dispatch(AppAction.RefreshGroups) },
-        modifier = Modifier.fillMaxSize(),
+        modifier = listPaneModifier,
     ) {
         Column(Modifier.fillMaxSize()) {
             // 1. Compact iOS-style Search Bar + WS Monitor status + Subscription badge + Admin Create
@@ -438,6 +458,18 @@ private fun NrlGroupsScreen(state: AppUiState, dispatch: (AppAction) -> Unit, on
                 }
             }
         }
+    }
+    if (splitDetail && detail != null) {
+        val rightModifier = if (layoutPolicy?.hasVerticalSplitBounds == true) {
+            Modifier.width(layoutPolicy.secondPaneWidthDp.dp).fillMaxHeight()
+        } else {
+            Modifier.weight(0.45f).fillMaxHeight()
+        }
+        Spacer(Modifier.width((layoutPolicy?.hingeGapDp ?: 12).dp))
+        Box(rightModifier) {
+            GroupDetailScreen(state, detail!!, dispatch) { detail = null }
+        }
+    }
     }
     if (showCreate) CreateGroupDialog(
         onDismiss = { showCreate = false },
@@ -1049,7 +1081,8 @@ private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (String, Int, Str
 @Composable
 private fun DmrConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
     var editingSlot by remember { mutableStateOf<Int?>(null) }
-    LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(Modifier.fillMaxHeight().widthIn(max = 780.dp).fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             NrlCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1089,6 +1122,7 @@ private fun DmrConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
                 }
             }
         }
+    }
     }
     editingSlot?.let { slot ->
         com.nrlptt.pttapp.ui.components.DmrTalkgroupPickerSheet(
@@ -1146,7 +1180,8 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
 
     val mqttActive = state.connectionStatus == ConnectionStatus.CONNECTED || state.connectionStatus == ConnectionStatus.CONNECTING
 
-    LazyColumn(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(Modifier.fillMaxHeight().widthIn(max = 780.dp).fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             NrlCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1331,6 +1366,7 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
                 }
             }
         }
+    }
     }
 }
 

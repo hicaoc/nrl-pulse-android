@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +87,7 @@ import com.nrlptt.pttapp.model.customServer
 import com.nrlptt.pttapp.model.displayName
 import com.nrlptt.pttapp.ui.components.NetworkSwitcher
 import com.nrlptt.pttapp.ui.components.NrlBottomNavigation
+import com.nrlptt.pttapp.ui.components.NrlNavigationRail
 import com.nrlptt.pttapp.ui.components.SpeakingStatusBar
 import com.nrlptt.pttapp.ui.components.ToolbarLabel
 import com.nrlptt.pttapp.ui.components.DmrTalkgroupPickerSheet
@@ -102,6 +105,7 @@ import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
 import com.nrlptt.pttapp.ui.theme.NrlBorder
 import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlDivider
 import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
 import com.nrlptt.pttapp.ui.theme.NrlOrange
@@ -114,6 +118,7 @@ import com.nrlptt.pttapp.ui.theme.NrlText
 fun NrlApp(
     state: AppUiState,
     foldingBounds: android.graphics.Rect? = null,
+    foldPosture: FoldPosture = FoldPosture.fromBounds(foldingBounds),
     onExitApp: () -> Unit = {},
     onAction: (AppAction) -> Unit,
 ) {
@@ -134,91 +139,131 @@ fun NrlApp(
     BackHandler(enabled = settingsStack.isNotEmpty()) { settingsStack = settingsStack.dropLast(1) }
     LaunchedEffect(state.isLoggedIn) { if (state.isLoggedIn) showLogin = false }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = NrlBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            when {
-                immersive -> Unit
-                state.selectedTab == AppTab.VOICE || state.selectedTab == AppTab.CONNECTIONS -> {
-                    MainTopBar(
-                        state = state,
-                        dispatch = onAction,
-                        onServers = { showServers = true },
-                        onRooms = { showRooms = true },
-                        onDmrTg = { showDmrTgPicker = true },
-                        onLogin = { showLogin = true },
-                    ) {
-                        settingsStack = listOf("audio")
-                        onAction(AppAction.SelectTab(AppTab.SETTINGS))
-                    }
-                }
-                state.selectedTab == AppTab.SETTINGS && settingsRoute == null -> {
-                    CenterAlignedTopAppBar(
-                        title = { Text(stringResource(R.string.s_df3d58c7d84b85f2), fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = NrlBackground),
-                    )
-                }
+    val density = LocalDensity.current.density
+    BoxWithConstraints(Modifier.fillMaxSize().background(NrlBackground)) {
+        val windowPolicy = AdaptiveLayoutPolicy.forPosture(
+            widthDp = maxWidth.value.toInt(),
+            heightDp = maxHeight.value.toInt(),
+            posture = foldPosture,
+            density = density,
+        )
+        val useRail = windowPolicy.useNavigationRail && !immersive
+        val railWidthDp = if (useRail) 76 else 0
+        val contentPolicy = AdaptiveLayoutPolicy.forPosture(
+            widthDp = (maxWidth.value.toInt() - railWidthDp).coerceAtLeast(1),
+            heightDp = maxHeight.value.toInt(),
+            posture = foldPosture,
+            density = density,
+            horizontalOffsetDp = railWidthDp,
+        )
+
+        Row(Modifier.fillMaxSize()) {
+            if (useRail) {
+                NrlNavigationRail(selected = state.selectedTab) { onAction(AppAction.SelectTab(it)) }
             }
-        },
-        bottomBar = {
-            if (settingsRoute == null && !immersive) {
-                Box(Modifier.navigationBarsPadding().background(NrlBackground)) {
-                    NrlBottomNavigation(state.selectedTab) { onAction(AppAction.SelectTab(it)) }
-                }
-            }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (state.selectedTab) {
-                AppTab.VOICE, AppTab.CONNECTIONS -> if (immersive) {
-                    VoiceScreen(state, onAction, foldingBounds)
-                } else Column(Modifier.fillMaxSize()) {
-                    ModeHeader(state, onAction)
-                    Box(Modifier.weight(1f)) {
-                        if (state.selectedTab == AppTab.VOICE) VoiceScreen(state, onAction, foldingBounds)
-                        else ConnectionScreen(state, onAction, onLogin = { showLogin = true })
+            Scaffold(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                containerColor = NrlBackground,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    when {
+                        immersive -> Unit
+                        state.selectedTab == AppTab.VOICE || state.selectedTab == AppTab.CONNECTIONS -> {
+                            MainTopBar(
+                                state = state,
+                                dispatch = onAction,
+                                onServers = { showServers = true },
+                                onRooms = { showRooms = true },
+                                onDmrTg = { showDmrTgPicker = true },
+                                onLogin = { showLogin = true },
+                            ) {
+                                settingsStack = listOf("audio")
+                                onAction(AppAction.SelectTab(AppTab.SETTINGS))
+                            }
+                        }
+                        state.selectedTab == AppTab.SETTINGS && (settingsRoute == null || contentPolicy.twoPane) -> {
+                            CenterAlignedTopAppBar(
+                                title = { Text(stringResource(R.string.s_df3d58c7d84b85f2), fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = NrlBackground),
+                            )
+                        }
                     }
-                }
-                AppTab.LOCATION -> LocationScreen(state, onAction)
-                AppTab.SETTINGS -> when (settingsRoute) {
-                    null -> SettingsScreen(state, onAction, onExitApp = onExitApp) { settingsStack = settingsStack + it }
-                    "tailtones" -> TailToneScreen(state, onAction) { settingsStack = settingsStack.dropLast(1) }
-                    "audio" -> {
-                        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication
-                        com.nrlptt.pttapp.settings.AudioSettingsScreen(
-                            app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
-                            onBack = { settingsStack = settingsStack.dropLast(1) },
-                        )
+                },
+                bottomBar = {
+                    if (!useRail && settingsRoute == null && !immersive) {
+                        Box(Modifier.navigationBarsPadding().background(NrlBackground)) {
+                            NrlBottomNavigation(state.selectedTab, compact = windowPolicy.isNarrowCover) {
+                                onAction(AppAction.SelectTab(it))
+                            }
+                        }
                     }
-                    "speech" -> {
-                        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication
-                        com.nrlptt.pttapp.settings.SpeechModelScreen(
-                            app.speechModels, state.speechRecognition, state.speechLanguage,
-                            onEnabledChange = { onAction(AppAction.SetSpeechRecognition(it)) },
-                            onLanguageChange = { onAction(AppAction.SetSpeechLanguage(it)) },
-                            onBack = { settingsStack = settingsStack.dropLast(1) },
-                        )
+                },
+            ) { padding ->
+                val contentNavPadding = if (useRail) Modifier.navigationBarsPadding() else Modifier
+                Box(Modifier.fillMaxSize().padding(padding).then(contentNavPadding)) {
+                    when (state.selectedTab) {
+                        AppTab.VOICE, AppTab.CONNECTIONS -> if (immersive) {
+                            VoiceScreen(state, onAction, foldPosture.bounds, contentPolicy)
+                        } else Column(Modifier.fillMaxSize()) {
+                            ModeHeader(state, onAction, contentPolicy)
+                            Box(Modifier.weight(1f)) {
+                                if (state.selectedTab == AppTab.VOICE) VoiceScreen(state, onAction, foldPosture.bounds, contentPolicy)
+                                else ConnectionScreen(state, onAction, onLogin = { showLogin = true }, layoutPolicy = contentPolicy)
+                            }
+                        }
+                        AppTab.LOCATION -> LocationScreen(state, onAction)
+                        AppTab.SETTINGS -> {
+                            if (contentPolicy.twoPane) {
+                                val detailRoute = settingsRoute ?: "audio"
+                                Row(Modifier.fillMaxSize()) {
+                                    val leftModifier = if (contentPolicy.hasVerticalSplitBounds) {
+                                        Modifier.width(contentPolicy.firstPaneWidthDp.dp).fillMaxHeight()
+                                    } else {
+                                        Modifier.weight(0.44f).fillMaxHeight()
+                                    }
+                                    val rightModifier = if (contentPolicy.hasVerticalSplitBounds) {
+                                        Modifier.width(contentPolicy.secondPaneWidthDp.dp).fillMaxHeight()
+                                    } else {
+                                        Modifier.weight(0.56f).fillMaxHeight()
+                                    }
+                                    Box(leftModifier) {
+                                        SettingsScreen(
+                                            state = state,
+                                            dispatch = onAction,
+                                            onExitApp = onExitApp,
+                                            selectedRoute = detailRoute,
+                                        ) { settingsStack = listOf(it) }
+                                    }
+                                    if (contentPolicy.hasVerticalSplitBounds) {
+                                        Spacer(Modifier.width(contentPolicy.hingeGapDp.dp))
+                                    } else {
+                                        Box(Modifier.width(1.dp).fillMaxHeight().background(NrlDivider))
+                                    }
+                                    Box(rightModifier) {
+                                        SettingsSubRouteContent(
+                                            route = detailRoute,
+                                            state = state,
+                                            onAction = onAction,
+                                            onOpen = { settingsStack = settingsStack + it },
+                                            onBack = {
+                                                if (settingsStack.size > 1) settingsStack = settingsStack.dropLast(1)
+                                            },
+                                        )
+                                    }
+                                }
+                            } else if (settingsRoute == null) {
+                                SettingsScreen(state, onAction, onExitApp = onExitApp) { settingsStack = settingsStack + it }
+                            } else {
+                                SettingsSubRouteContent(
+                                    route = settingsRoute,
+                                    state = state,
+                                    onAction = onAction,
+                                    onOpen = { settingsStack = settingsStack + it },
+                                    onBack = { settingsStack = settingsStack.dropLast(1) },
+                                )
+                            }
+                        }
                     }
-                    "language" -> {
-                        val context = androidx.compose.ui.platform.LocalContext.current
-                        com.nrlptt.pttapp.settings.LanguageSettingsScreen(
-                            state.appLanguage,
-                            onSelect = {
-                                onAction(AppAction.SetAppLanguage(it))
-                                (context as? android.app.Activity)?.recreate()
-                            },
-                            onBack = { settingsStack = settingsStack.dropLast(1) },
-                        )
-                    }
-                    else -> SettingsDetailScreen(
-                        route = settingsRoute,
-                        state = state,
-                        dispatch = onAction,
-                        onOpen = { settingsStack = settingsStack + it },
-                        onBack = { settingsStack = settingsStack.dropLast(1) },
-                    )
                 }
             }
         }
@@ -321,13 +366,69 @@ private fun MainTopBar(
 }
 
 @Composable
-private fun ModeHeader(state: AppUiState, dispatch: (AppAction) -> Unit) {
+private fun SettingsSubRouteContent(
+    route: String,
+    state: AppUiState,
+    onAction: (AppAction) -> Unit,
+    onOpen: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    when (route) {
+        "tailtones" -> TailToneScreen(state, onAction, onBack)
+        "audio" -> {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication
+            com.nrlptt.pttapp.settings.AudioSettingsScreen(
+                app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
+                onBack = onBack,
+            )
+        }
+        "speech" -> {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication
+            com.nrlptt.pttapp.settings.SpeechModelScreen(
+                app.speechModels, state.speechRecognition, state.speechLanguage,
+                onEnabledChange = { onAction(AppAction.SetSpeechRecognition(it)) },
+                onLanguageChange = { onAction(AppAction.SetSpeechLanguage(it)) },
+                onBack = onBack,
+            )
+        }
+        "language" -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            com.nrlptt.pttapp.settings.LanguageSettingsScreen(
+                state.appLanguage,
+                onSelect = {
+                    onAction(AppAction.SetAppLanguage(it))
+                    (context as? android.app.Activity)?.recreate()
+                },
+                onBack = onBack,
+            )
+        }
+        else -> SettingsDetailScreen(
+            route = route,
+            state = state,
+            dispatch = onAction,
+            onOpen = onOpen,
+            onBack = onBack,
+        )
+    }
+}
+
+@Composable
+private fun ModeHeader(
+    state: AppUiState,
+    dispatch: (AppAction) -> Unit,
+    layoutPolicy: AdaptiveLayoutPolicy? = null,
+) {
     BoxWithConstraints(Modifier.background(NrlBackground).padding(horizontal = 12.dp, vertical = 5.dp)) {
-        val layout = AdaptiveLayoutPolicy.forSize(maxWidth.value.toInt(), maxHeight.value.toInt())
+        val layout = layoutPolicy ?: AdaptiveLayoutPolicy.forSize(maxWidth.value.toInt(), maxHeight.value.toInt())
         if (layout.singleRowStatus) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NetworkSwitcher(state.selectedNetwork, { dispatch(AppAction.SelectNetwork(it)) }, Modifier.width(310.dp))
-                Spacer(Modifier.width(12.dp))
+                val switcherWidth = if (layout.hasVerticalSplitBounds) {
+                    (layout.firstPaneWidthDp - 12).coerceIn(220, 340).dp
+                } else {
+                    290.dp
+                }
+                NetworkSwitcher(state.selectedNetwork, { dispatch(AppAction.SelectNetwork(it)) }, Modifier.width(switcherWidth))
+                Spacer(Modifier.width(if (layout.hasVerticalSplitBounds) layout.hingeGapDp.dp else 12.dp))
                 SpeakingStatusBar(state, Modifier.weight(1f))
             }
         } else {
