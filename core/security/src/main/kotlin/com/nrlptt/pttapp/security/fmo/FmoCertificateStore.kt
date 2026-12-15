@@ -104,7 +104,10 @@ class FmoCertificateStore(
 
     fun load(slot: FmoCertificateSlot): ByteArray {
         if (slot == FmoCertificateSlot.DEVICE_KEY) {
-            return secretStorage.load() ?: fail(FmoCertErrorKind.MISSING_SLOT, slot, message = "缺少 ${slot.name}")
+            val seed = try { secretStorage.load() } catch (error: Throwable) {
+                fail(FmoCertErrorKind.STORAGE, slot, message = "无法读取 ${slot.name}：${error.message}")
+            }
+            return seed ?: fail(FmoCertErrorKind.MISSING_SLOT, slot, message = "缺少 ${slot.name}")
         }
         val file = directory.resolve(slot.fileName!!)
         if (!fileStorage.exists(file)) fail(FmoCertErrorKind.MISSING_SLOT, slot, message = "缺少 ${slot.name}")

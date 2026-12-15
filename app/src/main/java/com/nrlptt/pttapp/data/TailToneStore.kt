@@ -17,22 +17,26 @@ class TailToneStore(context: Context) {
         if (!metadata.exists()) return defaults
         return runCatching {
             val text = metadata.readText()
-            if (text.trimStart().startsWith("[")) defaults + parse(JSONArray(text))
+            val loaded = if (text.trimStart().startsWith("[")) defaults + parse(JSONArray(text))
             else {
                 val root = JSONObject(text)
                 if (root.optInt("version") == 2) parse(root.getJSONArray("clips")) else defaults + parse(root.getJSONArray("clips"))
             }
+            loaded.distinctBy { it.id }.ifEmpty { defaults }
         }.getOrDefault(defaults)
     }
 
     fun save(clips: List<TailToneClip>) {
-        val array = JSONArray()
-        clips.forEach { clip ->
-            array.put(JSONObject().put("id", clip.id).put("name", clip.name).put("kind", clip.kind.name)
-                .put("value", clip.value).put("sampleCount", clip.sampleCount).put("wpm", clip.wordsPerMinute)
-                .put("frequency", clip.frequencyHz).put("file", clip.filePath ?: ""))
+        runCatching {
+            directory.mkdirs()
+            val array = JSONArray()
+            clips.distinctBy { it.id }.forEach { clip ->
+                array.put(JSONObject().put("id", clip.id).put("name", clip.name).put("kind", clip.kind.name)
+                    .put("value", clip.value).put("sampleCount", clip.sampleCount).put("wpm", clip.wordsPerMinute)
+                    .put("frequency", clip.frequencyHz).put("file", clip.filePath ?: ""))
+            }
+            metadata.writeText(JSONObject().put("version", 2).put("clips", array).toString())
         }
-        metadata.writeText(JSONObject().put("version", 2).put("clips", array).toString())
     }
 
     fun savePcm(samples: ShortArray, name: String): TailToneClip {
@@ -52,18 +56,22 @@ class TailToneStore(context: Context) {
 
     fun deleteAudio(clip: TailToneClip?) {
         val path = clip?.filePath ?: return
-        val file = File(path)
-        if (file.canonicalFile.parentFile == directory.canonicalFile) file.delete()
+        runCatching {
+            val file = File(path)
+            if (file.canonicalFile.parentFile == directory.canonicalFile) file.delete()
+        }
     }
 
     private fun parse(array: JSONArray): List<TailToneClip> = buildList {
         for (index in 0 until array.length()) {
-            val item = array.getJSONObject(index)
-            add(TailToneClip(
-                id = item.getString("id"), name = item.getString("name"), kind = TailToneKind.valueOf(item.getString("kind")),
-                value = item.optString("value"), sampleCount = item.optInt("sampleCount"), wordsPerMinute = item.optInt("wpm", 20),
-                frequencyHz = item.optInt("frequency", 700), filePath = item.optString("file").ifBlank { null },
-            ))
+            runCatching {
+                val item = array.getJSONObject(index)
+                add(TailToneClip(
+                    id = item.getString("id"), name = item.getString("name"), kind = TailToneKind.valueOf(item.getString("kind")),
+                    value = item.optString("value"), sampleCount = item.optInt("sampleCount"), wordsPerMinute = item.optInt("wpm", 20).coerceIn(5, 30),
+                    frequencyHz = item.optInt("frequency", 700).coerceIn(400, 1200), filePath = item.optString("file").ifBlank { null },
+                ))
+            }
         }
     }
 }

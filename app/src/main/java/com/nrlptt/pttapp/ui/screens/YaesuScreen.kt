@@ -136,9 +136,9 @@ fun YaesuScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             RadioSwitch("NB", radio.nbOn) { dispatch(AppAction.YaesuCommand("param", "nb", it.toString())) }
             RadioSwitch("COMP ${radio.compLevel}", radio.compOn) { dispatch(AppAction.YaesuCommand("param", "comp", it.toString())) }
             Text(stringResource(R.string.yaesu_dnr_level, radio.dnrLevel), color = Color.White)
-            Slider(value = radio.dnrLevel.toFloat(), onValueChange = { dispatch(AppAction.YaesuCommand("param", "dnr_level", it.toInt().toString())) }, valueRange = 1f..15f)
+            Slider(value = radio.dnrLevel.coerceIn(1, 15).toFloat(), onValueChange = { dispatch(AppAction.YaesuCommand("param", "dnr_level", it.toInt().toString())) }, valueRange = 1f..15f)
             Text(stringResource(R.string.yaesu_comp_level, radio.compLevel), color = Color.White)
-            Slider(value = radio.compLevel.toFloat(), onValueChange = { dispatch(AppAction.YaesuCommand("param", "comp_level", it.toInt().toString())) }, valueRange = 0f..100f)
+            Slider(value = radio.compLevel.coerceIn(0, 100).toFloat(), onValueChange = { dispatch(AppAction.YaesuCommand("param", "comp_level", it.toInt().toString())) }, valueRange = 0f..100f)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("OFF", "FAST", "MID", "SLOW", "AUTO").forEach { agc ->
                     FilterChip(radio.agcMode.equals(agc, true), { dispatch(AppAction.YaesuCommand("param", "agc", agc.lowercase())) }, label = { Text(agc, fontSize = 11.sp) })
@@ -176,7 +176,7 @@ fun YaesuScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
 
 @Composable
 private fun RadioMeter(label: String, value: Float, text: String, modifier: Modifier) {
-    Column(modifier) { Text(label, color = Color.Gray, fontSize = 10.sp); LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }); Text(text, color = YaesuAmber) }
+    Column(modifier) { Text(label, color = Color.Gray, fontSize = 10.sp); LinearProgressIndicator(progress = { value.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f }); Text(text, color = YaesuAmber) }
 }
 @Composable
 private fun RadioSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

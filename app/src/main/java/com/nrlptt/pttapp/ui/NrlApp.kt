@@ -376,20 +376,24 @@ private fun SettingsSubRouteContent(
     when (route) {
         "tailtones" -> TailToneScreen(state, onAction, onBack)
         "audio" -> {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication
-            com.nrlptt.pttapp.settings.AudioSettingsScreen(
-                app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
-                onBack = onBack,
-            )
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? NrlApplication
+            if (app != null) {
+                com.nrlptt.pttapp.settings.AudioSettingsScreen(
+                    app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
+                    onBack = onBack,
+                )
+            }
         }
         "speech" -> {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as NrlApplication
-            com.nrlptt.pttapp.settings.SpeechModelScreen(
-                app.speechModels, state.speechRecognition, state.speechLanguage,
-                onEnabledChange = { onAction(AppAction.SetSpeechRecognition(it)) },
-                onLanguageChange = { onAction(AppAction.SetSpeechLanguage(it)) },
-                onBack = onBack,
-            )
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? NrlApplication
+            if (app != null) {
+                com.nrlptt.pttapp.settings.SpeechModelScreen(
+                    app.speechModels, state.speechRecognition, state.speechLanguage,
+                    onEnabledChange = { onAction(AppAction.SetSpeechRecognition(it)) },
+                    onLanguageChange = { onAction(AppAction.SetSpeechLanguage(it)) },
+                    onBack = onBack,
+                )
+            }
         }
         "language" -> {
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -450,8 +454,8 @@ private fun ServerPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDis
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var deleting by remember { mutableStateOf<ServerProfile?>(null) }
-    val onlineServers = remember(state.servers) { state.servers.filter { !it.isCustom }.sortedByDescending { it.online } }
-    val customServers = remember(state.servers) { state.servers.filter { it.isCustom }.sortedBy { it.name } }
+    val onlineServers = remember(state.servers) { state.servers.filter { !it.isCustom }.distinctBy { it.id }.sortedByDescending { it.online } }
+    val customServers = remember(state.servers) { state.servers.filter { it.isCustom }.distinctBy { it.id }.sortedBy { it.name } }
     val displayed = if (customTab) customServers else onlineServers
     val serverTeal = Color(0xFF0A7A8C)
     val onlineGreen = Color(0xFF33A654)
@@ -718,7 +722,7 @@ private fun RoomPicker(state: AppUiState, dispatch: (AppAction) -> Unit, onDismi
     var query by remember { mutableStateOf("") }
     val trimmed = query.trim()
     val filtered = remember(state.groups, trimmed) {
-        val sorted = state.groups.sortedBy { it.id }
+        val sorted = state.groups.distinctBy { it.id }.sortedBy { it.id }
         if (trimmed.isEmpty()) sorted
         else sorted.filter {
             it.name.contains(trimmed, ignoreCase = true) || it.id.toString().contains(trimmed)

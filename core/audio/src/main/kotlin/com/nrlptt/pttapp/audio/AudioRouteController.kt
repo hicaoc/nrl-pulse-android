@@ -423,7 +423,7 @@ class BluetoothAudioController(
     private val context: Context,
     private val onProfilesChanged: () -> Unit,
 ) : AutoCloseable {
-    private val manager = context.getSystemService(BluetoothManager::class.java)
+    private val manager: BluetoothManager? = context.getSystemService(BluetoothManager::class.java)
     private var registered = false
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { onProfilesChanged() }
@@ -440,15 +440,17 @@ class BluetoothAudioController(
             addAction("android.bluetooth.action.LE_AUDIO_CONNECTION_STATE_CHANGED")
             addAction("android.bluetooth.hearingaid.profile.action.CONNECTION_STATE_CHANGED")
         }
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else context.registerReceiver(receiver, filter)
-        registered = true
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else context.registerReceiver(receiver, filter)
+            registered = true
+        }
     }
 
     @SuppressLint("MissingPermission")
     fun connectedProfiles(): Set<Int> {
         if (Build.VERSION.SDK_INT >= 31 && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return emptySet()
-        val adapter = manager.adapter ?: return emptySet()
+        val adapter = manager?.adapter ?: return emptySet()
         val profiles = buildSet {
             add(BluetoothProfile.HEADSET)
             add(BluetoothProfile.A2DP)
@@ -461,21 +463,21 @@ class BluetoothAudioController(
     }
 
     override fun close() {
-        if (registered) context.unregisterReceiver(receiver)
+        if (registered) runCatching { context.unregisterReceiver(receiver) }
         registered = false
     }
 }
 
 class SystemVolumeController(context: Context) {
-    private val manager = context.getSystemService(AudioManager::class.java)
+    private val manager: AudioManager? = context.getSystemService(AudioManager::class.java)
     private fun streamType(): Int =
-        if (manager.mode == AudioManager.MODE_NORMAL) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL
+        if (manager?.mode == AudioManager.MODE_NORMAL) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL
 
     var volume: Int
-        get() = manager.getStreamVolume(streamType())
+        get() = runCatching { manager?.getStreamVolume(streamType()) ?: 0 }.getOrDefault(0)
         set(value) {
-            manager.setStreamVolume(streamType(), value.coerceIn(0, maxVolume), 0)
+            runCatching { manager?.setStreamVolume(streamType(), value.coerceIn(0, maxVolume), 0) }
         }
-    val maxVolume: Int get() = manager.getStreamMaxVolume(streamType())
-    val fraction: Float get() = if (maxVolume == 0) 0f else volume.toFloat() / maxVolume
+    val maxVolume: Int get() = runCatching { manager?.getStreamMaxVolume(streamType()) ?: 0 }.getOrDefault(0)
+    val fraction: Float get() = if (maxVolume == 0) 0f else (volume.toFloat() / maxVolume).coerceIn(0f, 1f)
 }

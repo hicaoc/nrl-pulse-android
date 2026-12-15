@@ -201,7 +201,9 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             state.locationSettings.heatmapThreshold,
         ) {
             val map = mapView ?: return@LaunchedEffect
-            map.overlays.removeAll { it is Marker || it is Polyline || it is Polygon }
+            val removable = map.overlays.filter { it is Marker || it is Polyline || it is Polygon }
+            removable.forEach { overlay -> runCatching { overlay.onDetach(map) } }
+            map.overlays.removeAll(removable.toSet())
             val now = System.currentTimeMillis()
             state.visibleTrackIds.forEach { peerId ->
                 val points = state.tracks[peerId].orEmpty().filter {
@@ -306,9 +308,25 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             }
             map.invalidate()
         }
-        DisposableEffect(Unit) {
-            mapView?.onResume()
-            onDispose { mapView?.onPause(); mapView?.onDetach(); mapView = null }
+        val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner, mapView) {
+            val map = mapView
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> runCatching { map?.onResume() }
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> runCatching { map?.onPause() }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            runCatching { map?.onResume() }
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                runCatching {
+                    map?.overlays?.filterIsInstance<CompassOverlay>()?.forEach { it.disableCompass() }
+                    map?.onPause()
+                }
+            }
         }
         val allRemotePeers = remember(state.peers) { state.peers.filter { it.id != "self" } }
         val displayedCount = remember(peers) { peers.count { it.id != "self" } }
@@ -475,12 +493,14 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             onToggleTrack = { dispatch(AppAction.ToggleTrack(peer.id)) },
             onClearTrack = { dispatch(AppAction.ClearTrack(peer.id)) },
             onNavigate = {
-                context.startActivity(
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("geo:${peer.latitude},${peer.longitude}?q=${peer.latitude},${peer.longitude}(${peer.callsign})"),
-                    ),
+                val encodedLabel = Uri.encode(peer.callsign)
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("geo:${peer.latitude},${peer.longitude}?q=${peer.latitude},${peer.longitude}($encodedLabel)"),
                 )
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "未找到可用的地图导航应用", Toast.LENGTH_SHORT).show()
+                }
             },
             onDismiss = { selectedPeer = null },
         )
@@ -686,12 +706,25 @@ private fun locateSelfOnMap(context: android.content.Context, selfPeer: Location
     }
 }
 
+private val callsignBitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(200)
+private val clusterBitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(64)
+
 private fun createCallsignMarkerDrawable(
     context: android.content.Context,
     peer: LocationPeer,
     nowMs: Long,
 ): android.graphics.drawable.BitmapDrawable {
     val density = context.resources.displayMetrics.density
+    val dotTier = when {
+        peer.id == "self" -> 0
+        nowMs - peer.lastSeen <= 15 * 60_000 -> 1
+        nowMs - peer.lastSeen <= 30 * 60_000 -> 2
+        else -> 3
+    }
+    val cacheKey = "${peer.id == "self"}|${peer.favorite}|${peer.callsign}|$dotTier|${(density * 100).toInt()}"
+    callsignBitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { cached ->
+        return android.graphics.drawable.BitmapDrawable(context.resources, cached)
+    }
     val label = if (peer.favorite) "★ ${peer.callsign}" else peer.callsign
     val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = if (peer.id == "self") android.graphics.Color.WHITE else android.graphics.Color.parseColor("#1C1C1E")
@@ -726,10 +759,10 @@ private fun createCallsignMarkerDrawable(
         peer.favorite -> android.graphics.Color.parseColor("#F5B800")
         else -> android.graphics.Color.parseColor("#33000000")
     }
-    val dotColor = when {
-        peer.id == "self" -> android.graphics.Color.WHITE
-        nowMs - peer.lastSeen <= 15 * 60_000 -> android.graphics.Color.parseColor("#34C759")
-        nowMs - peer.lastSeen <= 30 * 60_000 -> android.graphics.Color.parseColor("#FF9500")
+    val dotColor = when (dotTier) {
+        0 -> android.graphics.Color.WHITE
+        1 -> android.graphics.Color.parseColor("#34C759")
+        2 -> android.graphics.Color.parseColor("#FF9500")
         else -> android.graphics.Color.parseColor("#8E8E93")
     }
 
@@ -765,6 +798,7 @@ private fun createCallsignMarkerDrawable(
     val textY = rect.centerY() - (fm.ascent + fm.descent) / 2f
     canvas.drawText(label, textX, textY, textPaint)
 
+    callsignBitmapCache.put(cacheKey, bitmap)
     return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
 }
 
@@ -774,6 +808,10 @@ private fun createClusterHeatDrawable(
     colorInt: Int,
 ): android.graphics.drawable.BitmapDrawable {
     val density = context.resources.displayMetrics.density
+    val cacheKey = "$count|$colorInt|${(density * 100).toInt()}"
+    clusterBitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { cached ->
+        return android.graphics.drawable.BitmapDrawable(context.resources, cached)
+    }
     val sizeDp = when {
         count >= 20 -> 40f
         count >= 8 -> 34f
@@ -808,6 +846,7 @@ private fun createClusterHeatDrawable(
     val fm = textPaint.fontMetrics
     val textY = cy - (fm.ascent + fm.descent) / 2f
     canvas.drawText(count.toString(), cx, textY, textPaint)
+    clusterBitmapCache.put(cacheKey, bitmap)
     return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
 }
 
@@ -839,10 +878,10 @@ private fun PeerDetailSheet(
             copiedRaw = false
         }
     }
-    LaunchedEffect(playing, playbackSpeed) {
+    LaunchedEffect(playing, playbackSpeed, playback) {
         while (playing) {
             val sample = playback.tick(50)
-            playbackPosition = if (playback.durationMs == 0L) 0f else (playback.positionMs / playback.durationMs).toFloat()
+            playbackPosition = if (playback.durationMs <= 0L) 0f else (playback.positionMs.toFloat() / playback.durationMs.toFloat()).takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
             if (sample != null) onFocusCoordinate(sample.latitude, sample.longitude)
             if (playback.state != TrackPlaybackState.PLAYING) playing = false
             kotlinx.coroutines.delay(50)
@@ -1164,10 +1203,10 @@ private fun PeerDetailSheet(
                             }
                         }
                         Slider(
-                            value = playbackPosition,
+                            value = playbackPosition.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f,
                             onValueChange = {
-                                playbackPosition = it
-                                playback.seek(it.toDouble())
+                                playbackPosition = it.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
+                                playback.seek(playbackPosition.toDouble())
                                 playback.currentSample()?.let { sample -> onFocusCoordinate(sample.latitude, sample.longitude) }
                             },
                         )

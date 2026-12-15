@@ -1,6 +1,7 @@
 package com.nrlptt.pttapp.network
 
 import com.nrlptt.pttapp.codec.G711Codec
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,7 +50,7 @@ data class CallsMonitorState(
 
 class CallsMonitorClient(
     private val http: OkHttpClient = OkHttpClient(),
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
     private val reconnectDelayMs: Long = 2000,
     private val pingIntervalMs: Long = 10_000,
 ) : AutoCloseable {
@@ -140,7 +141,10 @@ class CallsMonitorClient(
                 synchronized(lock) { receivedAnyMessage = true }
                 if (bytes.size > 0) mutableAudio.tryEmit(g711.decode(bytes.toByteArray()))
             }
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                val safeCode = if (code in 1000..4999 && code !in setOf(1004, 1005, 1006, 1015)) code else 1000
+                runCatching { webSocket.close(safeCode, reason) }
+            }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = handleDisconnect(owner, true)
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = handleDisconnect(owner, response != null)
         })
@@ -164,18 +168,20 @@ class CallsMonitorClient(
     }
 
     private fun handleText(text: String) {
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return
-        when (json.optString("type")) {
-            "snapshot" -> {
-                parseRooms(json)?.let { rooms -> mutableState.update { it.copy(rooms = rooms) } }
-                parseSubscriptions(json)?.let { subscriptions -> mutableState.update { it.copy(subscriptions = subscriptions) } }
+        runCatching {
+            val json = JSONObject(text)
+            when (json.optString("type")) {
+                "snapshot" -> {
+                    parseRooms(json)?.let { rooms -> mutableState.update { it.copy(rooms = rooms) } }
+                    parseSubscriptions(json)?.let { subscriptions -> mutableState.update { it.copy(subscriptions = subscriptions) } }
+                }
+                "rooms" -> parseRooms(json)?.let { rooms -> mutableState.update { it.copy(rooms = rooms) } }
+                "room_state" -> json.optJSONObject("room")?.let(::parseRoom)?.let { room ->
+                    mutableState.update { it.copy(rooms = it.rooms + (room.roomKey to room)) }
+                }
+                "subscriptions" -> parseSubscriptions(json)?.let { subscriptions -> mutableState.update { it.copy(subscriptions = subscriptions) } }
+                "error" -> mutableErrors.tryEmit(json.optString("message", "Unknown monitor error"))
             }
-            "rooms" -> parseRooms(json)?.let { rooms -> mutableState.update { it.copy(rooms = rooms) } }
-            "room_state" -> json.optJSONObject("room")?.let(::parseRoom)?.let { room ->
-                mutableState.update { it.copy(rooms = it.rooms + (room.roomKey to room)) }
-            }
-            "subscriptions" -> parseSubscriptions(json)?.let { subscriptions -> mutableState.update { it.copy(subscriptions = subscriptions) } }
-            "error" -> mutableErrors.tryEmit(json.optString("message", "Unknown monitor error"))
         }
     }
 
@@ -216,7 +222,12 @@ class CallsMonitorClient(
     }
 
     private fun parseSubscriptions(json: JSONObject): Set<String>? = json.optJSONArray("subscriptions")?.let { array ->
-        buildSet { for (index in 0 until array.length()) add(array.getString(index)) }
+        buildSet {
+            for (index in 0 until array.length()) {
+                val value = array.optString(index)
+                if (value.isNotEmpty()) add(value)
+            }
+        }
     }
 
     private fun parseRooms(json: JSONObject): Map<String, CallsMonitorRoom>? = json.optJSONArray("rooms")?.let { array ->
@@ -230,7 +241,8 @@ class CallsMonitorClient(
             buildList {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
-                    if (item.optString("callsign").isNotEmpty()) add(CallsMonitorSpeaker(item.getString("callsign"), item.optInt("ssid")))
+                    val callsign = item.optString("callsign")
+                    if (callsign.isNotEmpty()) add(CallsMonitorSpeaker(callsign, item.optInt("ssid")))
                 }
             }
         }.orEmpty()

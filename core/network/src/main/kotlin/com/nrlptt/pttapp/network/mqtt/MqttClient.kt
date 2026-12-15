@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocketFactory
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,7 +86,7 @@ class MqttClient(
     private val maxPacketSize: Int = 1048576,
     private val pingIntervalMs: Long = 30000,
     private val reconnectDelayMs: Long = 3000,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
 ) : AutoCloseable {
     private class Session(val id: Long, val role: String, val transport: MqttTransport, val connectPacket: ByteArray, var decoder: MqttPacketDecoder)
     private val lock = Any()
@@ -107,7 +108,7 @@ class MqttClient(
     private val mutablePackets = MutableSharedFlow<Pair<String, ByteArray>>(extraBufferCapacity = 128)
     val incomingPackets = mutablePackets.asSharedFlow()
 
-    init { scope.launch { for (command in commands) command() } }
+    init { scope.launch { for (command in commands) runCatching { command() } } }
     private fun enqueue(command: () -> Unit) { commands.trySend(command) }
 
     fun connect(config: MqttConfiguration) {
@@ -125,7 +126,12 @@ class MqttClient(
         val config = configuration ?: return
         val credentials = try { config.credentials(role) } catch (error: Throwable) { fail(error.message ?: "MQTT credentials", reconnect = false); return }
         val transport = try { factory.create(config.host, config.port, config.tls) } catch (error: Throwable) { fail(error.message ?: "MQTT transport"); return }
-        val connectPacket = MqttPacket.connect(clientId, credentials.username, credentials.password, config.keepAlive)
+        val connectPacket = try {
+            MqttPacket.connect(clientId, credentials.username, credentials.password, config.keepAlive)
+        } catch (error: Throwable) {
+            fail(error.message ?: "MQTT packet encode failure", reconnect = false)
+            return
+        }
         val owner = synchronized(lock) {
             generation++
             val created = Session(generation, role, transport, connectPacket, MqttPacketDecoder(maxPacketSize))
@@ -216,10 +222,12 @@ class MqttClient(
             reconnectJob?.cancel()
             reconnectJob = scope.launch {
                 delay(reconnectDelayMs)
-                val config = configuration ?: return@launch
-                remainingRoles = MqttConfiguration.ROLES.filter { it != config.initialRole }
-                mutableState.value = MqttConnectionState.Connecting
-                startAttempt(config.initialRole)
+                enqueue {
+                    val config = synchronized(lock) { configuration } ?: return@enqueue
+                    remainingRoles = MqttConfiguration.ROLES.filter { it != config.initialRole }
+                    mutableState.value = MqttConnectionState.Connecting
+                    startAttempt(config.initialRole)
+                }
             }
         }
     }

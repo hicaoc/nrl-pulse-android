@@ -784,7 +784,8 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                         OutlinedTextField(qsoComment, { qsoComment = it }, label = { Text(stringResource(R.string.fmo_qso_comment)) }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(qsoFrequency, { qsoFrequency = it }, label = { Text(stringResource(R.string.fmo_qso_frequency)) }, modifier = Modifier.fillMaxWidth())
                         Button(onClick = {
-                            dispatch(AppAction.SendFmoQso(qsoPeer, qsoUid.toLong(), qsoGrid, qsoComment,
+                            val uid = qsoUid.toLongOrNull() ?: return@Button
+                            dispatch(AppAction.SendFmoQso(qsoPeer, uid, qsoGrid, qsoComment,
                                 ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
                         }, enabled = qsoPeer.isNotBlank() && (qsoUid.toLongOrNull() ?: 0) > 0) { Text(stringResource(R.string.fmo_qso_send)) }
                         state.fmoQsoRecords.take(3).forEach { record -> Text("${record.peer} · ${record.status.name}", color = NrlSecondary, fontSize = 11.sp) }

@@ -134,6 +134,7 @@ private class AndroidPcmPlayer(
     @Volatile
     private var closed = false
     private var playing = false
+    private var inWrite = false
     private var currentTarget: OutputRoutingTarget = initialTarget
     private var track: AudioTrack = createTrack(initialTarget)
 
@@ -231,15 +232,22 @@ private class AndroidPcmPlayer(
         var consecutiveRecoveries = 0
         while (offset < samples.size) {
             val current = synchronized(lock) {
-                if (closed) return
+                if (closed) {
+                    return
+                }
                 if (playing && track.playState != AudioTrack.PLAYSTATE_PLAYING) {
                     runCatching { track.play() }
                 }
+                inWrite = true
                 track
             }
-            val count = runCatching {
-                current.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
-            }.getOrDefault(AudioTrack.ERROR_DEAD_OBJECT)
+            val count = try {
+                runCatching {
+                    current.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
+                }.getOrDefault(AudioTrack.ERROR_DEAD_OBJECT)
+            } finally {
+                synchronized(lock) { inWrite = false }
+            }
             // Safe point: playback thread is no longer inside any retired track's write().
             drainRetiredTracks()
 
@@ -303,8 +311,13 @@ private class AndroidPcmPlayer(
                 track.flush()
                 track.stop()
             }
-            toRelease += track
-            while (retiredTracks.isNotEmpty()) toRelease += retiredTracks.removeFirst()
+            if (inWrite) {
+                // Playback thread is currently inside track.write(); let it drain and release safely upon exit.
+                retiredTracks.addLast(track)
+            } else {
+                toRelease += track
+                while (retiredTracks.isNotEmpty()) toRelease += retiredTracks.removeFirst()
+            }
         }
         toRelease.forEach { runCatching { it.release() } }
     }

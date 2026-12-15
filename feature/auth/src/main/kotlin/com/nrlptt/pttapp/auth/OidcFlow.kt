@@ -67,5 +67,7 @@ class OidcFlow(
     @OptIn(ExperimentalEncodingApi::class)
     private fun randomToken(bytes: Int): String = base64Url.encode(ByteArray(bytes).also(random::nextBytes))
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
-    private fun decode(value: String) = URLDecoder.decode(value, "UTF-8")
+    private fun decode(value: String) = runCatching { URLDecoder.decode(value, "UTF-8") }.getOrElse {
+        throw OidcException("Malformed OIDC query parameter")
+    }
 }

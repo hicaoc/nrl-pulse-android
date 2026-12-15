@@ -92,7 +92,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             speechLanguage = preferences.getString("speech_language", "zh-CN") ?: "zh-CN",
             dmr = dmr,
             fmoCallsign = preferences.getString("fmo_callsign", "")!!,
-            fmoSsid = preferences.getInt("fmo_ssid", 0),
+            fmoSsid = preferences.getInt("fmo_ssid", 0).coerceIn(0, 15),
             locationSharing = preferences.getBoolean("location_sharing", false),
             blockedCallsigns = preferences.getStringSet("blocked", emptySet()) ?: emptySet(),
             tailToneSelections = tones,
@@ -100,7 +100,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
     }
 
     fun save(state: AppUiState) {
-        secrets.put(DMR_NAMESPACE, "password", state.dmr.password.toByteArray())
+        runCatching { secrets.put(DMR_NAMESPACE, "password", state.dmr.password.toByteArray()) }
         preferences.edit()
             .putString("network", state.selectedNetwork.name)
             .putString("tab", state.selectedTab.name)
@@ -171,13 +171,13 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
     fun password(host: String): String = runCatching { credentials.password(host) }.getOrNull().orEmpty()
     fun username(host: String): String = runCatching { credentials.username(host) }.getOrNull().orEmpty()
     fun saveCredentials(host: String, username: String, password: String, remember: Boolean) {
-        credentials.saveLogin(host, username, password, remember)
+        runCatching { credentials.saveLogin(host, username, password, remember) }
         updateSavedLoginHosts(host)
         preferences.edit().putString("username", username).apply()
     }
 
     fun clearCredentials(host: String) {
-        credentials.clear(host)
+        runCatching { credentials.clear(host) }
         updateSavedLoginHosts(host)
     }
 

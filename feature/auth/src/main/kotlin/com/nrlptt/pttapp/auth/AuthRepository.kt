@@ -41,8 +41,12 @@ class AuthRepository(
             mutableSession.value = it
             return it
         }
-        val token = credentials.token(host) ?: run { mutableSession.value = null; return null }
-        val session = AuthSession(host, token, credentials.username(host).orEmpty())
+        val token = runCatching { credentials.token(host) }.getOrElse {
+            runCatching { credentials.clear(host) }
+            null
+        } ?: run { mutableSession.value = null; return null }
+        val username = runCatching { credentials.username(host) }.getOrNull().orEmpty()
+        val session = AuthSession(host, token, username)
         mutableSession.value = session
         return session
     }

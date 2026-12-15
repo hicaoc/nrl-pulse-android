@@ -861,7 +861,7 @@ private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 state.radioIdLastError?.let { Text(it, color = NrlRed, fontSize = 12.sp) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { dispatch(AppAction.UpdateRadioId) }, enabled = !state.isUpdatingRadioId) { Text(stringResource(R.string.radioid_update)) }
-                    OutlinedButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/plain", "application/octet-stream")) }) {
+                    OutlinedButton(onClick = { runCatching { importLauncher.launch(arrayOf("text/csv", "text/plain", "application/octet-stream")) } }) {
                         Text(stringResource(R.string.radioid_import))
                     }
                 }
@@ -1077,7 +1077,9 @@ private fun FmoSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) dispatch(AppAction.ImportFmoCertificate(slot, uri.toString()))
                 }
-                SettingsRow(icon, NrlBlue, stringResource(label), null) { launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                SettingsRow(icon, NrlBlue, stringResource(label), null) {
+                    runCatching { launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                }
             }
             SettingsRow(Icons.Rounded.Delete, NrlRed, stringResource(R.string.fmo_delete_certificates), null) { dispatch(AppAction.DeleteFmoCertificates) }
         }

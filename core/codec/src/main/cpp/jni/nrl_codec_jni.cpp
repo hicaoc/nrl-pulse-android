@@ -47,6 +47,10 @@ jshortArray shorts(JNIEnv* env, const int16_t* data, int count) {
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_nrlptt_pttapp_codec_NativeOpusCodec_nativeCreate(JNIEnv* env, jobject, jint sampleRate, jint frameSize, jboolean enhanced, jboolean decoderOnly) {
+    if (sampleRate <= 0 || frameSize <= 0 || frameSize > 5760) {
+        throwJava(env, "java/lang/IllegalArgumentException", "Invalid Opus sampleRate or frameSize");
+        return 0;
+    }
     auto* handle = new(std::nothrow) OpusHandle();
     if (handle == nullptr) return retain<OpusHandle>(env, nullptr, "Unable to allocate Opus handle");
     handle->sampleRate = sampleRate;
@@ -112,8 +116,9 @@ Java_com_nrlptt_pttapp_codec_NativeOpusCodec_nativeDecode(JNIEnv* env, jobject, 
     int count = env->GetArrayLength(input);
     jbyte* packet = count > 0 ? env->GetByteArrayElements(input, nullptr) : nullptr;
     if (count > 0 && packet == nullptr) return nullptr;
-    std::vector<int16_t> pcm(handle->frameSize);
-    int samples = opus_decode(handle->decoder, reinterpret_cast<const uint8_t*>(packet), count, pcm.data(), handle->frameSize, 0);
+    int decodeSize = (packet == nullptr) ? handle->frameSize : (handle->frameSize > 5760 ? handle->frameSize : 5760);
+    std::vector<int16_t> pcm(decodeSize);
+    int samples = opus_decode(handle->decoder, reinterpret_cast<const uint8_t*>(packet), count, pcm.data(), decodeSize, 0);
     if (packet != nullptr) env->ReleaseByteArrayElements(input, packet, JNI_ABORT);
     if (samples < 0) {
         throwJava(env, "java/lang/IllegalArgumentException", "Invalid Opus packet");

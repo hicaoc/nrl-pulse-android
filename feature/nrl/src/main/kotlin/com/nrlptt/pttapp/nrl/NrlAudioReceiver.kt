@@ -96,7 +96,7 @@ class NrlAudioReceiver(
                 null
             }
             idleTicks++
-            if (plc != null) sink(plc, 16_000)
+            if (plc != null) runCatching { sink(plc, 16_000) }.onFailure(onError)
             return plc
         }
         val pcm = when {
@@ -108,7 +108,7 @@ class NrlAudioReceiver(
         } ?: return null
         idleTicks = 0
         hasAudio = true
-        sink(pcm, if (opus != null) 16_000 else 8_000)
+        runCatching { sink(pcm, if (opus != null) 16_000 else 8_000) }.onFailure(onError)
         return pcm
     }
 
@@ -144,7 +144,7 @@ class NrlAudioReceiver(
     }
 
     private fun ensureOpus() {
-        if (opus == null) opus = opusFactory()
+        if (opus == null) opus = runCatching { opusFactory() }.onFailure(onError).getOrNull()
     }
 
     @Synchronized

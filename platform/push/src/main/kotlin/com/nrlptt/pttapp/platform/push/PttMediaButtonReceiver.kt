@@ -42,7 +42,7 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
         if (store.isLearning() && action != Intent.ACTION_MEDIA_BUTTON) {
             store.save(PttKeyBinding.forBroadcast(action, event?.keyCode))
             PttKeyBindingBus.bindings.tryEmit(store.load())
-            abortBroadcast()
+            if (isOrderedBroadcast) runCatching { abortBroadcast() }
             return
         }
         val binding = store.load()
@@ -53,7 +53,7 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
         }
         if (state != null) {
             startPttService(context, state, event)
-            abortBroadcast()
+            if (isOrderedBroadcast) runCatching { abortBroadcast() }
             return
         }
         if (action != Intent.ACTION_MEDIA_BUTTON || event == null) return
@@ -66,7 +66,7 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
             else -> return
         }
         startPttService(context, down, event)
-        abortBroadcast()
+        if (isOrderedBroadcast) runCatching { abortBroadcast() }
     }
 
     private fun startPttService(context: Context, down: Boolean, event: KeyEvent?) {

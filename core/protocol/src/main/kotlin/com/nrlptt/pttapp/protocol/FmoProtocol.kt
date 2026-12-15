@@ -124,7 +124,7 @@ object FmoProtocol {
         require(server.fingerprint.size == 32) { "Invalid server fingerprint" }
         val userCert = jsonObject(userCertJSON)
         val intermediate = jsonObject(intermediateCertJSON)
-        val certificateKey = decodeKey(string(userCert.getJSONObject("subject"), "publicKey"))
+        val certificateKey = decodeKey(string(dictionary(userCert, "subject"), "publicKey"))
         val seedData = decodeKey(seed)
         require(seedData.size == 32) { "Invalid device seed" }
         require(certificateKey.contentEquals(FmoEd25519.publicKey(seedData))) { "Device key mismatch" }

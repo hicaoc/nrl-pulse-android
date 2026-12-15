@@ -37,7 +37,11 @@ class NrlApplication : Application() {
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(LocaleController.wrap(base))
     }
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val applicationScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+            android.util.Log.e("NrlApplication", "Uncaught coroutine error", throwable)
+        },
+    )
     private var sharedMainViewModel: MainViewModel? = null
     val mainViewModel: MainViewModel
         get() = synchronized(this) {
@@ -75,6 +79,7 @@ class NrlApplication : Application() {
     val database by lazy {
         Room.databaseBuilder(this, com.nrlptt.pttapp.database.NrlDatabase::class.java, "nrl.db")
             .addMigrations(com.nrlptt.pttapp.database.MIGRATION_1_2)
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
     }
     val audioEngine by lazy { AndroidAudioEngine(this) }
@@ -139,8 +144,10 @@ class NrlApplication : Application() {
         runCatching { Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE)) }
         applicationScope.launch {
             SessionRestoreBus.requests.collect { request ->
-                val controller = mainViewModel
-                if (request != null) controller.handleSystemPttRequest(request)
+                runCatching {
+                    val controller = mainViewModel
+                    if (request != null) controller.handleSystemPttRequest(request)
+                }.onFailure { android.util.Log.e("NrlApplication", "SessionRestoreBus handler failed", it) }
             }
         }
         runCatching {

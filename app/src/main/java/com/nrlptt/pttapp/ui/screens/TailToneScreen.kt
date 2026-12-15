@@ -100,7 +100,9 @@ fun TailToneScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onBack: () 
         uri?.let { dispatch(AppAction.ImportTailTone(it.toString())) }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && !state.isTransmitting) { recorder.start(); recording = true }
+        if (granted && !state.isTransmitting) {
+            recording = recorder.start()
+        }
     }
     DisposableEffect(Unit) { onDispose { if (recorder.isRecording) recorder.stop() } }
     LaunchedEffect(recording) {
@@ -145,8 +147,10 @@ fun TailToneScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onBack: () 
                                     if (recording) {
                                         dispatch(AppAction.SaveRecordedTailTone(recorder.stop(), recordedToneName)); recording = false
                                     } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        recorder.start(); recording = true
-                                    } else permission.launch(Manifest.permission.RECORD_AUDIO)
+                                        recording = recorder.start()
+                                    } else {
+                                        runCatching { permission.launch(Manifest.permission.RECORD_AUDIO) }
+                                    }
                                 },
                                 modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = NrlOrange),
                                 enabled = recording || !state.isTransmitting,
@@ -154,7 +158,7 @@ fun TailToneScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onBack: () 
                                 Icon(if (recording) Icons.Rounded.Stop else Icons.Rounded.Mic, null)
                                 Text(if (recording) String.format(Locale.US, stringResource(R.string.s_e24b02bdfc96bdf3), recordingSeconds) else recordedToneName)
                             }
-                            Button(onClick = { importer.launch("audio/*") }, modifier = Modifier.weight(1f), enabled = !recording && !state.isTransmitting, colors = ButtonDefaults.buttonColors(containerColor = com.nrlptt.pttapp.ui.theme.NrlElevated, contentColor = NrlBlue)) {
+                            Button(onClick = { runCatching { importer.launch("audio/*") } }, modifier = Modifier.weight(1f), enabled = !recording && !state.isTransmitting, colors = ButtonDefaults.buttonColors(containerColor = com.nrlptt.pttapp.ui.theme.NrlElevated, contentColor = NrlBlue)) {
                                 Icon(Icons.Rounded.FileUpload, null); Text(stringResource(R.string.s_6edf570aa51b0a9e))
                             }
                         }
@@ -180,7 +184,7 @@ fun TailToneScreen(state: AppUiState, dispatch: (AppAction) -> Unit, onBack: () 
                 }
             }
             items(NetworkMode.entries) { network ->
-                val selection = state.tailToneSelections.getValue(network)
+                val selection = state.tailToneSelections[network] ?: com.nrlptt.pttapp.model.TailToneSelectionState()
                 var picker by remember { mutableStateOf(false) }
                 val selectedName = state.tailTones.firstOrNull { it.id == selection.selectedClipId }?.name ?: stringResource(R.string.s_5de6bdbea41feeb8)
                 NrlCard {
@@ -256,10 +260,10 @@ private fun toneSubtitle(clip: TailToneClip): String {
 
 @Composable
 private fun ToneEditorDialog(initial: TailToneClip, onDismiss: () -> Unit, loginMdcId: String? = null, onSave: (TailToneClip) -> Unit) {
-    var name by remember { mutableStateOf(initial.name) }
-    var value by remember { mutableStateOf(initial.value) }
-    var wpm by remember { mutableStateOf(initial.wordsPerMinute.toFloat()) }
-    var frequency by remember { mutableStateOf(initial.frequencyHz.toFloat()) }
+    var name by remember(initial.id, initial.kind) { mutableStateOf(initial.name) }
+    var value by remember(initial.id, initial.kind) { mutableStateOf(initial.value) }
+    var wpm by remember(initial.id, initial.kind) { mutableStateOf(initial.wordsPerMinute.toFloat().coerceIn(5f, 30f)) }
+    var frequency by remember(initial.id, initial.kind) { mutableStateOf(initial.frequencyHz.toFloat().coerceIn(400f, 1200f)) }
     val builtIn = TailToneClip.builtins().any { it.id == initial.id }
     val valid = when (initial.kind) {
         TailToneKind.MDC -> value.matches(Regex("[0-9A-F]{4}"))

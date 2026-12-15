@@ -172,7 +172,7 @@ fun NrlDeviceListScreen(state: AppUiState, scope: DeviceListScope, dispatch: (Ap
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(devices, key = { "${it.callsign}-${it.ssid}" }) { device ->
+                    items(devices.distinctBy { "${it.id}-${it.callsign}-${it.ssid}" }, key = { "${it.id}-${it.callsign}-${it.ssid}" }) { device ->
                         val identity = "${device.callsign}-${device.ssid}"
                         val groupName = state.groups.firstOrNull { it.id == device.groupId }?.name
                         NrlCard {
@@ -329,7 +329,7 @@ private fun DeviceGroupSwitchDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(filtered, key = { it.id }) { group ->
+                    items(filtered.distinctBy { it.id }, key = { it.id }) { group ->
                         val isCurrent = group.id == device.groupId
                         Row(
                             Modifier
@@ -406,7 +406,7 @@ fun LocalDevicesScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.localDevices, key = { it.id }) { device ->
+                items(state.localDevices.distinctBy { it.id }, key = { it.id }) { device ->
                     NrlCard {
                         Row(
                             Modifier.fillMaxWidth().clickable { atDevice = device }.padding(12.dp),

@@ -76,10 +76,12 @@ fun PermissionSettingsScreen() {
                 stringResource(entry.label), stringResource(entry.rationale), trailing = { Text(action) }, onClick = if (granted) null else {
                     {
                         if (permanentlyDenied || !supported) {
-                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                            }
                         } else {
                             entry.permissions.forEach { preferences.edit().putBoolean(it, true).apply() }
-                            launcher.launch(entry.permissions.toTypedArray())
+                            runCatching { launcher.launch(entry.permissions.toTypedArray()) }
                         }
                     }
                 })

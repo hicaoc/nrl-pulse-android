@@ -83,8 +83,9 @@ fun SpeechModelScreen(
                             val state = states[language] ?: if (manager.isReady(language)) SpeechModelDownloadState.Ready else SpeechModelDownloadState.Missing
                             when (val current = state) {
                                 is SpeechModelDownloadState.Downloading -> {
-                                    LinearProgressIndicator(progress = { current.progress }, modifier = Modifier.fillMaxWidth())
-                                    Text(stringResource(R.string.s_d5c5906ec34f16e0, (current.progress * 100).toInt()))
+                                    val safeProgress = current.progress.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
+                                    LinearProgressIndicator(progress = { safeProgress }, modifier = Modifier.fillMaxWidth())
+                                    Text(stringResource(R.string.s_d5c5906ec34f16e0, (safeProgress * 100).toInt()))
                                     OutlinedButton(onClick = { jobs.remove(language)?.cancel() }) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) }
                                 }
                                 SpeechModelDownloadState.Ready -> {
@@ -95,11 +96,17 @@ fun SpeechModelScreen(
                                     }) { Text(stringResource(R.string.s_e145619dafba34e0)) }
                                 }
                                 SpeechModelDownloadState.Missing -> Button(onClick = {
+                                    jobs[language]?.cancel()
                                     jobs[language] = scope.launch {
                                         try {
                                             manager.download(language) { states[language] = it }
                                         } catch (cancelled: CancellationException) {
                                             states[language] = SpeechModelDownloadState.Missing
+                                            throw cancelled
+                                        } catch (error: Throwable) {
+                                            states[language] = SpeechModelDownloadState.Error(error.message?.ifBlank { null } ?: "模型下载失败")
+                                        } finally {
+                                            jobs.remove(language)
                                         }
                                     }
                                 }) { Text(stringResource(R.string.s_7e37d3fa81209200)) }

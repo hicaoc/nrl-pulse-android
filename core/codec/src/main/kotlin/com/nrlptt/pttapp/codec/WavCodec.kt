@@ -31,8 +31,9 @@ object WavDecoder {
             val chunk = String(bytes, offset, 4)
             val size = buffer.getInt(offset + 4)
             val dataOffset = offset + 8
-            require(size >= 0 && dataOffset + size <= bytes.size)
+            require(size >= 0 && size <= bytes.size - dataOffset)
             if (chunk == "fmt ") {
+                require(size >= 16)
                 format = buffer.getShort(dataOffset).toInt()
                 channels = buffer.getShort(dataOffset + 2).toInt()
                 sampleRate = buffer.getInt(dataOffset + 4)

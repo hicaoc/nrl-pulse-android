@@ -85,7 +85,7 @@ class NrlManagementRepository(
         try {
             val response = deferred.await()
             val data = response.json.optJSONObject("data")
-            val type = data?.optInt("type") ?: ApiModels.items(response.json).first().optInt("type")
+            val type = data?.optInt("type") ?: ApiModels.items(response.json).firstOrNull()?.optInt("type") ?: 0
             mutex.withLock { typeCache[groupId] = type to now() }
             return type
         } finally {

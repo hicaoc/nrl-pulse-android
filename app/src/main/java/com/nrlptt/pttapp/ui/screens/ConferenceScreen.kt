@@ -87,8 +87,8 @@ fun ConferenceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
     var themePicker by remember { mutableStateOf(false) }
     var panel by remember { mutableIntStateOf(0) }
     var floating by remember { mutableStateOf(true) }
-    val app = LocalContext.current.applicationContext as NrlApplication
-    var volume by remember { mutableStateOf(app.systemVolume.fraction) }
+    val app = LocalContext.current.applicationContext as? NrlApplication
+    var volume by remember { mutableStateOf((app?.systemVolume?.fraction ?: 0.5f).takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0.5f) }
     LaunchedEffect(group.id) {
         while (true) {
             now = System.currentTimeMillis()
@@ -136,7 +136,7 @@ fun ConferenceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
             Text(state.activeSpeaker ?: stringResource(R.string.s_d23fb7f3436b6812), color = Color.White, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.s_meter), color = colors.secondary, fontSize = 10.sp)
             Spacer(Modifier.width(8.dp))
-            LinearProgressIndicator(progress = { state.audioLevel.coerceIn(0f, 1f) }, modifier = Modifier.width(100.dp))
+            LinearProgressIndicator(progress = { state.audioLevel.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f }, modifier = Modifier.width(100.dp))
         }
         Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             FilterChip(selected = panel == 0, onClick = { panel = 0 }, label = { Text(stringResource(R.string.s_9ee45fa930821693), fontSize = 10.sp) })
@@ -189,9 +189,9 @@ fun ConferenceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
         if (panel == 1) MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.volume_short), color = colors.secondary, fontSize = 10.sp)
-            Slider(value = volume, onValueChange = {
-                volume = it
-                app.systemVolume.volume = (it * app.systemVolume.maxVolume).toInt()
+            Slider(value = volume.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f, onValueChange = {
+                volume = it.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
+                app?.let { a -> a.systemVolume.volume = (volume * a.systemVolume.maxVolume).toInt() }
             }, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(4.dp))
@@ -217,7 +217,7 @@ private fun ConferenceMembers(state: AppUiState, dispatch: (AppAction) -> Unit, 
                             Icon(if (speaker?.muted == true) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, stringResource(if (speaker?.muted == true) R.string.unmute_speaker else R.string.mute_speaker), tint = if (speaker?.muted == true) Color(0xFFFF7C86) else colors.secondary)
                         }
                     }
-                    LinearProgressIndicator(progress = { speaker?.level ?: 0f }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { (speaker?.level ?: 0f).takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

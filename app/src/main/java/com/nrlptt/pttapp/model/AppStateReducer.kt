@@ -264,8 +264,8 @@ object AppStateReducer {
         is AppAction.FmoLogin, AppAction.FmoLogout, AppAction.FmoRequestCertificate, AppAction.FmoPresentLogin,
         AppAction.FmoDismissLogin, is AppAction.ImportFmoCertificate, AppAction.DeleteFmoCertificates,
         is AppAction.SendFmoQso, is AppAction.SendFmoBeacon -> state
-        is AppAction.SetTailToneEnabled -> state.copy(tailToneSelections = state.tailToneSelections + (action.network to state.tailToneSelections.getValue(action.network).copy(enabled = action.enabled)))
-        is AppAction.SelectTailTone -> state.copy(tailToneSelections = state.tailToneSelections + (action.network to state.tailToneSelections.getValue(action.network).copy(selectedClipId = action.clipId)))
+        is AppAction.SetTailToneEnabled -> state.copy(tailToneSelections = state.tailToneSelections + (action.network to (state.tailToneSelections[action.network] ?: TailToneSelectionState()).copy(enabled = action.enabled)))
+        is AppAction.SelectTailTone -> state.copy(tailToneSelections = state.tailToneSelections + (action.network to (state.tailToneSelections[action.network] ?: TailToneSelectionState()).copy(selectedClipId = action.clipId)))
         is AppAction.AddTailTone -> state.copy(tailTones = state.tailTones.filterNot { it.id == action.clip.id } + action.clip)
         is AppAction.DeleteTailTone -> {
             val remaining = state.tailTones.filterNot { it.id == action.clipId }

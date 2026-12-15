@@ -23,8 +23,12 @@ class BackgroundKeepAlive(
         if (tick != null) return
         confirmedWorking = true
         stalledTicks = 0
-        if (!engine.isRunning) engine.start()
-        tick = executor.scheduleWithFixedDelay(::checkHealth, 1, 1, TimeUnit.SECONDS)
+        runCatching { if (!engine.isRunning) engine.start() }
+        tick = try {
+            executor.scheduleWithFixedDelay(::checkHealth, 1, 1, TimeUnit.SECONDS)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            null
+        }
     }
 
     @Synchronized
@@ -42,18 +46,20 @@ class BackgroundKeepAlive(
     fun notifyAudioInterrupted() { confirmedWorking = false }
 
     private fun checkHealth() {
-        if (!confirmedWorking && (voiceStartedAt?.let { System.currentTimeMillis() - it > 3000 } == true)) engine.start()
-        if (!engine.isRunning) engine.start()
-        if (isPlaybackHealthy()) {
-            stalledTicks = 0
-            return
-        }
-        stalledTicks++
-        val now = System.currentTimeMillis()
-        if (stalledTicks >= 2 && now - lastRecovery >= 10_000) {
-            stalledTicks = 0
-            lastRecovery = now
-            onEngineStalled()
+        runCatching {
+            if (!confirmedWorking && (voiceStartedAt?.let { System.currentTimeMillis() - it > 3000 } == true)) engine.start()
+            if (!engine.isRunning) engine.start()
+            if (isPlaybackHealthy()) {
+                stalledTicks = 0
+                return
+            }
+            stalledTicks++
+            val now = System.currentTimeMillis()
+            if (stalledTicks >= 2 && now - lastRecovery >= 10_000) {
+                stalledTicks = 0
+                lastRecovery = now
+                onEngineStalled()
+            }
         }
     }
 

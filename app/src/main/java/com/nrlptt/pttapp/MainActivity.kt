@@ -221,7 +221,7 @@ class MainActivity : ComponentActivity() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) return
-        val manager = getSystemService(LocationManager::class.java)
+        val manager = runCatching { getSystemService(LocationManager::class.java) }.getOrNull() ?: return
         val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
             .maxByOrNull { it.time }
@@ -233,14 +233,14 @@ class MainActivity : ComponentActivity() {
     private fun startLocationUpdates() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-        val manager = getSystemService(LocationManager::class.java)
+        val manager = runCatching { getSystemService(LocationManager::class.java) }.getOrNull() ?: return
         runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 30_000, 10f, locationListener) }
         runCatching { manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000, 10f, locationListener) }
         locateOnce()
     }
 
     private fun stopLocationUpdates() {
-        getSystemService(LocationManager::class.java).removeUpdates(locationListener)
+        runCatching { getSystemService(LocationManager::class.java)?.removeUpdates(locationListener) }
     }
 
     private fun exitApp() {

@@ -32,7 +32,7 @@
     <string name="s_55a89f84e8408c21">Playback Mix</string>
     <string name="s_8cec32705d612378">Recording Playback</string>
     <string name="s_277baf810536dbd7">Available Devices</string>
-    <string name="s_a4584ae50373af8a">Vosk %%1$s · About %%2$d MB</string>
-    <string name="s_d5c5906ec34f16e0">Downloading %%1$d%%</string>
-    <string name="s_e4f79903767acc4c">Bluetooth protocol: %%1$s</string>
+    <string name="s_a4584ae50373af8a">Vosk %1$s · About %2$d MB</string>
+    <string name="s_d5c5906ec34f16e0">Downloading %1$d%%</string>
+    <string name="s_e4f79903767acc4c">Bluetooth protocol: %1$s</string>
 </resources>

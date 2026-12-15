@@ -20,7 +20,11 @@ class DefaultAudioTaskScheduler : AudioTaskScheduler {
         Thread(runnable, "audio-mixer-completion").apply { isDaemon = true }
     }
     override fun schedule(delayMs: Long, task: () -> Unit): AudioTaskHandle {
-        val future = executor.schedule(task, delayMs, TimeUnit.MILLISECONDS)
+        val future = try {
+            executor.schedule({ runCatching(task) }, delayMs, TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            return AudioTaskHandle {}
+        }
         return AudioTaskHandle { future.cancel(false) }
     }
     override fun close() { executor.shutdownNow() }

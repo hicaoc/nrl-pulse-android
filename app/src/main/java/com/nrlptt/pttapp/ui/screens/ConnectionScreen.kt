@@ -354,7 +354,7 @@ private fun NrlGroupsScreen(
                                     GuestModeBanner(onLogin)
                                 }
                             }
-                            items(activeRooms, key = { it.id }) { group ->
+                            items(activeRooms.distinctBy { it.id }, key = { it.id }) { group ->
                                 CompactActiveGroupCard(
                                     group = group,
                                     isLive = group.id in state.liveSpeakingRoomIds,
@@ -403,7 +403,7 @@ private fun NrlGroupsScreen(
                                     GuestModeBanner(onLogin)
                                 }
                             }
-                            items(allRooms, key = { it.id }) { group ->
+                            items(allRooms.distinctBy { it.id }, key = { it.id }) { group ->
                                 val isSelected = state.currentGroup?.id == group.id
                                 val isMonitoring = group.id in state.monitoredRoomIds
                                 val isSpeaking = group.id in state.liveSpeakingRoomIds || (group.isActive && group.lastSpeaker.isNotBlank())
@@ -985,7 +985,7 @@ private fun GroupDetailScreen(state: AppUiState, group: PttGroup, dispatch: (App
             if (devices.isEmpty()) item {
                 Text(stringResource(if (query.isBlank() && !onlineOnly) R.string.s_d416fac04e8a6441 else R.string.s_c736c34aae314af6), color = NrlSecondary, modifier = Modifier.padding(20.dp))
             }
-            items(devices, key = { "${it.callsign}-${it.ssid}" }) { device ->
+            items(devices.distinctBy { "${it.id}-${it.callsign}-${it.ssid}" }, key = { "${it.id}-${it.callsign}-${it.ssid}" }) { device ->
                 val identity = "${device.callsign}-${device.ssid}"
                 val canManage = state.isAdmin || state.myDevices.any { it.callsign == device.callsign && it.ssid == device.ssid }
                 NrlCard {
@@ -1014,7 +1014,7 @@ private fun GroupDetailScreen(state: AppUiState, group: PttGroup, dispatch: (App
             if (state.myDevices.isNotEmpty()) item {
                 Text(stringResource(R.string.s_0542b7f63404edef), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             }
-            items(state.myDevices, key = { "mine-${it.callsign}-${it.ssid}" }) { device ->
+            items(state.myDevices.distinctBy { "${it.id}-${it.callsign}-${it.ssid}" }, key = { "mine-${it.id}-${it.callsign}-${it.ssid}" }) { device ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${device.callsign}-${device.ssid}", modifier = Modifier.weight(1f))
                     TextButton(onClick = { dispatch(AppAction.JoinDeviceToGroup(device, current)) }) { Text(stringResource(R.string.s_451755e3831fa39e)) }
@@ -1291,13 +1291,13 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
             } else {
                 if (connectableServers.isNotEmpty()) {
                     item { Text("可连接 (${connectableServers.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NrlGreen) }
-                    items(connectableServers, key = { "ok-${it.id}" }) { server ->
+                    items(connectableServers.distinctBy { it.id }, key = { "ok-${it.id}" }) { server ->
                         FmoServerCardRow(server, server.id == state.fmoServer.id, probeOf(server), state.fmoHasValidCertificate, dispatch)
                     }
                 }
                 if (waitingServers.isNotEmpty()) {
                     item { Text("待验证 (${waitingServers.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NrlSecondary) }
-                    items(waitingServers, key = { "wait-${it.id}" }) { server ->
+                    items(waitingServers.distinctBy { it.id }, key = { "wait-${it.id}" }) { server ->
                         FmoServerCardRow(server, server.id == state.fmoServer.id, probeOf(server), state.fmoHasValidCertificate, dispatch)
                     }
                 }
@@ -1312,7 +1312,7 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
                         }
                     }
                     if (showUntrusted) {
-                        items(failedServers, key = { "fail-${it.id}" }) { server ->
+                        items(failedServers.distinctBy { it.id }, key = { "fail-${it.id}" }) { server ->
                             FmoServerCardRow(server, server.id == state.fmoServer.id, probeOf(server), state.fmoHasValidCertificate, dispatch)
                         }
                     }
@@ -1343,7 +1343,7 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
                     )
                 }
             } else {
-                items(filteredUsers, key = { it.callsign }) { user ->
+                items(filteredUsers.distinctBy { it.callsign }, key = { it.callsign }) { user ->
                     NrlCard {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Person, null, tint = NrlBlue)

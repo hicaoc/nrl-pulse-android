@@ -181,15 +181,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dmrSlot2RxRecords = DmrRecordTracker()
     private val dmrActiveSpeakers = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val dmrLifecycle = DmrAudioLifecycleState()
-    private var fmoAprs: AprsClient? = null
-    private var fmoMqtt: MqttClient? = null
-    private var fmoVoice: FmoVoiceSession? = null
+    @Volatile private var fmoAprs: AprsClient? = null
+    @Volatile private var fmoMqtt: MqttClient? = null
+    @Volatile private var fmoVoice: FmoVoiceSession? = null
     private val fmoRecords = DmrRecordTracker()
     private val fmoQso = FmoQsoConfirmationStore()
-    private var fmoRecordSpeaker = ""
-    private var fmoRxFrames = 0uL
+    @Volatile private var fmoRecordSpeaker = ""
+    @Volatile private var fmoRxFrames = 0uL
     private var fmoRxTimeout: Job? = null
-    private var fmoBeaconSender: FmoBeaconSender? = null
+    @Volatile private var fmoBeaconSender: FmoBeaconSender? = null
     private var fmoServerSwitchJob: Job? = null
     private var lastAprsPersistMs = 0L
     private val fmoServerDirectory = FmoServerDirectory()
@@ -260,7 +260,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var isAppInBackground = false
     private val backgroundCoordinator = NrlBackgroundCoordinator(viewModelScope, onTimeout = { stopAllConnections() })
     private val conferenceAudio = ConferenceAudioState()
-    private val sfuMixer = MultipartyMixer(output = { samples, rate, _ -> audio.playTone(samples, rate) })
+    private val sfuMixer = MultipartyMixer(output = { samples, rate, _ -> runCatching { audio.playTone(samples, rate) } })
     private val sfuReceiver = SfuAudioReceiver(sink = { speaker, samples -> sfuMixer.write(speaker, samples) })
     private val sfuRecords = SfuRecordTracker()
     private val g711 = G711Codec()
@@ -396,10 +396,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         audio.microphoneGain = initial.microphoneVolume
         update { it.copy(locationSettings = repositories.locationSettings.load(), locationSharing = repositories.locationSettings.load().sharingEnabled, nrlAprsSettings = repositories.locationSettings.loadNrlAprs()) }
         viewModelScope.launch(Dispatchers.IO) {
-            repositories.location.pruneExpired()
-            val peers = repositories.location.loadPeers()
-            val tracks = repositories.location.loadTracks()
-            update { it.copy(peers = (it.peers + peers).distinctBy { peer -> peer.id }, tracks = tracks) }
+            runCatching {
+                repositories.location.pruneExpired()
+                val peers = repositories.location.loadPeers()
+                val tracks = repositories.location.loadTracks()
+                update { it.copy(peers = (it.peers + peers).distinctBy { peer -> peer.id }, tracks = tracks) }
+            }.onFailure { android.util.Log.w("NRL", "Failed to load persisted APRS peers", it) }
         }
         syncFmoState()
         val radioIds = (application as NrlApplication).radioIds
@@ -423,26 +425,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         update { it.copy(yaesuFavorites = yaesuFavoriteStore.load()) }
         viewModelScope.launch {
             WearAudioBus.commands.collect { start ->
-                if (start) startWearTransmission() else {
-                    wearTxJob?.cancel()
-                    if (_state.value.isTransmitting) finishTransmission()
-                }
+                runCatching {
+                    if (start) startWearTransmission() else {
+                        wearTxJob?.cancel()
+                        if (_state.value.isTransmitting) finishTransmission()
+                    }
+                }.onFailure { android.util.Log.w("NRL", "Wear command handling failed", it) }
             }
         }
         viewModelScope.launch {
             CompanionActionBus.actions.collect { action ->
-                when (action) {
-                    CompanionAction.Talk -> dispatch(AppAction.PttDown)
-                    CompanionAction.Stop -> dispatch(AppAction.PttUp)
-                    is CompanionAction.Join -> _state.value.groups.firstOrNull { it.id.toString() == action.destination || it.name == action.destination }?.let { dispatch(AppAction.JoinGroup(it)) }
-                }
+                runCatching {
+                    when (action) {
+                        CompanionAction.Talk -> dispatch(AppAction.PttDown)
+                        CompanionAction.Stop -> dispatch(AppAction.PttUp)
+                        is CompanionAction.Join -> _state.value.groups.firstOrNull { it.id.toString() == action.destination || it.name == action.destination }?.let { dispatch(AppAction.JoinGroup(it)) }
+                    }
+                }.onFailure { android.util.Log.w("NRL", "Companion action failed", it) }
             }
         }
         viewModelScope.launch {
-            PttKeyBindingBus.bindings.collect { binding -> dispatch(AppAction.CapturePttKey(binding)) }
+            PttKeyBindingBus.bindings.collect { binding ->
+                runCatching { dispatch(AppAction.CapturePttKey(binding)) }
+            }
         }
         viewModelScope.launch {
-            SystemPttBus.actions.collect(::handleSystemPttRequest)
+            SystemPttBus.actions.collect { action ->
+                runCatching { handleSystemPttRequest(action) }
+                    .onFailure { android.util.Log.w("NRL", "System PTT request failed", it) }
+            }
         }
         hyteraPdc.start()
         viewModelScope.launch {
@@ -494,7 +505,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             monitor.audio.collect { samples ->
                 val current = _state.value
-                if (current.selectedNetwork == NetworkMode.NRL && current.activeSpeaker == null) audio.playTone(samples, 8000)
+                if (current.selectedNetwork == NetworkMode.NRL && current.activeSpeaker == null) {
+                    runCatching { audio.playTone(samples, 8000) }
+                }
             }
         }
         viewModelScope.launch {
@@ -597,25 +610,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(60_000)
-                val nowMs = System.currentTimeMillis()
-                if (fmoServerDirectory.pruneExpired(nowMs)) {
-                    val remaining = fmoServerDirectory.snapshot()
-                    fmoDirectoryStore.saveNow(remaining)
-                    syncFmoServerDirectory()
-                    fmoProbeCoordinator.reconcile(remaining)
-                }
-                val cutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
-                if (_state.value.fmoUsers.any { it.lastSeen in 1 until cutoff }) {
-                    update { state -> state.copy(fmoUsers = state.fmoUsers.filter { it.lastSeen == 0L || it.lastSeen >= cutoff }) }
-                }
-                repositories.location.pruneExpired(nowMs)
-                val peerCutoff = nowMs - com.nrlptt.pttapp.location.LocationRepository.DEFAULT_PEER_TTL_MS
-                if (_state.value.peers.any { !it.favorite && it.id != "self" && it.lastSeen in 1 until peerCutoff }) {
-                    update { state ->
-                        val kept = state.peers.filter { it.favorite || it.id == "self" || it.lastSeen == 0L || it.lastSeen >= peerCutoff }
-                        state.copy(peers = kept)
+                runCatching {
+                    val nowMs = System.currentTimeMillis()
+                    if (fmoServerDirectory.pruneExpired(nowMs)) {
+                        val remaining = fmoServerDirectory.snapshot()
+                        fmoDirectoryStore.saveNow(remaining)
+                        syncFmoServerDirectory()
+                        fmoProbeCoordinator.reconcile(remaining)
                     }
-                }
+                    val cutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
+                    if (_state.value.fmoUsers.any { it.lastSeen in 1 until cutoff }) {
+                        update { state -> state.copy(fmoUsers = state.fmoUsers.filter { it.lastSeen == 0L || it.lastSeen >= cutoff }) }
+                    }
+                    repositories.location.pruneExpired(nowMs)
+                    val peerCutoff = nowMs - com.nrlptt.pttapp.location.LocationRepository.DEFAULT_PEER_TTL_MS
+                    if (_state.value.peers.any { !it.favorite && it.id != "self" && it.lastSeen in 1 until peerCutoff }) {
+                        update { state ->
+                            val kept = state.peers.filter { it.favorite || it.id == "self" || it.lastSeen == 0L || it.lastSeen >= peerCutoff }
+                            state.copy(peers = kept)
+                        }
+                    }
+                }.onFailure { android.util.Log.w("NRL", "Periodic prune loop failed", it) }
             }
         }
         if (initial.selectedNetwork == NetworkMode.NRL &&
@@ -627,27 +642,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onSessionNetworkChange(available: Boolean) {
-        val current = _state.value
-        if (current.selectedNetwork == NetworkMode.DMR || current.connectionStatus == ConnectionStatus.DISCONNECTED) return
-        companionGeneration++
-        if (current.isTransmitting) finishTransmission()
-        update { it.copy(connectionStatus = if (available) ConnectionStatus.CONNECTING else ConnectionStatus.ERROR,
-            statusMessage = if (available) "网络已切换，正在恢复" else "网络连接已断开，等待恢复") }
-        networkReconnectJob?.cancel()
-        if (!available) return
-        networkReconnectJob = viewModelScope.launch {
-            delay(400)
-            when (_state.value.selectedNetwork) {
-                NetworkMode.NRL -> {
-                    nrlSession.disconnect()
-                    monitor.disconnect()
-                    connectCurrentNetwork()
+        viewModelScope.launch {
+            if (isShutdown) return@launch
+            val current = _state.value
+            if (current.selectedNetwork == NetworkMode.DMR || current.connectionStatus == ConnectionStatus.DISCONNECTED) return@launch
+            companionGeneration++
+            if (current.isTransmitting) finishTransmission()
+            update { it.copy(connectionStatus = if (available) ConnectionStatus.CONNECTING else ConnectionStatus.ERROR,
+                statusMessage = if (available) "网络已切换，正在恢复" else "网络连接已断开，等待恢复") }
+            networkReconnectJob?.cancel()
+            if (!available) return@launch
+            networkReconnectJob = viewModelScope.launch {
+                delay(400)
+                when (_state.value.selectedNetwork) {
+                    NetworkMode.NRL -> {
+                        nrlSession.disconnect()
+                        monitor.disconnect()
+                        connectCurrentNetwork()
+                    }
+                    NetworkMode.FMO -> {
+                        fmoMqtt?.onNetworkChanged()
+                        fmoAprs?.connect()
+                    }
+                    NetworkMode.DMR -> Unit
                 }
-                NetworkMode.FMO -> {
-                    fmoMqtt?.onNetworkChanged()
-                    fmoAprs?.connect()
-                }
-                NetworkMode.DMR -> Unit
             }
         }
     }
@@ -909,7 +927,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is AppAction.OidcError -> showError(action.message)
             is AppAction.DeleteRecord, is AppAction.DeleteRecords, is AppAction.ClearHistory -> persistHistory()
             is AppAction.ToggleFavorite -> _state.value.peers.firstOrNull { it.id == action.peerId }?.let { peer ->
-                viewModelScope.launch(Dispatchers.IO) { repositories.location.savePeer(peer) }
+                viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.savePeer(peer) } }
             }
             AppAction.OpenYaesu -> {
                 yaesuSavedCodec = reduced.txCodec.takeIf { it != AudioCodec.OPUS }
@@ -927,7 +945,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 yaesu.setMode(action.favorite.mode)
             }
             is AppAction.SetLocationSettings -> repositories.locationSettings.save(action.settings)
-            is AppAction.ClearTrack -> viewModelScope.launch(Dispatchers.IO) { repositories.location.clearTrack(action.peerId) }
+            is AppAction.ClearTrack -> viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.clearTrack(action.peerId) } }
             is AppAction.SetNrlAprsSettings -> {
                 repositories.locationSettings.saveNrlAprs(action.settings)
                 nrlAprsAutoJob?.cancel()
@@ -975,7 +993,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             "cat" -> yaesu.sendRawCat(action.value)
             "tune" -> {
-                val range = _state.value.yaesu.frequencyRange.let { if (it.first > 0) it else 30_000L..56_000_000L }
+                val range = _state.value.yaesu.frequencyRange.let { if (it.first > 0 && it.first <= it.last) it else 30_000L..56_000_000L }
                 val frequency = com.nrlptt.pttapp.yaesu.YaesuTuner.tune(_state.value.yaesu.frequencyHz, action.value, action.secondaryValue.toIntOrNull() ?: 0, range)
                 yaesu.setFrequency(frequency)
             }
@@ -1328,7 +1346,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         update { it.copy(isLoadingServers = true) }
         viewModelScope.launch {
             runCatching { api.platformServers() }
-                .onSuccess { servers -> update { it.copy(servers = servers + it.servers.filter { server -> server.isCustom }, isLoadingServers = false) } }
+                .onSuccess { servers ->
+                    update {
+                        it.copy(
+                            servers = (servers + it.servers.filter { server -> server.isCustom }).distinctBy { server -> server.id },
+                            isLoadingServers = false,
+                        )
+                    }
+                }
                 .onFailure { error ->
                     update { it.copy(isLoadingServers = false) }
                     if (_state.value.servers.isEmpty()) update { it.copy(errorMessage = "服务器列表加载失败：${error.message}") }
@@ -1341,8 +1366,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val base = if (state.isGuestMode) {
             monitorState.rooms.values.map { room ->
                 state.groups.firstOrNull { it.id == room.roomId } ?: PttGroup(room.roomId, room.roomName, room.roomType)
-            }
-        } else state.groups
+            }.distinctBy { it.id }
+        } else state.groups.distinctBy { it.id }
         return state.copy(
             groups = base.map { group ->
                 val room = monitorState.rooms.values.firstOrNull { it.roomId == group.id }
@@ -1846,7 +1871,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         when (current.selectedNetwork) {
             NetworkMode.NRL -> {
-                if (!current.isGuestMode && !current.isLoggedIn) return
+                if (!current.isGuestMode && !current.isLoggedIn) {
+                    if (current.connectionStatus == ConnectionStatus.CONNECTING) {
+                        update { it.copy(connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                    }
+                    return
+                }
                 if (current.isLoggedIn && api.token?.let(NrlAccessToken::isExpired) == true) {
                     handleApiError(NrlApiException("登录已过期，请重新登录", true))
                     return
@@ -2009,42 +2039,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun connectFmoAprsOnly() {
         if (fmoAprs != null) return
         viewModelScope.launch(Dispatchers.IO) {
-            if (fmoAprs != null) return@launch
-            val aprsCallsign = _state.value.fmoCallsign.ifBlank { _state.value.callsign.ifBlank { "N0CALL" } }
-            val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", com.nrlptt.pttapp.security.fmo.FmoIdentity(aprsCallsign, 0u), _state.value.fmoSsid))
-            fmoAprs = aprs
-            viewModelScope.launch(Dispatchers.IO) {
-                aprs.snapshot.collect { snapshot ->
-                    if (fmoAprs !== aprs) return@collect
-                    val locationPeers = snapshot.devices.map { device ->
-                        val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
-                        LocationPeer(
-                            id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
-                            network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
-                            networkLabel = device.network.name, deviceKind = device.deviceKind.name,
-                            rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
-                        )
-                    }
-                    if (locationPeers.isNotEmpty()) {
-                        var toPersist: List<LocationPeer> = emptyList()
-                        update { state ->
-                            val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
-                            val preservedPeers = locationPeers.map { peer ->
-                                if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
-                            }
-                            toPersist = preservedPeers
-                            val ids = preservedPeers.map(LocationPeer::id).toSet()
-                            val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
-                                val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
-                                tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
-                            }
-                            state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
+            runCatching {
+                if (fmoAprs != null) return@launch
+                val aprsCallsign = _state.value.fmoCallsign.ifBlank { _state.value.callsign.ifBlank { "N0CALL" } }
+                val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", com.nrlptt.pttapp.security.fmo.FmoIdentity(aprsCallsign, 0u), _state.value.fmoSsid.coerceIn(0, 15)))
+                fmoAprs = aprs
+                viewModelScope.launch(Dispatchers.IO) {
+                    aprs.snapshot.collect { snapshot ->
+                        if (fmoAprs !== aprs) return@collect
+                        val locationPeers = snapshot.devices.map { device ->
+                            val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
+                            LocationPeer(
+                                id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
+                                network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
+                                networkLabel = device.network.name, deviceKind = device.deviceKind.name,
+                                rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
+                            )
                         }
-                        persistAprsPeersThrottled(toPersist)
+                        if (locationPeers.isNotEmpty()) {
+                            var toPersist: List<LocationPeer> = emptyList()
+                            update { state ->
+                                val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
+                                val preservedPeers = locationPeers.map { peer ->
+                                    if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
+                                }
+                                toPersist = preservedPeers
+                                val ids = preservedPeers.map(LocationPeer::id).toSet()
+                                val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
+                                    val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
+                                    tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
+                                }
+                                state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
+                            }
+                            persistAprsPeersThrottled(toPersist)
+                        }
                     }
                 }
-            }
-            aprs.connect()
+                aprs.connect()
+            }.onFailure { android.util.Log.w("NRL", "connectFmoAprsOnly failed", it) }
         }
     }
 
@@ -2065,110 +2097,115 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         closeFmoRuntime()
         update { it.copy(errorMessage = null, fmoAprsReaderState = "连接中") }
         viewModelScope.launch(Dispatchers.IO) {
-            val app = getApplication<Application>() as NrlApplication
-            val validIdentity = runCatching { app.fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
-            val hasCert = validIdentity != null
-            val aprsIdentity = validIdentity ?: com.nrlptt.pttapp.security.fmo.FmoIdentity("N0CALL", 0u)
-            update {
-                it.copy(
-                    fmoHasValidCertificate = hasCert,
-                    fmoCallsign = validIdentity?.callsign ?: it.fmoCallsign,
-                    fmoAprsUplinkState = if (hasCert) "连接中" else "只读模式",
-                )
-            }
-            val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", aprsIdentity, _state.value.fmoSsid))
-            fmoAprs = aprs
-            fmoBeaconSender = FmoBeaconSender(aprs)
-            viewModelScope.launch {
-                aprs.state.collect { aprsState ->
-                    if (fmoAprs !== aprs) return@collect
-                    update {
-                        it.copy(
-                            fmoAprsReaderState = aprsStateLabel(aprsState.reader),
-                            fmoAprsUplinkState = if (it.fmoHasValidCertificate) aprsStateLabel(aprsState.uplink) else "只读模式",
-                            fmoAprsReaderError = aprsState.readerError,
-                            fmoAprsUplinkError = aprsState.uplinkError,
-                        )
-                    }
+            runCatching {
+                val app = getApplication<Application>() as NrlApplication
+                val validIdentity = runCatching { app.fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
+                val hasCert = validIdentity != null
+                val aprsIdentity = validIdentity ?: com.nrlptt.pttapp.security.fmo.FmoIdentity("N0CALL", 0u)
+                update {
+                    it.copy(
+                        fmoHasValidCertificate = hasCert,
+                        fmoCallsign = validIdentity?.callsign ?: it.fmoCallsign,
+                        fmoAprsUplinkState = if (hasCert) "连接中" else "只读模式",
+                    )
                 }
-            }
-            viewModelScope.launch(Dispatchers.IO) {
-                aprs.snapshot.collect { snapshot ->
-                    if (fmoAprs !== aprs) return@collect
-                    val locationPeers = snapshot.devices.map { device ->
-                        val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
-                        LocationPeer(
-                            id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
-                            network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
-                            networkLabel = device.network.name, deviceKind = device.deviceKind.name,
-                            rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
-                        )
-                    }
-                    if (locationPeers.isNotEmpty()) {
-                        var toPersist: List<LocationPeer> = emptyList()
-                        update { state ->
-                            val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
-                            val preservedPeers = locationPeers.map { peer ->
-                                if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
-                            }
-                            toPersist = preservedPeers
-                            val ids = preservedPeers.map(LocationPeer::id).toSet()
-                            val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
-                                val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
-                                tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
-                            }
-                            state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
-                        }
-                        persistAprsPeersThrottled(toPersist)
-                    }
-                    val nowMs = System.currentTimeMillis()
-                    val userCutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
-                    val users = snapshot.clients
-                        .filter { it.lastSeen == 0L || it.lastSeen >= userCutoff }
-                        .map { record ->
-                            FmoUser(
-                                callsign = record.callsign,
-                                uid = record.uid?.toLong(),
-                                subtype = record.subtype?.name.orEmpty(),
-                                rig = record.rig.orEmpty(),
-                                frequencyMHz = record.frequencyMHz,
-                                statusText = record.statusText.orEmpty(),
-                                lastSeen = record.lastSeen,
-                            )
-                        }.sortedByDescending { it.lastSeen }
-                    val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
-                    val uiServers = directoryServers.map { it.toUiModel() }
-                    update { state ->
-                        val selected = uiServers.firstOrNull { it.id == state.fmoServer.id }
-                            ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
-                            ?: uiServers.firstOrNull()
-                            ?: state.fmoServer
-                        state.copy(
-                            fmoUsers = users,
-                            fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers,
-                            fmoServer = selected,
-                        )
-                    }
-                    if (directoryServers.isNotEmpty()) {
-                        fmoDirectoryStore.scheduleSave(directoryServers)
-                        fmoProbeCoordinator.reconcile(directoryServers)
-                    }
-                }
-            }
-            aprs.connect(readOnly = !hasCert)
-            if (validIdentity != null) {
+                val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", aprsIdentity, _state.value.fmoSsid.coerceIn(0, 15)))
+                fmoAprs = aprs
+                fmoBeaconSender = FmoBeaconSender(aprs)
                 viewModelScope.launch {
-                    while (isActive && fmoAprs === aprs) {
-                        delay(15_000)
-                        val config = _state.value.fmoBeacon
-                        val sender = fmoBeaconSender
-                        val last = sender?.lastSentAt
-                        val elapsed = last?.let { System.currentTimeMillis() / 1000 - it } ?: Long.MAX_VALUE
-                        if (config.enabled && sender != null && elapsed >= maxOf(60, config.intervalSeconds)) {
-                            runCatching { sender.sendNow(config, validIdentity, _state.value.fmoSsid, FmoCertificateBeaconCredentials(app.fmoCertificateStore)) }
+                    aprs.state.collect { aprsState ->
+                        if (fmoAprs !== aprs) return@collect
+                        update {
+                            it.copy(
+                                fmoAprsReaderState = aprsStateLabel(aprsState.reader),
+                                fmoAprsUplinkState = if (it.fmoHasValidCertificate) aprsStateLabel(aprsState.uplink) else "只读模式",
+                                fmoAprsReaderError = aprsState.readerError,
+                                fmoAprsUplinkError = aprsState.uplinkError,
+                            )
                         }
                     }
                 }
+                viewModelScope.launch(Dispatchers.IO) {
+                    aprs.snapshot.collect { snapshot ->
+                        if (fmoAprs !== aprs) return@collect
+                        val locationPeers = snapshot.devices.map { device ->
+                            val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
+                            LocationPeer(
+                                id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
+                                network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
+                                networkLabel = device.network.name, deviceKind = device.deviceKind.name,
+                                rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
+                            )
+                        }
+                        if (locationPeers.isNotEmpty()) {
+                            var toPersist: List<LocationPeer> = emptyList()
+                            update { state ->
+                                val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
+                                val preservedPeers = locationPeers.map { peer ->
+                                    if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
+                                }
+                                toPersist = preservedPeers
+                                val ids = preservedPeers.map(LocationPeer::id).toSet()
+                                val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
+                                    val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
+                                    tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
+                                }
+                                state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
+                            }
+                            persistAprsPeersThrottled(toPersist)
+                        }
+                        val nowMs = System.currentTimeMillis()
+                        val userCutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
+                        val users = snapshot.clients
+                            .filter { it.lastSeen == 0L || it.lastSeen >= userCutoff }
+                            .map { record ->
+                                FmoUser(
+                                    callsign = record.callsign,
+                                    uid = record.uid?.toLong(),
+                                    subtype = record.subtype?.name.orEmpty(),
+                                    rig = record.rig.orEmpty(),
+                                    frequencyMHz = record.frequencyMHz,
+                                    statusText = record.statusText.orEmpty(),
+                                    lastSeen = record.lastSeen,
+                                )
+                            }.sortedByDescending { it.lastSeen }
+                        val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
+                        val uiServers = directoryServers.map { it.toUiModel() }
+                        update { state ->
+                            val selected = uiServers.firstOrNull { it.id == state.fmoServer.id }
+                                ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
+                                ?: uiServers.firstOrNull()
+                                ?: state.fmoServer
+                            state.copy(
+                                fmoUsers = users,
+                                fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers,
+                                fmoServer = selected,
+                            )
+                        }
+                        if (directoryServers.isNotEmpty()) {
+                            fmoDirectoryStore.scheduleSave(directoryServers)
+                            fmoProbeCoordinator.reconcile(directoryServers)
+                        }
+                    }
+                }
+                aprs.connect(readOnly = !hasCert)
+                if (validIdentity != null) {
+                    viewModelScope.launch {
+                        while (isActive && fmoAprs === aprs) {
+                            delay(15_000)
+                            val config = _state.value.fmoBeacon
+                            val sender = fmoBeaconSender
+                            val last = sender?.lastSentAt
+                            val elapsed = last?.let { System.currentTimeMillis() / 1000 - it } ?: Long.MAX_VALUE
+                            if (config.enabled && sender != null && elapsed >= maxOf(60, config.intervalSeconds)) {
+                                runCatching { sender.sendNow(config, validIdentity, _state.value.fmoSsid.coerceIn(0, 15), FmoCertificateBeaconCredentials(app.fmoCertificateStore)) }
+                            }
+                        }
+                    }
+                }
+            }.onFailure { error ->
+                android.util.Log.e("NRL", "connectFmo failed", error)
+                update { it.copy(fmoAprsReaderState = "连接失败", fmoAprsReaderError = error.message) }
             }
         }
     }
@@ -2185,16 +2222,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val voice = FmoVoiceSession(mqtt, identity)
             fmoVoice = voice
             voice.onPcm = { samples ->
-                WearAudioBus.playback?.invoke(samples)
-                audio.playFmo(samples)
-                fmoRecords.append(samples)
-                fmoRxTimeout?.cancel()
-                fmoRxTimeout = viewModelScope.launch {
-                    delay(2000)
-                    saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
-                    fmoRecordSpeaker = ""
-                    update { it.copy(activeSpeaker = null, audioLevel = 0f) }
-                }
+                runCatching {
+                    WearAudioBus.playback?.invoke(samples)
+                    audio.playFmo(samples)
+                    fmoRecords.append(samples)
+                    fmoRxTimeout?.cancel()
+                    fmoRxTimeout = viewModelScope.launch {
+                        delay(2000)
+                        saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
+                        fmoRecordSpeaker = ""
+                        update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+                    }
+                }.onFailure { android.util.Log.w("NRL", "FMO PCM callback failed", it) }
             }
             viewModelScope.launch {
                 mqtt.state.collect { status ->
@@ -2245,13 +2284,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             viewModelScope.launch {
                 mqtt.incomingPackets.collect { (topic, payload) ->
-                    if (topic.startsWith("FMO/QSO/UID/")) {
-                        fmoQso.ingestIncoming(topic, payload, identity.uid, identity.callsign) { callsign ->
-                            _state.value.fmoUsers.firstOrNull { it.callsign.equals(callsign, true) && (it.uid ?: 0L) > 0L }?.uid?.toULong()
-                                ?: _state.value.fmoServers.firstOrNull { it.callsign.equals(callsign, true) }?.uid?.toULong()
+                    runCatching {
+                        if (topic.startsWith("FMO/QSO/UID/")) {
+                            fmoQso.ingestIncoming(topic, payload, identity.uid, identity.callsign) { callsign ->
+                                _state.value.fmoUsers.firstOrNull { it.callsign.equals(callsign, true) && (it.uid ?: 0L) > 0L }?.uid?.toULong()
+                                    ?: _state.value.fmoServers.firstOrNull { it.callsign.equals(callsign, true) }?.uid?.toULong()
+                            }
+                            update { it.copy(fmoQsoRecords = fmoQso.recordsSnapshot(), fmoPendingQso = fmoQso.pendingIncoming) }
                         }
-                        update { it.copy(fmoQsoRecords = fmoQso.records.toList(), fmoPendingQso = fmoQso.pendingIncoming) }
-                    }
+                    }.onFailure { android.util.Log.w("NRL", "FMO QSO ingest failed", it) }
                 }
             }
             val configuration = MqttConfiguration(
@@ -2267,7 +2308,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
             mqtt.connect(configuration)
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             fmoVoice?.close(); fmoVoice = null
             fmoMqtt?.close(); fmoMqtt = null
             update {
@@ -2319,26 +2360,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         when (current.selectedNetwork) {
             NetworkMode.NRL -> viewModelScope.launch {
-                val token = nrlSession.requestPtt { true } ?: return@launch
-                pttToken = token
-                transmitStartedAt = System.currentTimeMillis()
-                transmitAudio = ByteArrayOutputStream()
-                val opus = current.currentGroup?.isSfu == true
-                transmitCodec = if (opus) AudioCodec.OPUS.label else AudioCodec.G711.label
-                val encoder = if (opus) NativeOpusCodec() else null
-                update { it.copy(isTransmitting = true) }
-                wearTxJob = viewModelScope.launch(Dispatchers.IO) {
-                    try {
-                        WearAudioBus.pcm.collect { samples ->
-                            if (opus) {
-                                val frame = encoder!!.encode(samples)
-                                if (nrlSession.sendOpusFrame(token, frame)) OpusRecording.appendFrame(transmitAudio, frame)
-                            } else {
-                                val frame = g711.encode(TailToneEncoder.downsampleTo8k(samples))
-                                if (nrlSession.sendVoiceFrame(token, frame)) transmitAudio.write(frame)
+                runCatching {
+                    val token = nrlSession.requestPtt { true } ?: return@launch
+                    pttToken = token
+                    transmitStartedAt = System.currentTimeMillis()
+                    transmitAudio = ByteArrayOutputStream()
+                    val opus = current.currentGroup?.isSfu == true
+                    transmitCodec = if (opus) AudioCodec.OPUS.label else AudioCodec.G711.label
+                    val encoder = if (opus) NativeOpusCodec() else null
+                    update { it.copy(isTransmitting = true) }
+                    wearTxJob = viewModelScope.launch(Dispatchers.IO) {
+                        try {
+                            WearAudioBus.pcm.collect { samples ->
+                                runCatching {
+                                    if (opus) {
+                                        val frame = encoder!!.encode(samples)
+                                        if (nrlSession.sendOpusFrame(token, frame)) OpusRecording.appendFrame(transmitAudio, frame)
+                                    } else {
+                                        val frame = g711.encode(TailToneEncoder.downsampleTo8k(samples))
+                                        if (nrlSession.sendVoiceFrame(token, frame)) transmitAudio.write(frame)
+                                    }
+                                }
                             }
+                        } finally {
+                            runCatching { encoder?.close() }
                         }
-                    } finally { encoder?.close() }
+                    }
+                }.onFailure {
+                    update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                    showError(it.message ?: "手表发射失败")
                 }
             }
             NetworkMode.DMR -> {
@@ -2347,22 +2397,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 update { it.copy(isTransmitting = true) }
                 wearTxJob = viewModelScope.launch(Dispatchers.IO) {
                     WearAudioBus.pcm.collect { samples ->
-                        val pcm = TailToneEncoder.downsampleTo8k(samples)
-                        dmrSession.appendPcm(pcm)
-                        dmrRecords.append(pcm)
+                        runCatching {
+                            val pcm = TailToneEncoder.downsampleTo8k(samples)
+                            dmrSession.appendPcm(pcm)
+                            dmrRecords.append(pcm)
+                        }
                     }
                 }
             }
             NetworkMode.FMO -> {
                 val voice = fmoVoice ?: return
-                voice.startPtt()
-                update { it.copy(isTransmitting = true) }
-                wearTxJob = viewModelScope.launch(Dispatchers.IO) {
-                    WearAudioBus.pcm.collect { samples ->
-                        val pcm = TailToneEncoder.downsampleTo8k(samples)
-                        voice.feedPcm(pcm)
-                        fmoRecords.append(pcm)
+                runCatching {
+                    voice.startPtt()
+                    update { it.copy(isTransmitting = true) }
+                    wearTxJob = viewModelScope.launch(Dispatchers.IO) {
+                        WearAudioBus.pcm.collect { samples ->
+                            runCatching {
+                                val pcm = TailToneEncoder.downsampleTo8k(samples)
+                                voice.feedPcm(pcm)
+                                fmoRecords.append(pcm)
+                            }
+                        }
                     }
+                }.onFailure {
+                    update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                    showError(it.message ?: "FMO 手表发射失败")
                 }
             }
         }
@@ -2377,6 +2436,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pttToken = null
         val current = _state.value
         if (ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            update { it.copy(isTransmitting = false, audioLevel = 0f) }
             showError("需要麦克风权限才能发射语音")
             return
         }
@@ -2389,10 +2449,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (current.selectedNetwork != NetworkMode.NRL) {
+            update { it.copy(isTransmitting = false, audioLevel = 0f) }
             showError("当前协议的语音编码器尚未就绪")
             return
         }
         if (!current.isGuestMode && !current.isLoggedIn) {
+            update { it.copy(isTransmitting = false, audioLevel = 0f) }
             showError("请先登录或使用访客呼号")
             return
         }
@@ -2749,8 +2811,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 viewModelScope.launch(Dispatchers.IO) {
-                    repositories.location.savePeer(peer)
-                    repositories.location.appendTrack(id, sample, NetworkMode.NRL)
+                    runCatching {
+                        repositories.location.savePeer(peer)
+                        repositories.location.appendTrack(id, sample, NetworkMode.NRL)
+                    }
                 }
             }
             else -> Unit
@@ -2824,7 +2888,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun cancelLiveTranscription() {
         val session = liveTranscription
         liveTranscription = null
-        if (session != null) viewModelScope.launch(Dispatchers.IO) { transcriptionMutex.withLock { session.cancel() } }
+        if (session != null) viewModelScope.launch(Dispatchers.IO) {
+            runCatching { transcriptionMutex.withLock { session.cancel() } }
+        }
         update { it.copy(liveTranscript = "") }
     }
 
@@ -2853,8 +2919,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> NativeOpusCodec(decoderOnly = true).use { codec -> OpusRecording.decodePcm(audio, codec) }
                 }
             }.getOrElse { showError(it.message ?: "无法解码录音"); return@launch }
-            val file = File.createTempFile("transcribe-${record.id}", ".pcm", app.cacheDir)
+            var file: File? = null
             try {
+                val safePrefix = "transcribe-${record.id.replace(Regex("[^A-Za-z0-9_-]"), "").take(16)}"
+                file = File.createTempFile(safePrefix, ".pcm", app.cacheDir)
                 file.writeBytes(pcm.toPcm16())
                 app.transcriptions.transcribeRecord(record.id, file, if (record.codec == AudioCodec.OPUS.label) 16000 else 8000, language)
                     .collect { }
@@ -2864,7 +2932,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 showError(error.message ?: "录音转写失败")
             } finally {
-                file.delete()
+                file?.delete()
             }
         }
     }
@@ -2904,7 +2972,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) {
                 val result = runCatching { transcriptionMutex.withLock { transcription.finish() } }.getOrNull()
                 if (result != null) {
-                    (getApplication<Application>() as NrlApplication).transcriptions.saveTranscript(record.id, result.text)
+                    runCatching {
+                        (getApplication<Application>() as NrlApplication).transcriptions.saveTranscript(record.id, result.text)
+                    }
                     update { state ->
                         state.copy(
                             records = state.records.map { if (it.id == record.id) it.copy(transcript = result.text) else it },
@@ -3048,9 +3118,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun tailToneSamples(clip: TailToneClip): ShortArray = when (clip.kind) {
-        TailToneKind.MDC -> Mdc1200Encoder(16_000, unitId = clip.value.toInt(16)).samples()
+        TailToneKind.MDC -> Mdc1200Encoder(16_000, unitId = clip.value.trim().toIntOrNull(16) ?: 0x1234).samples()
         TailToneKind.DTMF -> ToneGenerator.dtmf(clip.value)
-        TailToneKind.CW -> ToneGenerator.morse(clip.value, clip.wordsPerMinute, clip.frequencyHz)
+        TailToneKind.CW -> ToneGenerator.morse(clip.value, clip.wordsPerMinute.coerceIn(5, 30), clip.frequencyHz.coerceIn(400, 1200))
         TailToneKind.AUDIO -> repositories.tones.readPcm(clip) ?: throw IllegalArgumentException("找不到尾音文件")
     }
 
@@ -3060,11 +3130,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val mqtt = fmoMqtt ?: throw IllegalStateException("请先连接 FMO 服务器")
                 val identity = (getApplication<Application>() as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000)
                 val outgoing = fmoQso.makeOutgoingConfirmation(
-                    action.peer, action.peerUid.toULong(), identity.callsign, action.grid, action.comment,
-                    action.frequencyHz.toULong(), _state.value.fmoServer.name, _state.value.fmoServer.callsign,
+                    action.peer, action.peerUid.coerceAtLeast(0L).toULong(), identity.callsign, action.grid, action.comment,
+                    action.frequencyHz.coerceAtLeast(0L).toULong(), _state.value.fmoServer.name, _state.value.fmoServer.callsign,
                 )
                 if (!mqtt.publish(outgoing.topic, outgoing.payload)) throw IllegalStateException("MQTT 未连接")
-                update { it.copy(fmoQsoRecords = fmoQso.records.toList(), fmoPendingQso = fmoQso.pendingIncoming) }
+                update { it.copy(fmoQsoRecords = fmoQso.recordsSnapshot(), fmoPendingQso = fmoQso.pendingIncoming) }
             } catch (error: Exception) { showError(error.message ?: "QSO 发送失败") }
         }
     }
@@ -3186,9 +3256,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (samples.size !in 1600..240_000) { showError("尾音长度需为 0.1–15 秒"); return }
         if (_state.value.isTransmitting) { showError("发射期间不能录制尾音"); return }
         viewModelScope.launch(Dispatchers.IO) {
-            val clip = repositories.tones.savePcm(samples, name.ifBlank { "录制尾音" })
-            update { it.copy(tailTones = it.tailTones + clip) }
-            repositories.tones.save(_state.value.tailTones)
+            runCatching {
+                val clip = repositories.tones.savePcm(samples, name.ifBlank { "录制尾音" })
+                update { it.copy(tailTones = (it.tailTones + clip).distinctBy { item -> item.id }) }
+                repositories.tones.save(_state.value.tailTones)
+            }.onFailure { showError(it.message ?: "保存录制尾音失败") }
         }
     }
 
@@ -3245,6 +3317,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppBackground() {
+        if (isShutdown) return
         isAppInBackground = true
         hyteraPdc.setAppForeground(false)
         val current = _state.value
@@ -3264,6 +3337,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppForeground() {
+        if (isShutdown) return
         isAppInBackground = false
         hyteraPdc.setAppForeground(true)
         backgroundCoordinator.foreground()
@@ -3275,7 +3349,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dmrForegroundAction = dmrLifecycle.foregroundAction(app.audioEngine.isRunning)
         val nrlNeedsRestart = current.selectedNetwork == NetworkMode.NRL && current.connectionStatus != ConnectionStatus.DISCONNECTED
         if ((nrlNeedsRestart || dmrForegroundAction == DmrForegroundAction.RESTART_PLAYBACK) && !app.audioEngine.isRunning) {
-            app.audioEngine.start()
+            runCatching { app.audioEngine.start() }
+                .onFailure { android.util.Log.w("NRL", "AudioEngine restart on foreground failed", it) }
         }
         if (current.isLoggedIn && !current.isGuestMode) refreshGroups()
         if (current.selectedNetwork == NetworkMode.NRL && (current.isLoggedIn || current.isGuestMode)) {
@@ -3305,12 +3380,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val points = (state.tracks["self"].orEmpty() + sample).takeLast(5000)
                 state.copy(tracks = state.tracks + ("self" to points))
             }
-            viewModelScope.launch(Dispatchers.IO) { repositories.location.appendTrack("self", sample, _state.value.selectedNetwork) }
+            viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.appendTrack("self", sample, _state.value.selectedNetwork) } }
         }
         val callsign = _state.value.identity
         val peer = LocationPeer("self", callsign, latitude, longitude, _state.value.selectedNetwork)
         update { it.copy(peers = it.peers.filterNot { existing -> existing.id == "self" } + peer) }
-        viewModelScope.launch(Dispatchers.IO) { repositories.location.savePeer(peer) }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.savePeer(peer) } }
     }
 
     private fun updateLocationSharing(enabled: Boolean) {
@@ -3319,7 +3394,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun persistHistory() {
         val current = _state.value
-        viewModelScope.launch(Dispatchers.IO) { repositories.history.save(current.records, current.messages) }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.history.save(current.records, current.messages) } }
     }
 
     private fun handleApiError(error: Throwable) {
@@ -3369,12 +3444,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!companionGate.shouldUpdate(snapshot, now)) return
         hyteraPdc.updateSnapshot(snapshot)
         viewModelScope.launch(Dispatchers.IO) {
-            companionStore.save(snapshot)
-            CarRepository(getApplication()).saveRooms(state.groups.map {
-                CarRoom(it.id, it.name, it.onlineCount, it.id in state.activeRoomIds || it.id == state.currentGroup?.id, it.lastSpeaker)
-            })
-            NrlWidgetReceiver.refresh(getApplication())
-            wearBridge.publish(snapshot)
+            runCatching { companionStore.save(snapshot) }
+            runCatching {
+                CarRepository(getApplication()).saveRooms(state.groups.map {
+                    CarRoom(it.id, it.name, it.onlineCount, it.id in state.activeRoomIds || it.id == state.currentGroup?.id, it.lastSpeaker)
+                })
+            }
+            runCatching { NrlWidgetReceiver.refresh(getApplication()) }
+            runCatching { wearBridge.publish(snapshot) }
             if (state.connectionStatus == ConnectionStatus.CONNECTED) {
                 runCatching {
                     getApplication<Application>().startService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH))
@@ -3425,6 +3502,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         transcriptionOpusDecoder?.close()
         cancelLiveTranscription()
         persistHistory()
+        _state.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.DISCONNECTED,
+                isTransmitting = false,
+                activeSpeaker = null,
+                audioLevel = 0f,
+            )
+        }
     }
 
     override fun onCleared() {

@@ -32,7 +32,7 @@
     <string name="s_55a89f84e8408c21">播放混音</string>
     <string name="s_8cec32705d612378">录音回放</string>
     <string name="s_277baf810536dbd7">可用设备</string>
-    <string name="s_a4584ae50373af8a">Vosk %%1$s · 约 %%2$d MB</string>
-    <string name="s_d5c5906ec34f16e0">下载中 %%1$d%%</string>
-    <string name="s_e4f79903767acc4c">蓝牙协议：%%1$s</string>
+    <string name="s_a4584ae50373af8a">Vosk %1$s · 约 %2$d MB</string>
+    <string name="s_d5c5906ec34f16e0">下载中 %1$d%%</string>
+    <string name="s_e4f79903767acc4c">蓝牙协议：%1$s</string>
 </resources>

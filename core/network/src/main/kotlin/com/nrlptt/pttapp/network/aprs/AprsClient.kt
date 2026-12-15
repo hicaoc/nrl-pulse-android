@@ -6,6 +6,7 @@ import com.nrlptt.pttapp.protocol.AprsParser
 import com.nrlptt.pttapp.security.fmo.FmoIdentity
 import java.net.Socket
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,10 +76,11 @@ class AprsClient(
     private val configuration: AprsClientConfiguration,
     private val factory: AprsTransportFactory = AprsTransportFactory(::TcpAprsTransport),
     private val reconnectDelaysMs: List<Long> = listOf(1000, 2000, 4000, 8000, 16000, 30000, 60000),
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
 ) : AutoCloseable {
     private class Session(val owner: Long, val transport: AprsTransport, var decoder: AprsLineDecoder = AprsLineDecoder())
     private val lock = Any()
+    private val dataLock = Any()
     private val commands = Channel<() -> Unit>(Channel.UNLIMITED)
     private var generation = 0L
     private var running = false
@@ -94,7 +96,7 @@ class AprsClient(
     private val mutableSnapshot = MutableStateFlow(AprsSnapshot())
     val snapshot = mutableSnapshot.asStateFlow()
 
-    init { scope.launch { for (command in commands) command() } }
+    init { scope.launch { for (command in commands) runCatching { command() } } }
     private fun enqueue(command: () -> Unit) { commands.trySend(command) }
 
     fun connect(readOnly: Boolean = false) {
@@ -152,14 +154,16 @@ class AprsClient(
         val message = AprsParser.parse(line) ?: return
         val serverDiscovery = message.network == com.nrlptt.pttapp.protocol.AprsNetwork.FMO &&
             message.deviceKind == com.nrlptt.pttapp.protocol.AprsDeviceKind.FMO_SERVER && !message.host.isNullOrEmpty()
-        val withinDistance = distanceFilter.allows(message.latitude, message.longitude)
-        if (message.kind == AprsMessageKind.STATUS) {
-            val known = table.contains(message.network, message.callsign) || locations.contains(message.network, message.callsign)
-            if (!known) return
-        } else if (!serverDiscovery && message.latitude != null && message.longitude != null && !withinDistance) return
-        table.update(message)
-        if (withinDistance) locations.update(message)
-        mutableSnapshot.value = table.snapshot(locations.snapshot())
+        synchronized(dataLock) {
+            val withinDistance = distanceFilter.allows(message.latitude, message.longitude)
+            if (message.kind == AprsMessageKind.STATUS) {
+                val known = table.contains(message.network, message.callsign) || locations.contains(message.network, message.callsign)
+                if (!known) return
+            } else if (!serverDiscovery && message.latitude != null && message.longitude != null && !withinDistance) return
+            table.update(message)
+            if (withinDistance) locations.update(message)
+            mutableSnapshot.value = table.snapshot(locations.snapshot())
+        }
     }
 
     private fun fail(channel: AprsChannel, session: Session, reason: String) {
@@ -189,11 +193,13 @@ class AprsClient(
     }
 
     fun updateDistanceFilter(value: AprsDistanceFilter) {
-        distanceFilter = value
-        if (value.isActive) {
-            table.retain(value)
-            locations.retain(value)
-            mutableSnapshot.value = table.snapshot(locations.snapshot())
+        synchronized(dataLock) {
+            distanceFilter = value
+            if (value.isActive) {
+                table.retain(value)
+                locations.retain(value)
+                mutableSnapshot.value = table.snapshot(locations.snapshot())
+            }
         }
     }
 

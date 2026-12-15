@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,7 +58,7 @@ fun interface HomebrewTransportFactory {
 
 class HomebrewClient(
     private val factory: HomebrewTransportFactory = HomebrewTransportFactory { host, port -> UdpHomebrewTransport(host, port) },
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
     private val pingIntervalMs: Long = 5000,
     private val reconnectDelayMs: Long = 10_000,
     private val handshakeTimeoutMs: Long = 10_000,
@@ -86,7 +87,7 @@ class HomebrewClient(
 
     init {
         scope.launch {
-            for (command in commands) command()
+            for (command in commands) runCatching { command() }
         }
     }
 
@@ -295,7 +296,7 @@ class HomebrewClient(
             timeoutJob?.cancel()
         }
         if (sendClose && config != null && active != null && wasConnected) {
-            active.send(HomebrewProtocol.rptClose(config.essid))
+            runCatching { active.send(HomebrewProtocol.rptClose(config.essid)) }
         }
         active?.cancel()
     }

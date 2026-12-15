@@ -8,6 +8,7 @@ import com.nrlptt.pttapp.network.mqtt.MqttClient
 import com.nrlptt.pttapp.network.mqtt.MqttConnectionState
 import com.nrlptt.pttapp.protocol.FmoFrame
 import com.nrlptt.pttapp.security.fmo.FmoIdentity
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +37,7 @@ class FmoVoiceSession(
     private val identity: FmoIdentity,
     private val codec: OpusCodec = FmoOpusCodec(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
 ) : AutoCloseable {
     private data class TxState(
         val mode: FmoVoiceMode,
@@ -102,14 +103,18 @@ class FmoVoiceSession(
     }
 
     fun stopPtt() {
-        val current = synchronized(txLock) { tx.also { tx = null } } ?: return
-        if (current.owner != mqtt.connectionGeneration || mqtt.state.value != MqttConnectionState.Connected) return
-        when (current.mode) {
-            FmoVoiceMode.OPUS -> {
-                flushOpus(current)
-                scheduleTail(current)
+        val current = synchronized(txLock) {
+            val active = tx ?: return
+            tx = null
+            if (active.owner != mqtt.connectionGeneration || mqtt.state.value != MqttConnectionState.Connected) return
+            when (active.mode) {
+                FmoVoiceMode.OPUS -> runCatching { flushOpus(active) }
+                FmoVoiceMode.ADPCM -> runCatching { flushAdpcm(active) }
             }
-            FmoVoiceMode.ADPCM -> flushAdpcm(current)
+            active
+        }
+        if (current.mode == FmoVoiceMode.OPUS) {
+            scheduleTail(current)
         }
     }
 
@@ -173,14 +178,17 @@ class FmoVoiceSession(
         val chunks = state.tailOpus.chunked(6)
         val generation = ++tailGeneration
         tailJob = scope.launch {
-            chunks.forEachIndexed { index, packets ->
-                if (index > 0) delay(120)
-                val frame = FmoFrame.buildOpus(identity.callsign, identity.uid.toUInt(), state.timestamp1,
-                    (state.timestamp1 + ((state.packetsSent + (index * 6).toULong()) * 40u).toUInt()).toUInt(), packets, 0)
-                val current = synchronized(txLock) { generation == tailGeneration && !closed }
-                if (current) publish(state.owner, frame.encode(), packets.size)
+            try {
+                chunks.forEachIndexed { index, packets ->
+                    if (index > 0) delay(120)
+                    val frame = FmoFrame.buildOpus(identity.callsign, identity.uid.toUInt(), state.timestamp1,
+                        (state.timestamp1 + ((state.packetsSent + (index * 6).toULong()) * 40u).toUInt()).toUInt(), packets, 0)
+                    val current = synchronized(txLock) { generation == tailGeneration && !closed }
+                    if (current) runCatching { publish(state.owner, frame.encode(), packets.size) }
+                }
+            } finally {
+                synchronized(txLock) { if (generation == tailGeneration) tailJob = null }
             }
-            synchronized(txLock) { if (generation == tailGeneration) tailJob = null }
         }
     }
 
@@ -213,7 +221,7 @@ class FmoVoiceSession(
             } catch (_: Throwable) { return }
             if (mqtt.state.value != MqttConnectionState.Connected) return
             mutableStatistics.value = statistics.value.copy(rxPackets = statistics.value.rxPackets + decoded.size.toULong())
-            decoded.forEach { samples -> if (mqtt.state.value == MqttConnectionState.Connected) onPcm?.invoke(samples) }
+            decoded.forEach { samples -> if (mqtt.state.value == MqttConnectionState.Connected) runCatching { onPcm?.invoke(samples) } }
         }
     }
 

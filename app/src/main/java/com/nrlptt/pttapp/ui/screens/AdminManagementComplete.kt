@@ -139,7 +139,7 @@ fun AdminNodesScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(nodes, key = { it.id }) { node ->
+                    items(nodes.distinctBy { it.id }, key = { it.id }) { node ->
                         val status = node.raw.optInt("status", 1)
                         val enabled = status == 1
                         val dns = node.raw.optString("dns_name").ifBlank { node.host }
@@ -305,7 +305,7 @@ fun AdminUsersScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(users, key = { it.id }) { user ->
+                    items(users.distinctBy { it.id }, key = { it.id }) { user ->
                         val enabled = user.raw.optInt("status", 1) == 1
                         val roleLabel = user.raw.optJSONArray("roles")?.let { arr ->
                             (0 until arr.length()).joinToString(", ") { arr.optString(it) }
@@ -478,7 +478,7 @@ fun AdminRegistrationsScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(registrations, key = { it.id }) { registration ->
+                    items(registrations.distinctBy { it.id }, key = { it.id }) { registration ->
                         var note by remember(registration.id) { mutableStateOf(registration.raw.optString("note")) }
                         val realName = registration.raw.optString("name")
                         val phone = registration.raw.optString("phone").ifBlank { registration.username }

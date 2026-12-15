@@ -16,8 +16,7 @@ class NrlBackgroundCoordinator(
     private var job: Job? = null
     private var generation = 0L
 
-    @Synchronized
-    fun activity() { lastActivity = nowMs() }
+    fun activity() { synchronized(lock) { lastActivity = nowMs() } }
 
     fun background() {
         val current = synchronized(lock) {
@@ -29,9 +28,12 @@ class NrlBackgroundCoordinator(
             while (true) {
                 val remaining = synchronized(lock) { timeoutMs - (nowMs() - lastActivity) }
                 if (remaining > 0) delay(remaining)
-                if (synchronized(lock) { generation != current }) break
-                if (nowMs() - lastActivity >= timeoutMs) {
-                    onTimeout()
+                val expired = synchronized(lock) {
+                    if (generation != current) return@launch
+                    nowMs() - lastActivity >= timeoutMs
+                }
+                if (expired) {
+                    runCatching { onTimeout() }
                     break
                 }
             }
@@ -39,11 +41,12 @@ class NrlBackgroundCoordinator(
         synchronized(lock) { if (generation == current) job = scheduled else scheduled.cancel() }
     }
 
-    @Synchronized
     fun foreground() {
-        generation++
-        job?.cancel()
-        job = null
+        synchronized(lock) {
+            generation++
+            job?.cancel()
+            job = null
+        }
     }
 
     override fun close() = foreground()

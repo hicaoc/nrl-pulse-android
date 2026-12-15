@@ -47,7 +47,7 @@ object NrlApiParser {
                     total = item.optInt("total"),
                 ))
             }
-        }
+        }.distinctBy { it.id }
     }
 
     fun groups(json: JSONObject): List<PttGroup> {
@@ -55,15 +55,15 @@ object NrlApiParser {
         val data = json.opt("data")
         val items = mutableListOf<JSONObject>()
         when (data) {
-            is JSONArray -> for (index in 0 until data.length()) items += data.getJSONObject(index)
+            is JSONArray -> for (index in 0 until data.length()) data.optJSONObject(index)?.let(items::add)
             is JSONObject -> {
                 val array = data.optJSONArray("items")
                 val map = data.optJSONObject("items")
-                if (array != null) for (index in 0 until array.length()) items += array.getJSONObject(index)
+                if (array != null) for (index in 0 until array.length()) array.optJSONObject(index)?.let(items::add)
                 if (map != null) for (key in map.keys()) map.optJSONObject(key)?.let(items::add)
             }
         }
-        return items.map(::group).sortedBy { it.id }
+        return items.map(::group).distinctBy { it.id }.sortedBy { it.id }
     }
 
     fun group(json: JSONObject) = PttGroup(

@@ -63,7 +63,7 @@ class SfuAudioReceiver(
                 if (frame != null) session.hasAudio = true
                 session.lastAudioAt = nowMs
                 val energy = pcm.fold(0.0) { sum, sample -> sum + sample.toDouble() * sample.toDouble() }
-                session.level = (sqrt(energy / pcm.size) / 32768.0).toFloat().coerceIn(0f, 1f)
+                session.level = if (pcm.isNotEmpty()) (sqrt(energy / pcm.size) / 32768.0).toFloat().takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f else 0f
                 if (id !in muted) output += id to pcm
             }
         }

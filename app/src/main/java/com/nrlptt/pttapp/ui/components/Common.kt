@@ -599,12 +599,14 @@ fun PttDock(
         }
     }
     if (showAudio) {
-        val app = LocalContext.current.applicationContext as com.nrlptt.pttapp.NrlApplication
-        ModalBottomSheet(onDismissRequest = { showAudio = false }) {
-            com.nrlptt.pttapp.settings.AudioSettingsScreen(
-                app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
-                onBack = { showAudio = false },
-            )
+        val app = LocalContext.current.applicationContext as? com.nrlptt.pttapp.NrlApplication
+        if (app != null) {
+            ModalBottomSheet(onDismissRequest = { showAudio = false }) {
+                com.nrlptt.pttapp.settings.AudioSettingsScreen(
+                    app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
+                    onBack = { showAudio = false },
+                )
+            }
         }
     }
     if (showTones) QuickTailToneMenu(state, dispatch) { showTones = false }
@@ -614,7 +616,7 @@ fun PttDock(
 private fun QuickTailToneMenu(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.s_198fa11ff56997b2)) }, text = {
         LazyColumn(Modifier.heightIn(max = 380.dp)) {
-            items(state.tailTones, key = { it.id }) { clip ->
+            items(state.tailTones.distinctBy { it.id }, key = { it.id }) { clip ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(clip.name, fontWeight = FontWeight.SemiBold)

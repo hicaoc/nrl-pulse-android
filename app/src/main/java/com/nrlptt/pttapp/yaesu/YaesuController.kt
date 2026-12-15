@@ -72,13 +72,13 @@ class YaesuController(
         generation++
         heartbeat?.cancel()
         heartbeat = null
-        pendingParams.clear()
+        synchronized(pendingParams) { pendingParams.clear() }
         mutableState.value = state.value.copy(connection = YaesuConnection.DETACHED, isTransmitting = false)
     }
 
     fun setFrequency(hz: Long) {
         val range = state.value.frequencyRange
-        val value = if (range.first > 0) hz.coerceIn(range) else hz.coerceAtLeast(0)
+        val value = if (range.first > 0 && range.first <= range.last) hz.coerceIn(range) else hz.coerceAtLeast(0)
         mutableState.value = state.value.copy(frequencyHz = value)
         send("set_freq", extra = mapOf("hz" to value))
     }
@@ -94,7 +94,7 @@ class YaesuController(
     fun sendRawCat(command: String) = send("cat", mapOf("cmd" to command))
     fun getParam(name: String) {
         val req = nextReq()
-        pendingParams[req] = name
+        synchronized(pendingParams) { pendingParams[req] = name }
         send("get_param", mapOf("param" to name), req = req)
     }
 
@@ -113,9 +113,13 @@ class YaesuController(
 
     private fun hello(json: JSONObject) {
         val caps = json.optJSONObject("radio_caps")
-        val modes = caps?.optJSONArray("modes")?.let { array -> List(array.length()) { array.getString(it) } }.orEmpty()
+        val modes = caps?.optJSONArray("modes")?.let { array -> List(array.length()) { array.optString(it) } }.orEmpty()
         val range = caps?.optJSONArray("freq_range_hz")
-        val frequencyRange = if (range != null && range.length() == 2) range.getLong(0)..range.getLong(1) else state.value.frequencyRange
+        val frequencyRange = if (range != null && range.length() == 2) {
+            val lo = range.optLong(0, 0L)
+            val hi = range.optLong(1, 0L)
+            if (lo > 0 && lo <= hi) lo..hi else state.value.frequencyRange
+        } else state.value.frequencyRange
         mutableState.value = state.value.copy(connection = YaesuConnection.CONNECTED,
             radioModel = json.optString("radio_model", state.value.radioModel), modes = modes, frequencyRange = frequencyRange)
     }
@@ -168,7 +172,8 @@ class YaesuController(
 object YaesuTuner {
     fun tune(startHz: Long, segment: String, steps: Int, range: LongRange): Long {
         val step = when (segment.uppercase()) { "MHZ" -> 1_000_000L; "KHZ" -> 1_000L; else -> 1L }
-        return (startHz + step * steps).coerceIn(range)
+        val next = startHz + step * steps
+        return if (range.first <= range.last) next.coerceIn(range) else next.coerceAtLeast(0L)
     }
     fun acceleration(distancePx: Float): Int = when {
         kotlin.math.abs(distancePx) >= 180 -> 100

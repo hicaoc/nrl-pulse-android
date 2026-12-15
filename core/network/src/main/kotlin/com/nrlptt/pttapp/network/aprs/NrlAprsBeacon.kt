@@ -5,6 +5,7 @@ import com.nrlptt.pttapp.protocol.AprsLineDecoder
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,7 +57,7 @@ object NrlAprsPacket {
 
 class NrlAprsBeaconClient(
     private val factory: AprsTransportFactory = AprsTransportFactory(::TcpAprsTransport),
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
 ) : AutoCloseable {
     private val commands = Channel<() -> Unit>(Channel.UNLIMITED)
     private var transport: AprsTransport? = null
@@ -65,7 +66,7 @@ class NrlAprsBeaconClient(
     private val mutableVerified = MutableStateFlow(false)
     val verified = mutableVerified.asStateFlow()
     var lastSentAt: Long? = null; private set
-    init { scope.launch { for (command in commands) command() } }
+    init { scope.launch { for (command in commands) runCatching { command() } } }
     fun connect(value: NrlAprsBeaconSettings) {
         disconnect()
         value.validateConnection()
@@ -79,7 +80,7 @@ class NrlAprsBeaconClient(
             when (event) {
                 AprsTransportEvent.Ready -> created.send("user ${value.fullCallsign} pass ${value.effectivePasscode} vers PTTApp Android 1.0\r\n".toByteArray())
                 is AprsTransportEvent.Received -> {
-                    decoder.append(event.data).forEach { line ->
+                    runCatching { decoder.append(event.data) }.getOrDefault(emptyList()).forEach { line ->
                         val text = String(line).lowercase()
                         if (text.startsWith("# logresp")) mutableVerified.value = "verified" in text && "unverified" !in text
                     }

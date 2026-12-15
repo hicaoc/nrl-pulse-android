@@ -444,75 +444,87 @@ private fun OidcWebLoginSheet(
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { context ->
-                                WebView(context).apply {
-                                    webViewRef = this
-                                    settings.javaScriptEnabled = true
-                                    settings.domStorageEnabled = true
-                                    CookieManager.getInstance().setAcceptCookie(true)
-                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                    webViewClient = object : WebViewClient() {
-                                        private var handled = false
-
-                                        private fun inspect(targetUrl: String?): Boolean {
-                                            if (handled) return true
-                                            return when (val result = OidcCallbackParser.inspect(targetUrl, expectedOrigin)) {
-                                                is OidcCallbackResult.Token -> {
-                                                    handled = true
-                                                    post { onToken(result.token) }
-                                                    true
-                                                }
-                                                is OidcCallbackResult.Error -> {
-                                                    handled = true
-                                                    post { onError(result.message) }
-                                                    true
-                                                }
-                                                OidcCallbackResult.Ignore -> false
-                                            }
-                                        }
-
-                                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
-                                            inspect(request?.url?.toString())
-
-                                        override fun onPageStarted(view: WebView?, pageUrl: String?, favicon: Bitmap?) {
-                                            if (!inspect(pageUrl)) {
-                                                isLoading = true
-                                            }
-                                        }
-
-                                        override fun doUpdateVisitedHistory(view: WebView?, pageUrl: String?, isReload: Boolean) {
-                                            super.doUpdateVisitedHistory(view, pageUrl, isReload)
-                                            inspect(pageUrl)
-                                        }
-
-                                        override fun onPageFinished(view: WebView?, pageUrl: String?) {
-                                            isLoading = false
-                                            inspect(pageUrl)
-                                        }
-
-                                        override fun onReceivedError(
-                                            view: WebView?,
-                                            request: WebResourceRequest?,
-                                            error: WebResourceError?,
-                                        ) {
-                                            if (request?.isForMainFrame == true && !handled) {
-                                                isLoading = false
-                                                loadError = error?.description?.toString()?.ifBlank { null } ?: "网页加载失败"
-                                            }
-                                        }
-
-                                        override fun onReceivedSslError(
-                                            view: WebView?,
-                                            handler: SslErrorHandler?,
-                                            error: android.net.http.SslError?,
-                                        ) {
-                                            handler?.cancel()
-                                            if (!handled) {
-                                                isLoading = false
-                                                loadError = "SSL 证书校验失败，无法安全连接认证页面"
-                                            }
-                                        }
+                                runCatching {
+                                    runCatching {
+                                        webViewRef?.stopLoading()
+                                        webViewRef?.destroy()
                                     }
-                                    loadUrl(url)
+                                    WebView(context).apply {
+                                        webViewRef = this
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        runCatching {
+                                            CookieManager.getInstance().setAcceptCookie(true)
+                                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                        }
+                                        webViewClient = object : WebViewClient() {
+                                            private var handled = false
+
+                                            private fun inspect(targetUrl: String?): Boolean {
+                                                if (handled) return true
+                                                return when (val result = OidcCallbackParser.inspect(targetUrl, expectedOrigin)) {
+                                                    is OidcCallbackResult.Token -> {
+                                                        handled = true
+                                                        post { onToken(result.token) }
+                                                        true
+                                                    }
+                                                    is OidcCallbackResult.Error -> {
+                                                        handled = true
+                                                        post { onError(result.message) }
+                                                        true
+                                                    }
+                                                    OidcCallbackResult.Ignore -> false
+                                                }
+                                            }
+
+                                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                                                inspect(request?.url?.toString())
+
+                                            override fun onPageStarted(view: WebView?, pageUrl: String?, favicon: Bitmap?) {
+                                                if (!inspect(pageUrl)) {
+                                                    isLoading = true
+                                                }
+                                            }
+
+                                            override fun doUpdateVisitedHistory(view: WebView?, pageUrl: String?, isReload: Boolean) {
+                                                super.doUpdateVisitedHistory(view, pageUrl, isReload)
+                                                inspect(pageUrl)
+                                            }
+
+                                            override fun onPageFinished(view: WebView?, pageUrl: String?) {
+                                                isLoading = false
+                                                inspect(pageUrl)
+                                            }
+
+                                            override fun onReceivedError(
+                                                view: WebView?,
+                                                request: WebResourceRequest?,
+                                                error: WebResourceError?,
+                                            ) {
+                                                if (request?.isForMainFrame == true && !handled) {
+                                                    isLoading = false
+                                                    loadError = error?.description?.toString()?.ifBlank { null } ?: "网页加载失败"
+                                                }
+                                            }
+
+                                            override fun onReceivedSslError(
+                                                view: WebView?,
+                                                handler: SslErrorHandler?,
+                                                error: android.net.http.SslError?,
+                                            ) {
+                                                handler?.cancel()
+                                                if (!handled) {
+                                                    isLoading = false
+                                                    loadError = "SSL 证书校验失败，无法安全连接认证页面"
+                                                }
+                                            }
+                                        }
+                                        loadUrl(url)
+                                    }
+                                }.getOrElse { err ->
+                                    isLoading = false
+                                    loadError = err.message?.ifBlank { null } ?: "系统 WebView 不可用，无法打开 OIDC 登录页面"
+                                    android.view.View(context)
                                 }
                             },
                         )
@@ -541,6 +553,11 @@ private fun OidcWebLoginSheet(
                         Text(errorText, fontSize = 13.sp, color = NrlSecondary, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(16.dp))
                         OutlinedButton(onClick = {
+                            runCatching {
+                                webViewRef?.stopLoading()
+                                webViewRef?.destroy()
+                            }
+                            webViewRef = null
                             loadError = null
                             isLoading = true
                             reloadNonce++

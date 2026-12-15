@@ -23,9 +23,10 @@ import com.nrlptt.pttapp.model.CompanionNetwork
 import com.nrlptt.pttapp.widget.SnapshotStore
 
 class PttSessionService : Service() {
-    private lateinit var audioManager: AudioManager
+    private var audioManager: AudioManager? = null
     private var focusRequest: android.media.AudioFocusRequest? = null
     private var hasFocus = false
+    private var isForeground = false
     private var telephony: TelephonyManager? = null
     private var phoneListener: PhoneStateListener? = null
     private val incomingCalls = IncomingCallController(onStop = { dispatchSystemPtt(this, false) })
@@ -50,21 +51,25 @@ class PttSessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(AudioManager::class.java)
-        HyteraPdcController.getInstance(this).start()
-        ContextCompat.registerReceiver(this, disconnectReceiver, IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED), ContextCompat.RECEIVER_EXPORTED)
+        runCatching { HyteraPdcController.getInstance(this).start() }
+        runCatching {
+            ContextCompat.registerReceiver(this, disconnectReceiver, IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED), ContextCompat.RECEIVER_EXPORTED)
+        }
         if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-            telephony = getSystemService(TelephonyManager::class.java)
-            phoneListener = object : PhoneStateListener() {
-                @Deprecated("Required on API 26–30")
-                override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                    incomingCalls.onCallState(when (state) {
-                        TelephonyManager.CALL_STATE_RINGING -> CallState.RINGING
-                        TelephonyManager.CALL_STATE_OFFHOOK -> CallState.OFFHOOK
-                        else -> CallState.IDLE
-                    })
+            runCatching {
+                telephony = getSystemService(TelephonyManager::class.java)
+                phoneListener = object : PhoneStateListener() {
+                    @Deprecated("Required on API 26–30")
+                    override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                        incomingCalls.onCallState(when (state) {
+                            TelephonyManager.CALL_STATE_RINGING -> CallState.RINGING
+                            TelephonyManager.CALL_STATE_OFFHOOK -> CallState.OFFHOOK
+                            else -> CallState.IDLE
+                        })
+                    }
                 }
+                @Suppress("DEPRECATION") telephony?.listen(phoneListener, PhoneStateListener.LISTEN_CALL_STATE)
             }
-            @Suppress("DEPRECATION") telephony?.listen(phoneListener, PhoneStateListener.LISTEN_CALL_STATE)
         }
     }
 
@@ -75,7 +80,10 @@ class PttSessionService : Service() {
             ACTION_STOP -> {
                 dispatchSystemPtt(this, false)
                 abandonAudioFocus()
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                if (isForeground) {
+                    runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                    isForeground = false
+                }
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
@@ -84,24 +92,35 @@ class PttSessionService : Service() {
             ACTION_MEDIA_BUTTON -> mediaGate.onKey(intent.getBooleanExtra(EXTRA_KEY_DOWN, false),
                 intent.getLongExtra(EXTRA_EVENT_TIME, Long.MIN_VALUE), intent.getIntExtra(EXTRA_REPEAT_COUNT, 0))
         }
-        showNotification()
+        if (!showNotification()) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (intent == null) SessionRestoreBus.requests.tryEmit(null)
         return if (SnapshotStore(this).load().connection.name == "CONNECTED") START_STICKY else START_NOT_STICKY
     }
 
-    private fun showNotification() {
+    private fun showNotification(): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "NRL 通联", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+            runCatching {
+                manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "NRL 通联", NotificationManager.IMPORTANCE_LOW))
+            }
         }
         val snapshot = SnapshotStore(this).load()
-        HyteraPdcController.getInstance(this).updateSnapshot(snapshot)
+        runCatching { HyteraPdcController.getInstance(this).updateSnapshot(snapshot) }
         val contentIntent = PendingIntent.getActivity(this, 10,
             Intent().setClassName(packageName, "com.nrlptt.pttapp.MainActivity"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        fun serviceIntent(action: String, requestCode: Int) = PendingIntent.getService(this, requestCode,
-            Intent(this, PttSessionService::class.java).setAction(action),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun serviceIntent(action: String, requestCode: Int): PendingIntent {
+            val intent = Intent(this, PttSessionService::class.java).setAction(action)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(this, requestCode, intent, flags)
+            } else {
+                PendingIntent.getService(this, requestCode, intent, flags)
+            }
+        }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle(snapshot.title.ifBlank { "NRL 互联" })
             .setContentText(snapshot.subtitle.ifBlank { "正在保持通联连接" }).setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(contentIntent).setOngoing(true).setColor(when (snapshot.network) {
@@ -112,7 +131,7 @@ class PttSessionService : Service() {
         if (!snapshot.isTransmitting) builder.addAction(0, "Talk", serviceIntent(ACTION_TALK, 11))
         builder.addAction(0, "End", serviceIntent(ACTION_PTT_STOP, 12))
         val notification = builder.build()
-        if (Build.VERSION.SDK_INT >= 34) {
+        return if (Build.VERSION.SDK_INT >= 34) {
             val microphone = ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val bluetooth = ContextCompat.checkSelfPermission(this, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
             val type = when {
@@ -123,29 +142,53 @@ class PttSessionService : Service() {
                 else ->
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             }
-            startForeground(NOTIFICATION_ID, notification, type)
-        } else startForeground(NOTIFICATION_ID, notification)
-    }
-
-    private fun requestAudioFocus() {
-        if (hasFocus) return
-        hasFocus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioManagerCompat.focusRequest(focusListener)
-            focusRequest = request
-            audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            val started = runCatching {
+                startForeground(NOTIFICATION_ID, notification, type)
+                true
+            }.getOrElse {
+                runCatching {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                    true
+                }.getOrDefault(false)
+            }
+            if (started) isForeground = true
+            started
         } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) ==
-                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            runCatching {
+                startForeground(NOTIFICATION_ID, notification)
+                isForeground = true
+                true
+            }.getOrDefault(false)
         }
     }
 
+    private fun requestAudioFocus() {
+        val manager = audioManager ?: return
+        if (hasFocus) return
+        hasFocus = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioManagerCompat.focusRequest(focusListener)
+                focusRequest = request
+                manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestAudioFocus(focusListener, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) ==
+                    AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+        }.getOrDefault(false)
+    }
+
     private fun abandonAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let(audioManager::abandonAudioFocusRequest)
-        } else if (hasFocus) {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(focusListener)
+        val manager = audioManager
+        if (manager != null) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    focusRequest?.let(manager::abandonAudioFocusRequest)
+                } else if (hasFocus) {
+                    @Suppress("DEPRECATION")
+                    manager.abandonAudioFocus(focusListener)
+                }
+            }
         }
         focusRequest = null
         hasFocus = false

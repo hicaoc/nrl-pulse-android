@@ -21,43 +21,55 @@ class HistoryStore(context: Context, private val database: NrlDatabase? = null) 
     private val recordsFile = File(directory, "records.json")
     private val messagesFile = File(directory, "messages.json")
 
-    fun loadRecords(): List<CallRecord> {
-        if (database == null) return legacyRecords()
-        return runBlocking(Dispatchers.IO) {
+    private val writeLock = Any()
+
+    fun loadRecords(): List<CallRecord> = runCatching {
+        if (database == null) return@runCatching legacyRecords()
+        runBlocking(Dispatchers.IO) {
             migrateLegacy(database)
             database.callRecords().observe(null, null, null).first().map { entity -> entity.toModel() }.sortedBy { it.startedAt }
         }
-    }
+    }.getOrDefault(emptyList())
 
-    fun loadMessages(): List<ChatMessage> {
-        if (database == null) return legacyMessages()
-        return runBlocking(Dispatchers.IO) {
+    fun loadMessages(): List<ChatMessage> = runCatching {
+        if (database == null) return@runCatching legacyMessages()
+        runBlocking(Dispatchers.IO) {
             migrateLegacy(database)
             database.messages().observe(null, null, null).first().map { entity -> entity.toModel() }
         }
-    }
+    }.getOrDefault(emptyList())
 
     fun save(records: List<CallRecord>, messages: List<ChatMessage>) {
-        if (database == null) {
-            saveLegacy(records, messages)
-            return
-        }
-        runBlocking(Dispatchers.IO) {
-            val previousPaths = database.callRecords().scopedAudioFiles(null, null, null)
-            database.withTransaction {
-                database.callRecords().clear(null, null, null)
-                database.messages().clear(null, null, null)
-                records.takeLast(2000).forEach { database.callRecords().upsert(it.toEntity()) }
-                messages.takeLast(2000).forEach { database.messages().upsert(it.toEntity()) }
-                database.settingsMetadata().upsert(SettingMetadataEntity(MIGRATION_KEY, "1"))
+        synchronized(writeLock) {
+            runCatching {
+                if (database == null) {
+                    saveLegacy(records, messages)
+                    return
+                }
+                runBlocking(Dispatchers.IO) {
+                    val previousPaths = database.callRecords().scopedAudioFiles(null, null, null)
+                    database.withTransaction {
+                        database.callRecords().clear(null, null, null)
+                        database.messages().clear(null, null, null)
+                        records.takeLast(2000).forEach { database.callRecords().upsert(it.toEntity()) }
+                        messages.takeLast(2000).forEach { database.messages().upsert(it.toEntity()) }
+                        database.settingsMetadata().upsert(SettingMetadataEntity(MIGRATION_KEY, "1"))
+                    }
+                    val retained = records.mapNotNull(CallRecord::audioFile).toSet()
+                    previousPaths.filterNot { it in retained }.forEach(::deleteOwnedAudio)
+                }
             }
-            val retained = records.mapNotNull(CallRecord::audioFile).toSet()
-            previousPaths.filterNot { it in retained }.forEach(::deleteOwnedAudio)
         }
     }
 
-    fun saveAudio(id: String, data: ByteArray): String = File(directory, "$id.alaw").apply { writeBytes(data) }.absolutePath
-    fun savePcm(id: String, data: ByteArray): String = File(directory, "$id.pcm").apply { writeBytes(data) }.absolutePath
+    fun saveAudio(id: String, data: ByteArray): String? = runCatching {
+        directory.mkdirs()
+        File(directory, "$id.alaw").apply { writeBytes(data) }.absolutePath
+    }.getOrNull()
+    fun savePcm(id: String, data: ByteArray): String? = runCatching {
+        directory.mkdirs()
+        File(directory, "$id.pcm").apply { writeBytes(data) }.absolutePath
+    }.getOrNull()
     fun readAudio(path: String): ByteArray? = runCatching { File(path).takeIf { it.exists() }?.readBytes() }.getOrNull()
     fun deleteAudio(path: String?) { path?.let(::deleteOwnedAudio) }
 
@@ -75,19 +87,21 @@ class HistoryStore(context: Context, private val database: NrlDatabase? = null) 
     private fun legacyRecords(): List<CallRecord> = read(recordsFile).let { array ->
         buildList {
             for (index in 0 until array.length()) {
-                val item = array.getJSONObject(index)
-                add(CallRecord(
-                    id = item.getString("id"), callsign = item.getString("callsign"), ssid = item.optInt("ssid", 1),
-                    startedAt = item.getLong("startedAt"), durationSeconds = item.optDouble("duration"),
-                    codec = item.optString("codec", "Opus"), network = network(item.optString("network")),
-                    server = item.optString("server"), groupId = item.optInt("groupId"), qth = item.optString("qth"),
-                    deviceName = item.optString("deviceName"), audioFile = item.optString("audioFile").ifBlank { null },
-                    transcript = item.optString("transcript").ifBlank { null }, isSelf = item.optBoolean("isSelf"),
-                    dmrId = item.optString("dmrId"), deviceModel = item.optString("deviceModel"),
-                    latitude = if (item.has("latitude") && !item.isNull("latitude")) item.getDouble("latitude") else null,
-                    longitude = if (item.has("longitude") && !item.isNull("longitude")) item.getDouble("longitude") else null,
-                    isServerInterconnect = item.optBoolean("serverInterconnect"),
-                ))
+                runCatching {
+                    val item = array.getJSONObject(index)
+                    add(CallRecord(
+                        id = item.getString("id"), callsign = item.getString("callsign"), ssid = item.optInt("ssid", 1),
+                        startedAt = item.getLong("startedAt"), durationSeconds = item.optDouble("duration", 0.0),
+                        codec = item.optString("codec", "Opus"), network = network(item.optString("network")),
+                        server = item.optString("server"), groupId = item.optInt("groupId"), qth = item.optString("qth"),
+                        deviceName = item.optString("deviceName"), audioFile = item.optString("audioFile").ifBlank { null },
+                        transcript = item.optString("transcript").ifBlank { null }, isSelf = item.optBoolean("isSelf"),
+                        dmrId = item.optString("dmrId"), deviceModel = item.optString("deviceModel"),
+                        latitude = if (item.has("latitude") && !item.isNull("latitude")) item.optDouble("latitude").takeIf(Double::isFinite) else null,
+                        longitude = if (item.has("longitude") && !item.isNull("longitude")) item.optDouble("longitude").takeIf(Double::isFinite) else null,
+                        isServerInterconnect = item.optBoolean("serverInterconnect"),
+                    ))
+                }
             }
         }
     }
@@ -95,12 +109,14 @@ class HistoryStore(context: Context, private val database: NrlDatabase? = null) 
     private fun legacyMessages(): List<ChatMessage> = read(messagesFile).let { array ->
         buildList {
             for (index in 0 until array.length()) {
-                val item = array.getJSONObject(index)
-                add(ChatMessage(
-                    id = item.getString("id"), sender = item.getString("sender"), text = item.getString("text"),
-                    timestamp = item.getLong("timestamp"), isSelf = item.optBoolean("isSelf"),
-                    network = network(item.optString("network")), groupId = item.optInt("groupId"),
-                ))
+                runCatching {
+                    val item = array.getJSONObject(index)
+                    add(ChatMessage(
+                        id = item.getString("id"), sender = item.getString("sender"), text = item.getString("text"),
+                        timestamp = item.getLong("timestamp"), isSelf = item.optBoolean("isSelf"),
+                        network = network(item.optString("network")), groupId = item.optInt("groupId"),
+                    ))
+                }
             }
         }
     }
@@ -129,8 +145,10 @@ class HistoryStore(context: Context, private val database: NrlDatabase? = null) 
     }
 
     private fun deleteOwnedAudio(path: String) {
-        val file = File(path)
-        if (file.canonicalFile.parentFile == directory.canonicalFile) file.delete()
+        runCatching {
+            val file = File(path)
+            if (file.canonicalFile.parentFile == directory.canonicalFile) file.delete()
+        }
     }
 
     private fun read(file: File): JSONArray = runCatching { if (file.exists()) JSONArray(file.readText()) else JSONArray() }.getOrDefault(JSONArray())

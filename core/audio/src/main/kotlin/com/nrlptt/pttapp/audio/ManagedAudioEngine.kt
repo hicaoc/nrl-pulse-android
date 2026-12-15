@@ -40,7 +40,7 @@ open class ManagedAudioEngine(
     private var microphoneGain = 1f
     private var captureLevel: ((Float) -> Unit)? = null
     private var softwareAgc: AudioAgc? = null
-    private var closed = false
+    @Volatile private var closed = false
     @Volatile final override var isTransmitting = false
         private set
     val captureRate: Int get() = captureSampleRate
@@ -69,23 +69,36 @@ open class ManagedAudioEngine(
             if (closed) throw IllegalStateException("Audio engine is closed")
             if (sessionState.isRunning) return
             sessionState.start()
-            val output = playerFactory(48_000)
-            player = output
-            output.start()
+            val output = try {
+                playerFactory(48_000).also {
+                    player = it
+                    it.start()
+                }
+            } catch (error: Throwable) {
+                player = null
+                sessionState.stop()
+                throw error
+            }
             activePlayer = output
         }
-        playbackExecutor.execute {
-            val samples = FloatArray(960)
-            val pcm = ShortArray(960)
-            while (sessionState.isRunning && !closed && synchronized(lock) { player === activePlayer }) {
-                mixer.mixInto(samples)
-                for (index in samples.indices) {
-                    pcm[index] = (samples[index].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                }
-                runCatching { activePlayer.write(pcm) }.onFailure {
-                    if (sessionState.isRunning && synchronized(lock) { player === activePlayer }) onError(it)
+        try {
+            playbackExecutor.execute {
+                val samples = FloatArray(960)
+                val pcm = ShortArray(960)
+                while (sessionState.isRunning && !closed && synchronized(lock) { player === activePlayer }) {
+                    mixer.mixInto(samples)
+                    for (index in samples.indices) {
+                        val value = samples[index]
+                        val clamped = if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
+                        pcm[index] = (clamped * 32767f).roundToInt().toShort()
+                    }
+                    runCatching { activePlayer.write(pcm) }.onFailure {
+                        if (sessionState.isRunning && synchronized(lock) { player === activePlayer }) onError(it)
+                    }
                 }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Engine is shutting down; ignore cleanly.
         }
     }
 
@@ -106,39 +119,48 @@ open class ManagedAudioEngine(
             }
             isTransmitting = true
             val frameSize = captureSampleRate / 50
-            captureExecutor.execute {
-                val samples = ShortArray(frameSize)
-                try {
-                    while (isTransmitting && captureGeneration == generation) {
-                        val count = input.read(samples)
-                        if (count <= 0) {
-                            if (count < 0) break
-                            continue
+            try {
+                captureExecutor.execute {
+                    val samples = ShortArray(frameSize)
+                    try {
+                        while (isTransmitting && captureGeneration == generation) {
+                            val count = input.read(samples)
+                            if (count <= 0) {
+                                if (count < 0) break
+                                continue
+                            }
+                            val frame = samples.copyOf(count)
+                            var energy = 0.0
+                            for (index in frame.indices) {
+                                val amplified = (frame[index] * microphoneGain).roundToInt().coerceIn(-32768, 32767).toShort()
+                                frame[index] = amplified
+                                energy += amplified.toDouble() * amplified
+                            }
+                            softwareAgc?.let { agc ->
+                                val normalized = FloatArray(frame.size) { frame[it].toFloat() }
+                                agc.process(normalized)
+                                for (index in frame.indices) {
+                                    val v = normalized[index]
+                                    frame[index] = if (v.isFinite()) v.roundToInt().coerceIn(-32768, 32767).toShort() else 0
+                                }
+                            }
+                            captureLevel?.invoke((sqrt(energy / count) / 32768.0).toFloat().takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f)
+                            if (isTransmitting && captureGeneration == generation) onPcm(frame.toPcm16())
                         }
-                        val frame = samples.copyOf(count)
-                        var energy = 0.0
-                        for (index in frame.indices) {
-                            val amplified = (frame[index] * microphoneGain).roundToInt().coerceIn(-32768, 32767).toShort()
-                            frame[index] = amplified
-                            energy += amplified.toDouble() * amplified
+                    } catch (error: Throwable) {
+                        if (isTransmitting && captureGeneration == generation) onError(error)
+                    } finally {
+                        releaseRecorder(input)
+                        synchronized(lock) {
+                            if (recorder === input) recorder = null
+                            if (captureGeneration == generation) isTransmitting = false
                         }
-                        softwareAgc?.let { agc ->
-                            val normalized = FloatArray(frame.size) { frame[it].toFloat() }
-                            agc.process(normalized)
-                            for (index in frame.indices) frame[index] = normalized[index].roundToInt().coerceIn(-32768, 32767).toShort()
-                        }
-                        captureLevel?.invoke((sqrt(energy / count) / 32768.0).toFloat().coerceIn(0f, 1f))
-                        if (isTransmitting && captureGeneration == generation) onPcm(frame.toPcm16())
-                    }
-                } catch (error: Throwable) {
-                    if (isTransmitting && captureGeneration == generation) onError(error)
-                } finally {
-                    releaseRecorder(input)
-                    synchronized(lock) {
-                        if (recorder === input) recorder = null
-                        if (captureGeneration == generation) isTransmitting = false
                     }
                 }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                isTransmitting = false
+                recorder = null
+                releaseRecorder(input)
             }
         }
     }

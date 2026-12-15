@@ -20,19 +20,27 @@ class NrlApiClient(
     suspend fun call(operation: NrlOperation, body: JSONObject = JSONObject()): ApiResponse = withContext(Dispatchers.IO) {
         val token = token
         if (operation.authenticated && token.isNullOrBlank()) throw ApiError("Authentication required", authenticationFailed = true)
-        val request = Request.Builder().url(baseUrl.trimEnd('/') + operation.path).apply {
-            header("Accept", "application/json")
-            if (operation.authenticated) header("x-token", token!!)
-            else if (operation.optionalAuthentication && !token.isNullOrBlank()) header("x-token", token)
-            if (operation.method == "GET") get() else method(operation.method, body.toString().toRequestBody(JSON_TYPE))
-        }.build()
+        val request = try {
+            Request.Builder().url(baseUrl.trim().trimEnd('/') + operation.path).apply {
+                header("Accept", "application/json")
+                if (operation.authenticated) header("x-token", token!!)
+                else if (operation.optionalAuthentication && !token.isNullOrBlank()) header("x-token", token)
+                if (operation.method == "GET") get() else method(operation.method, body.toString().toRequestBody(JSON_TYPE))
+            }.build()
+        } catch (error: IllegalArgumentException) {
+            throw ApiError(error.message ?: "Invalid request URL or header")
+        }
         http.newCall(request).execute().use { response ->
             if (response.code == 401 || response.code == 403) {
                 this@NrlApiClient.token = null
                 throw ApiError("Authentication expired", httpStatus = response.code, authenticationFailed = true)
             }
             if (!response.isSuccessful) throw ApiError("HTTP ${response.code}", httpStatus = response.code)
-            val json = JSONObject(response.body?.string().orEmpty().ifEmpty { "{}" })
+            val json = try {
+                JSONObject(response.body?.string().orEmpty().ifEmpty { "{}" })
+            } catch (error: org.json.JSONException) {
+                throw ApiError("Invalid server JSON response", httpStatus = response.code)
+            }
             val code = json.optInt("code")
             if (code != 20000 && code != 60204) {
                 if (code == 401 || code == 403) this@NrlApiClient.token = null

@@ -6,6 +6,7 @@ import com.nrlptt.pttapp.protocol.DmrDFrame
 import com.nrlptt.pttapp.protocol.DmrFrameCodec
 import com.nrlptt.pttapp.protocol.DmrFrameParameters
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,7 +20,7 @@ class DmrDirectSession(
     private val vocoderFactory: () -> AmbePlusCodec = ::NativeAmbePlusCodec,
     private val streamIdGenerator: () -> Long = { Random.nextLong() and 0xffffffffL },
     private val rxTimeoutMs: Long = 2000,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
 ) : AutoCloseable {
     private val lock = Any()
     private var hasConfiguration = false
@@ -278,15 +279,15 @@ class DmrDirectSession(
             state.vocoder = vocoder
             state.streamId = frame.streamId
             state.sourceId = frame.sourceId
-            onRxStart?.invoke(frame.sourceId, rxSlot, frame.destinationId)
+            onRxStart?.let { cb -> runCatching { cb(frame.sourceId, rxSlot, frame.destinationId) } }
         }
         restartRxWatchdog(rxSlot, frame.streamId)
         if (!frame.isVoice) return
         val vocoder = state.vocoder ?: return
         frame.ambeFrames.forEach { ambe ->
             runCatching { vocoder.decode(ambe) }.getOrNull()?.let { samples ->
-                onSlotPcm?.invoke(rxSlot, samples)
-                onPcm?.invoke(samples)
+                onSlotPcm?.let { cb -> runCatching { cb(rxSlot, samples) } }
+                onPcm?.let { cb -> runCatching { cb(samples) } }
             }
         }
     }
@@ -339,8 +340,8 @@ class DmrDirectSession(
         state.vocoder?.close()
         state.vocoder = null
         if (hadStream) {
-            onSlotRxEnd?.invoke(rxSlot)
-            onRxEnd?.invoke()
+            onSlotRxEnd?.let { cb -> runCatching { cb(rxSlot) } }
+            onRxEnd?.let { cb -> runCatching { cb() } }
         }
     }
 

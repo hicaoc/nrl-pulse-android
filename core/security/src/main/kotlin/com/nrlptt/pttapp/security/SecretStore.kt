@@ -56,8 +56,9 @@ class AesGcmSecretStore(
             val input = ByteBuffer.wrap(packed)
             val magic = ByteArray(MAGIC.size).also(input::get)
             require(magic.contentEquals(MAGIC))
-            val iv = ByteArray(input.int)
-            require(iv.size == 12 && input.remaining() >= iv.size + 16)
+            val ivLength = input.int
+            require(ivLength == 12 && input.remaining() >= ivLength + 16)
+            val iv = ByteArray(ivLength)
             input.get(iv)
             val encrypted = ByteArray(input.remaining()).also(input::get)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

@@ -78,6 +78,10 @@ class FmoQsoConfirmationStore(private val nowSeconds: () -> Long = { System.curr
     var pendingIncoming: FmoQsoRecord? = null; private set
     var defaultComment = "73 通联愉快"
 
+    @Synchronized
+    fun recordsSnapshot(): List<FmoQsoRecord> = records.toList()
+
+    @Synchronized
     fun makeOutgoingConfirmation(to: String, peerUid: ULong, myCallsign: String, myGrid: String,
         comment: String, freqHz: ULong, relayName: String, relayAdmin: String): FmoQsoOutgoing {
         val peer = to.trim().uppercase()
@@ -101,6 +105,7 @@ class FmoQsoConfirmationStore(private val nowSeconds: () -> Long = { System.curr
         return FmoQsoOutgoing(FmoQsoProtocol.topic(peerUid), payload.encode(), record)
     }
 
+    @Synchronized
     fun ingestIncoming(topic: String, payload: ByteArray, myUid: ULong, myCallsign: String, lookupPeerUid: (String) -> ULong?): FmoQsoRecord? {
         if (myUid == 0uL || FmoQsoProtocol.targetUid(topic) != myUid) return null
         val decoded = FmoQsoPayload.decode(payload) ?: return null
@@ -121,6 +126,8 @@ class FmoQsoConfirmationStore(private val nowSeconds: () -> Long = { System.curr
         if (!matched) pendingIncoming = record
         return record
     }
+
+    @Synchronized
     fun dismissPendingIncoming() { pendingIncoming = null }
     private fun insert(record: FmoQsoRecord) { records.add(0, record); while (records.size > 200) records.removeAt(records.lastIndex) }
     companion object { const val MUTUAL_WINDOW_SECONDS = 1800L }
