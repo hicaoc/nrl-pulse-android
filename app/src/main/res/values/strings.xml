@@ -1527,6 +1527,5 @@ Longitude %2$.5f</string>
     <string name="login_mac_hamid_username">HAM ID Callsign or Phone</string>
     <string name="login_mac_hamid_password">HAM ID Password</string>
     <string name="login_mac_bind_action">Bind MAC &amp; Sign In</string>
-    <string name="login_oidc_fallback_hint">Browser blank or incompatible? Use Long Token or MAC Bind above without a browser.</string>
-    <string name="login_oidc_use_fallback">Token / MAC</string>
+    <string name="login_oidc_direct_hint">Sign in directly with your HAM ID account via API. No browser required.</string>
 </resources>

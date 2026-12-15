@@ -1,13 +1,5 @@
 package com.nrlptt.pttapp.ui
 
-import android.annotation.SuppressLint
-import android.graphics.Bitmap
-import android.webkit.CookieManager
-import android.webkit.SslErrorHandler
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -39,7 +30,6 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,9 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,22 +65,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.nrlptt.pttapp.R
 import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.displayName
-import com.nrlptt.pttapp.network.OidcCallbackParser
-import com.nrlptt.pttapp.network.OidcCallbackResult
 import com.nrlptt.pttapp.network.fmo.FmoActivation
 import com.nrlptt.pttapp.ui.screens.SettingsDetailScreen
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
 import com.nrlptt.pttapp.ui.theme.NrlCard
-import com.nrlptt.pttapp.ui.theme.NrlOrange
 import com.nrlptt.pttapp.ui.theme.NrlRed
 import com.nrlptt.pttapp.ui.theme.NrlSecondary
 import com.nrlptt.pttapp.ui.theme.NrlText
@@ -130,7 +113,6 @@ fun LoginSheet(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -
     var callsign by remember(state.selectedServer.id, state.callsign) { mutableStateOf(state.callsign) }
     var ssid by remember(state.selectedServer.id, state.ssid) { mutableStateOf(state.ssid.toString()) }
     var legalRoute by remember { mutableStateOf<String?>(null) }
-    var oidcWebUrl by remember { mutableStateOf<String?>(null) }
     val accepted = state.hasAcceptedLegal
     val oidcLabel = state.oidcButtonName.ifBlank { stringResource(R.string.s_12d5ba71fd75cb8e) }
     val issuerDisplay = state.oidcIssuer.ifBlank { FmoActivation.DEFAULT_BASE_URL }
@@ -141,28 +123,6 @@ fun LoginSheet(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -
         onDismiss()
     }
 
-    if (oidcWebUrl != null) {
-        OidcWebLoginSheet(
-            url = oidcWebUrl!!,
-            expectedOrigin = state.selectedServer.apiUrl,
-            onToken = { token ->
-                oidcWebUrl = null
-                dispatch(AppAction.CompleteOidcToken(token))
-            },
-            onError = { message ->
-                oidcWebUrl = null
-                dispatch(AppAction.OidcError(message))
-            },
-            onSwitchAlternative = if (state.oidcTokenLoginEnabled) {
-                {
-                    oidcWebUrl = null
-                    authMethod = LoginAuthMethod.LONG_TOKEN
-                }
-            } else null,
-            onDismiss = { oidcWebUrl = null },
-        )
-        return
-    }
     if (legalRoute != null) {
         ModalBottomSheet(
             onDismissRequest = { legalRoute = null },
@@ -302,6 +262,65 @@ fun LoginSheet(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -
                 }
                 when (authMethod) {
                     LoginAuthMethod.OIDC -> {
+                        Text(
+                            stringResource(R.string.login_oidc_direct_hint),
+                            color = NrlSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (state.oidcIssuer.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.login_mac_issuer_label, state.oidcIssuer),
+                                color = NrlSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = hamIdUsername,
+                            onValueChange = {
+                                hamIdUsername = it
+                                if (state.errorMessage != null) dispatch(AppAction.DismissError)
+                            },
+                            label = { Text(stringResource(R.string.login_mac_hamid_username)) },
+                            modifier = Modifier.fillMaxWidth().testTag("oidc-username"),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = hamIdPassword,
+                            onValueChange = {
+                                hamIdPassword = it
+                                if (state.errorMessage != null) dispatch(AppAction.DismissError)
+                            },
+                            label = { Text(stringResource(R.string.login_mac_hamid_password)) },
+                            visualTransformation = if (showHamIdPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                focusManager.clearFocus()
+                                if (hamIdUsername.isNotBlank() && hamIdPassword.isNotEmpty() && accepted && !state.isLoggingIn) {
+                                    dispatch(AppAction.LoginWithOidcCredentials(hamIdUsername, hamIdPassword))
+                                }
+                            }),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showHamIdPassword = !showHamIdPassword },
+                                    modifier = Modifier.testTag("oidc-show-password"),
+                                ) {
+                                    Icon(
+                                        if (showHamIdPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        stringResource(if (showHamIdPassword) R.string.hide_password else R.string.show_password),
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("oidc-password"),
+                            singleLine = true,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         LegalConsentRow(
                             accepted = accepted,
                             onToggle = { dispatch(AppAction.SetLegalConsent(it)) },
@@ -311,16 +330,11 @@ fun LoginSheet(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -
                         Spacer(Modifier.height(10.dp))
                         Button(
                             onClick = {
-                                if (state.errorMessage != null) dispatch(AppAction.DismissError)
-                                val base = state.selectedServer.apiUrl.trim().trimEnd('/')
-                                if (base.startsWith("http://") || base.startsWith("https://")) {
-                                    oidcWebUrl = "$base/user/oidc/login"
-                                } else {
-                                    dispatch(AppAction.OidcError("无效的服务器地址"))
-                                }
+                                focusManager.clearFocus()
+                                dispatch(AppAction.LoginWithOidcCredentials(hamIdUsername, hamIdPassword))
                             },
                             modifier = Modifier.fillMaxWidth().testTag("oidc-login-button"),
-                            enabled = accepted && !state.isLoggingIn,
+                            enabled = hamIdUsername.isNotBlank() && hamIdPassword.isNotEmpty() && accepted && !state.isLoggingIn,
                         ) {
                             if (state.isLoggingIn) {
                                 CircularProgressIndicator(
@@ -331,16 +345,6 @@ fun LoginSheet(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -
                                 Spacer(Modifier.width(8.dp))
                             }
                             Text(if (state.isLoggingIn) stringResource(R.string.s_162585bb696fc017) else oidcLabel)
-                        }
-                        if (state.oidcTokenLoginEnabled) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                stringResource(R.string.login_oidc_fallback_hint),
-                                color = NrlSecondary,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
                     }
 
@@ -700,187 +704,6 @@ private fun LegalConsentRow(
                 color = NrlBlue,
                 modifier = Modifier.clickable(onClick = onOpenPrivacy),
             )
-        }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OidcWebLoginSheet(
-    url: String,
-    expectedOrigin: String,
-    onToken: (String) -> Unit,
-    onError: (String) -> Unit,
-    onSwitchAlternative: (() -> Unit)? = null,
-    onDismiss: () -> Unit,
-) {
-    var isLoading by remember(url) { mutableStateOf(true) }
-    var loadError by remember(url) { mutableStateOf<String?>(null) }
-    var reloadNonce by remember(url) { mutableIntStateOf(0) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching {
-                webViewRef?.stopLoading()
-                webViewRef?.destroy()
-            }
-            webViewRef = null
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = NrlBackground,
-    ) {
-        Column(Modifier.fillMaxWidth().height(600.dp).navigationBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("OIDC 登录", fontWeight = FontWeight.SemiBold, color = NrlText, modifier = Modifier.weight(1f))
-                if (onSwitchAlternative != null) {
-                    TextButton(onClick = onSwitchAlternative) { Text(stringResource(R.string.login_oidc_use_fallback)) }
-                }
-                TextButton(onClick = onDismiss) { Text("取消") }
-            }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (loadError == null) {
-                    androidx.compose.runtime.key(reloadNonce) {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { context ->
-                                runCatching {
-                                    runCatching {
-                                        webViewRef?.stopLoading()
-                                        webViewRef?.destroy()
-                                    }
-                                    WebView(context).apply {
-                                        webViewRef = this
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
-                                        runCatching {
-                                            CookieManager.getInstance().setAcceptCookie(true)
-                                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                        }
-                                        webViewClient = object : WebViewClient() {
-                                            private var handled = false
-
-                                            private fun inspect(targetUrl: String?): Boolean {
-                                                if (handled) return true
-                                                return when (val result = OidcCallbackParser.inspect(targetUrl, expectedOrigin)) {
-                                                    is OidcCallbackResult.Token -> {
-                                                        handled = true
-                                                        post { onToken(result.token) }
-                                                        true
-                                                    }
-                                                    is OidcCallbackResult.Error -> {
-                                                        handled = true
-                                                        post { onError(result.message) }
-                                                        true
-                                                    }
-                                                    OidcCallbackResult.Ignore -> false
-                                                }
-                                            }
-
-                                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
-                                                inspect(request?.url?.toString())
-
-                                            override fun onPageStarted(view: WebView?, pageUrl: String?, favicon: Bitmap?) {
-                                                if (!inspect(pageUrl)) {
-                                                    isLoading = true
-                                                }
-                                            }
-
-                                            override fun doUpdateVisitedHistory(view: WebView?, pageUrl: String?, isReload: Boolean) {
-                                                super.doUpdateVisitedHistory(view, pageUrl, isReload)
-                                                inspect(pageUrl)
-                                            }
-
-                                            override fun onPageFinished(view: WebView?, pageUrl: String?) {
-                                                isLoading = false
-                                                inspect(pageUrl)
-                                            }
-
-                                            override fun onReceivedError(
-                                                view: WebView?,
-                                                request: WebResourceRequest?,
-                                                error: WebResourceError?,
-                                            ) {
-                                                if (request?.isForMainFrame == true && !handled) {
-                                                    isLoading = false
-                                                    loadError = error?.description?.toString()?.ifBlank { null } ?: "网页加载失败"
-                                                }
-                                            }
-
-                                            override fun onReceivedSslError(
-                                                view: WebView?,
-                                                handler: SslErrorHandler?,
-                                                error: android.net.http.SslError?,
-                                            ) {
-                                                handler?.cancel()
-                                                if (!handled) {
-                                                    isLoading = false
-                                                    loadError = "SSL 证书校验失败，无法安全连接认证页面"
-                                                }
-                                            }
-                                        }
-                                        loadUrl(url)
-                                    }
-                                }.getOrElse { err ->
-                                    isLoading = false
-                                    loadError = err.message?.ifBlank { null } ?: "系统 WebView 不可用，无法打开 OIDC 登录页面"
-                                    android.view.View(context)
-                                }
-                            },
-                        )
-                    }
-                }
-
-                if (isLoading && loadError == null) {
-                    Box(Modifier.fillMaxSize().background(NrlBackground.copy(alpha = 0.65f)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator()
-                            Text("加载中...", color = NrlSecondary, fontSize = 13.sp)
-                        }
-                    }
-                }
-
-                loadError?.let { errorText ->
-                    Column(
-                        Modifier.fillMaxSize().background(NrlBackground).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Rounded.WarningAmber, null, tint = NrlOrange, modifier = Modifier.size(48.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text("加载失败", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = NrlText)
-                        Spacer(Modifier.height(6.dp))
-                        Text(errorText, fontSize = 13.sp, color = NrlSecondary, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedButton(onClick = {
-                            runCatching {
-                                webViewRef?.stopLoading()
-                                webViewRef?.destroy()
-                            }
-                            webViewRef = null
-                            loadError = null
-                            isLoading = true
-                            reloadNonce++
-                        }) {
-                            Text("重试")
-                        }
-                        if (onSwitchAlternative != null) {
-                            Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = onSwitchAlternative) {
-                                Text(stringResource(R.string.login_oidc_use_fallback))
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

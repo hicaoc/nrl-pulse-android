@@ -1527,6 +1527,5 @@ NRL21 协议 © BH4RPN</string>
     <string name="login_mac_hamid_username">HAM ID 呼号或手机号</string>
     <string name="login_mac_hamid_password">HAM ID 密码</string>
     <string name="login_mac_bind_action">绑定本机 MAC 并登录</string>
-    <string name="login_oidc_fallback_hint">浏览器白屏或不兼容？可切换上方「长期令牌」或「MAC 绑定」免浏览器登录。</string>
-    <string name="login_oidc_use_fallback">令牌 / MAC</string>
+    <string name="login_oidc_direct_hint">通过原生接口直接使用 HAM ID 账号登录，无需打开浏览器。</string>
 </resources>

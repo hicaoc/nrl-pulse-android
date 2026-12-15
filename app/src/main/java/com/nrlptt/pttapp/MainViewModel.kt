@@ -719,6 +719,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             is AppAction.Login -> login(action.username, action.password, action.remember)
+            is AppAction.LoginWithOidcCredentials -> loginWithOidcCredentials(action.username, action.password)
             is AppAction.LoginWithLongToken -> loginWithLongToken(action.token)
             is AppAction.LoginWithDeviceMac -> loginWithDeviceMac(action.hamIdUsername, action.hamIdPassword)
             AppAction.Logout -> {
@@ -1155,6 +1156,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repositories.settings.save(_state.value)
         loadMyDevices()
         connectCurrentNetwork()
+    }
+
+    private val oidcDirectLoginClient by lazy { com.nrlptt.pttapp.auth.OidcDirectLoginClient() }
+
+    private fun loginWithOidcCredentials(username: String, password: String) {
+        if (!_state.value.hasAcceptedLegal) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请先同意用户协议和隐私政策")
+            return
+        }
+        val trimmedUser = username.trim()
+        if (trimmedUser.isEmpty() || password.isEmpty()) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("请输入 HAM ID 呼号/手机号和密码")
+            return
+        }
+        val server = _state.value.selectedServer
+        if (!server.apiUrl.startsWith("http://") && !server.apiUrl.startsWith("https://")) {
+            update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+            showError("服务器地址无效")
+            return
+        }
+        update { it.copy(isLoggingIn = true, connectionStatus = ConnectionStatus.CONNECTING, errorMessage = null) }
+        loginJob?.cancel()
+        loginJob = viewModelScope.launch {
+            try {
+                val nrlToken = kotlinx.coroutines.withTimeout(30_000L) {
+                    oidcDirectLoginClient.login(server.apiUrl, trimmedUser, password)
+                }
+                authenticateAndApplyToken(server, nrlToken)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                    api.clearToken()
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                    showError("OIDC 登录超时，请检查网络连接")
+                } else {
+                    update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED) }
+                    throw error
+                }
+            } catch (error: com.nrlptt.pttapp.auth.OidcDirectLoginException) {
+                api.clearToken()
+                update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                val message = when (error.kind) {
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.INVALID_SERVER -> "服务器地址无效"
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.EMPTY_CREDENTIALS -> "请输入 HAM ID 呼号/手机号和密码"
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.OIDC_NOT_ENABLED -> error.detail.ifBlank { "当前服务器未启用 OIDC 登录" }
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.UNSUPPORTED_PROVIDER -> "当前服务器的认证平台不支持直接接口登录"
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.INVALID_CREDENTIALS -> error.detail.ifBlank { "HAM ID 呼号/手机号或密码错误" }
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.AUTHORIZE_FAILED -> error.detail.ifBlank { "OIDC 授权失败" }
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.CALLBACK_ERROR ->
+                        if (error.detail.isNotBlank()) "OIDC 登录失败：${error.detail}" else "OIDC 回调校验失败"
+                    com.nrlptt.pttapp.auth.OidcDirectLoginErrorKind.INVALID_RESPONSE -> error.detail.ifBlank { "OIDC 登录响应异常" }
+                }
+                showError(message)
+            } catch (error: Exception) {
+                api.clearToken()
+                update { it.copy(isLoggingIn = false, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
+                showError(error.message?.ifBlank { null } ?: "OIDC 登录失败")
+            }
+        }
     }
 
     private fun loginWithLongToken(rawToken: String) {
