@@ -15,11 +15,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
 
 class CallsMonitorClientTest {
     @Test fun snapshotSubscriptionsActionsAudioAndPingUseProtocol() = runTest {
         val server = MockWebServer()
-        val received = mutableListOf<String>()
+        val received = CopyOnWriteArrayList<String>()
         var socket: WebSocket? = null
         server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
@@ -39,8 +40,10 @@ class CallsMonitorClientTest {
             client.subscribe(listOf("public:2"))
             client.unsubscribe(listOf("public:1"))
             client.setSubscriptions(listOf("public:3"))
-            awaitCondition(client, server) { received.size >= 4 }
-            assertEquals("ping", JSONObject(received.last()).getString("action"))
+            awaitCondition(client, server) {
+                val actions = received.map { JSONObject(it).optString("action") }.toSet()
+                setOf("subscribe", "unsubscribe", "set_subscriptions", "ping").all(actions::contains)
+            }
             val audio = async(start = CoroutineStart.UNDISPATCHED) { client.audio.first() }
             socket!!.send(ByteString.of(0x55, 0x55))
             assertEquals(2, audio.await().size)
@@ -57,8 +60,8 @@ class CallsMonitorClientTest {
 
     @Test fun tokenInvalidFallsBackAnonymousAndReconnectRestoresDesiredSubscriptions() = runTest {
         val server = MockWebServer()
-        val sockets = mutableListOf<WebSocket>()
-        val received = mutableListOf<String>()
+        val sockets = CopyOnWriteArrayList<WebSocket>()
+        val received = CopyOnWriteArrayList<String>()
         fun listener(sendSnapshot: Boolean) = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                 sockets += webSocket

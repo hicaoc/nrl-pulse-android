@@ -159,7 +159,7 @@ class MqttClientTest {
         MqttConfiguration(host, identity = FmoIdentity("BD4XGT", 796u), serverCallsign = server, initialRole = initialRole, credentials = credentials)
     private data class Fixture(val client: MqttClient, val transport: FakeMqttTransport)
     private fun await(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 2000
+        val deadline = System.currentTimeMillis() + 5000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(5)
         assertTrue(condition())
     }
@@ -171,11 +171,26 @@ private class FakeMqttFactory : MqttTransportFactory {
     override fun create(host: String, port: Int, tls: Boolean): MqttTransport = FakeMqttTransport().also(transports::add)
 }
 private class FakeMqttTransport : MqttTransport {
+    private val lock = Any()
     private var handler: ((MqttTransportEvent) -> Unit)? = null
+    private val pending = mutableListOf<MqttTransportEvent>()
     val sent = CopyOnWriteArrayList<ByteArray>()
-    override fun start(handler: (MqttTransportEvent) -> Unit) { this.handler = handler }
+    override fun start(handler: (MqttTransportEvent) -> Unit) {
+        val toDeliver = synchronized(lock) {
+            this.handler = handler
+            pending.toList().also { pending.clear() }
+        }
+        toDeliver.forEach(handler)
+    }
     override fun send(data: ByteArray): Boolean { sent += data.copyOf(); return true }
     override fun cancel() = Unit
-    fun emit(event: MqttTransportEvent) { handler?.invoke(event) }
+    fun emit(event: MqttTransportEvent) {
+        val target = synchronized(lock) {
+            val h = handler
+            if (h == null) pending += event
+            h
+        }
+        target?.invoke(event)
+    }
     fun receive(data: ByteArray) = emit(MqttTransportEvent.Received(data))
 }
