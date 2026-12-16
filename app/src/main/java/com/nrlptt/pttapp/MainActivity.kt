@@ -105,7 +105,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.selectedTab) {
                 if (state.selectedTab == AppTab.LOCATION && !locationRequested) {
                     locationRequested = true
-                    if (ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) locateOnce()
+                    val hasLocationPermission =
+                        ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                            ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (hasLocationPermission) locateOnce()
                     else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 }
             }
@@ -223,20 +226,46 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) return
         val manager = runCatching { getSystemService(LocationManager::class.java) }.getOrNull() ?: return
+        val providers = runCatching { manager.allProviders.orEmpty() }.getOrDefault(emptyList())
         val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .filter { providers.isEmpty() || it in providers }
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .filter { it.latitude.isFinite() && it.longitude.isFinite() && it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
             .maxByOrNull { it.time }
         location?.let { viewModel.updateLocation(it.latitude, it.longitude) }
     }
 
-    private val locationListener = LocationListener { location -> viewModel.updateLocation(location.latitude, location.longitude) }
+    // Explicitly implement all LocationListener callbacks instead of SAM lambda:
+    // on Android 7-9 (API 24-28), onProviderDisabled/onProviderEnabled/onStatusChanged are abstract
+    // in the framework bootclasspath, so registering a SAM listener when GPS is off throws AbstractMethodError.
+    private val locationListener: LocationListener = object : LocationListener {
+        override fun onLocationChanged(location: android.location.Location) {
+            if (location.latitude.isFinite() && location.longitude.isFinite() &&
+                location.latitude in -90.0..90.0 && location.longitude in -180.0..180.0
+            ) {
+                viewModel.updateLocation(location.latitude, location.longitude)
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+        override fun onProviderEnabled(provider: String) = Unit
+
+        override fun onProviderDisabled(provider: String) = Unit
+    }
 
     private fun startLocationUpdates() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) return
         val manager = runCatching { getSystemService(LocationManager::class.java) }.getOrNull() ?: return
-        runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 30_000, 10f, locationListener) }
-        runCatching { manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000, 10f, locationListener) }
+        val availableProviders = runCatching { manager.allProviders.orEmpty() }.getOrDefault(emptyList())
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).forEach { provider ->
+            if (provider in availableProviders && runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)) {
+                runCatching { manager.requestLocationUpdates(provider, 30_000, 10f, locationListener) }
+            }
+        }
         locateOnce()
     }
 

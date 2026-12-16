@@ -145,8 +145,30 @@ class NrlApplication : Application() {
         issuer.trim().trimEnd('/').lowercase(java.util.Locale.ROOT)
             .ifBlank { com.nrlptt.pttapp.network.fmo.FmoActivation.DEFAULT_BASE_URL }
 
-    private companion object {
-        const val HAMID_DEVICE_TOKEN_NAMESPACE = "hamid/deviceToken"
+    companion object {
+        private const val HAMID_DEVICE_TOKEN_NAMESPACE = "hamid/deviceToken"
+
+        @Volatile
+        private var osmdroidConfigured = false
+
+        fun ensureOsmdroidConfigured(context: android.content.Context) {
+            if (osmdroidConfigured) return
+            synchronized(this) {
+                if (osmdroidConfigured) return
+                runCatching {
+                    val app = context.applicationContext
+                    val config = Configuration.getInstance()
+                    config.load(app, app.getSharedPreferences("osmdroid", MODE_PRIVATE))
+                    config.userAgentValue = app.packageName
+                    val baseDir = File(app.cacheDir, "osmdroid").apply { mkdirs() }
+                    config.osmdroidBasePath = baseDir
+                    config.osmdroidTileCache = File(baseDir, "tiles").apply { mkdirs() }
+                    osmdroidConfigured = true
+                }.onFailure {
+                    android.util.Log.w("NrlApplication", "Failed to initialize osmdroid configuration", it)
+                }
+            }
+        }
     }
     val fmoActivationFlow by lazy {
         FmoActivationFlow(fmoAuthentication) { token ->
@@ -172,7 +194,7 @@ class NrlApplication : Application() {
         super.onCreate()
         installCrashLogger()
         applicationScope.launch(Dispatchers.IO) {
-            runCatching { Configuration.getInstance().load(this@NrlApplication, getSharedPreferences("osmdroid", MODE_PRIVATE)) }
+            ensureOsmdroidConfigured(this@NrlApplication)
             runCatching {
                 FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                     FcmTokenStore(this@NrlApplication).token = token

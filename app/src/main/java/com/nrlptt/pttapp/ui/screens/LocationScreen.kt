@@ -150,9 +150,12 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
     val maxKm = state.locationSettings.maximumDistanceKm
     val peers = remember(state.peers, selfPeer, maxKm, filter, favoritesOnly, query) {
         state.peers.filter { peer ->
+            val validCoords = peer.latitude.isFinite() && peer.longitude.isFinite() &&
+                peer.latitude in -90.0..90.0 && peer.longitude in -180.0..180.0
             val withinDistance = peer.id == "self" || maxKm == null || selfPeer == null ||
                 distanceKm(selfPeer.latitude, selfPeer.longitude, peer.latitude, peer.longitude) <= maxKm
-            withinDistance &&
+            validCoords &&
+                withinDistance &&
                 (filter == null || peer.networkLabel == filter) &&
                 (!favoritesOnly || peer.favorite || peer.id == "self") &&
                 (query.isBlank() || peer.callsign.contains(query, true))
@@ -163,14 +166,17 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = {
+                com.nrlptt.pttapp.NrlApplication.ensureOsmdroidConfigured(context)
                 MapView(context).apply {
                     setTileSource(tileSource(state.locationSettings.mapType))
                     appliedMapType = state.locationSettings.mapType
                     setMultiTouchControls(true)
                     controller.setZoom(11.0)
                     controller.setCenter(GeoPoint(32.0603, 118.7969))
-                    overlays += ScaleBarOverlay(this)
-                    overlays += CompassOverlay(context, InternalCompassOrientationProvider(context), this).apply { enableCompass() }
+                    runCatching { overlays += ScaleBarOverlay(this) }
+                    runCatching {
+                        overlays += CompassOverlay(context, InternalCompassOrientationProvider(context), this).apply { enableCompass() }
+                    }
                     addMapListener(object : MapListener {
                         override fun onScroll(event: ScrollEvent?): Boolean = false
                         override fun onZoom(event: ZoomEvent?): Boolean {
@@ -689,18 +695,36 @@ private fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): 
 @SuppressLint("MissingPermission")
 private fun locateSelfOnMap(context: android.content.Context, selfPeer: LocationPeer?, mapView: MapView?) {
     val map = mapView ?: return
-    if (selfPeer != null) {
+    if (selfPeer != null && selfPeer.latitude.isFinite() && selfPeer.longitude.isFinite() &&
+        selfPeer.latitude in -90.0..90.0 && selfPeer.longitude in -180.0..180.0
+    ) {
         map.controller.animateTo(GeoPoint(selfPeer.latitude, selfPeer.longitude))
         if (map.zoomLevelDouble < 13.0) map.controller.setZoom(14.0)
         return
     }
-    val manager = context.getSystemService(LocationManager::class.java)
-    val best = manager?.getProviders(true)
-        ?.mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-        ?.maxByOrNull { it.time }
+    val manager = runCatching { context.getSystemService(LocationManager::class.java) }.getOrNull()
+    val locationEnabled = manager != null && runCatching {
+        androidx.core.location.LocationManagerCompat.isLocationEnabled(manager)
+    }.getOrDefault(false)
+    val enabledProviders = manager?.let {
+        runCatching { it.getProviders(true).orEmpty() }.getOrDefault(emptyList())
+    }.orEmpty()
+    val candidateProviders = (enabledProviders + listOf(
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER,
+        LocationManager.PASSIVE_PROVIDER,
+    )).distinct()
+    val best = manager?.let { lm ->
+        candidateProviders
+            .mapNotNull { provider -> runCatching { lm.getLastKnownLocation(provider) }.getOrNull() }
+            .filter { it.latitude.isFinite() && it.longitude.isFinite() && it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
+            .maxByOrNull { it.time }
+    }
     if (best != null) {
         map.controller.animateTo(GeoPoint(best.latitude, best.longitude))
         if (map.zoomLevelDouble < 13.0) map.controller.setZoom(14.0)
+    } else if (!locationEnabled) {
+        Toast.makeText(context, "系统定位（GPS）未开启，请先打开位置信息开关", Toast.LENGTH_SHORT).show()
     } else {
         Toast.makeText(context, "暂未获取到定位信号，请稍候或开启模拟定位", Toast.LENGTH_SHORT).show()
     }
