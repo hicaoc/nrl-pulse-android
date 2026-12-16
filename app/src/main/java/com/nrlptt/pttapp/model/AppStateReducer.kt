@@ -141,7 +141,17 @@ sealed interface AppAction {
 
 object AppStateReducer {
     fun selectNetwork(state: AppUiState, network: NetworkMode) =
-        state.copy(selectedNetwork = network, isTransmitting = false, activeSpeaker = null, connectionStatus = ConnectionStatus.DISCONNECTED, roomJoinedAt = null, speakerLevels = emptyList())
+        state.copy(
+            selectedNetwork = network,
+            isTransmitting = false,
+            activeSpeaker = null,
+            fmoActiveSpeakerUser = null,
+            fmoActiveSpeakerUid = null,
+            fmoActiveSpeakerCodec = "",
+            connectionStatus = ConnectionStatus.DISCONNECTED,
+            roomJoinedAt = null,
+            speakerLevels = emptyList(),
+        )
 
     fun sendText(state: AppUiState, text: String): AppUiState {
         val trimmed = text.trim()

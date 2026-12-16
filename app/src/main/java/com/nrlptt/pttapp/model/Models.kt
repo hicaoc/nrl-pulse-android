@@ -284,12 +284,44 @@ data class FmoServer(
 data class FmoUser(
     val callsign: String,
     val uid: Long? = null,
+    val name: String = "",
+    val country: String = "",
     val subtype: String = "",
     val rig: String = "",
+    val antenna: String = "",
     val frequencyMHz: Double? = null,
+    val height: Int? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val statusText: String = "",
+    val comment: String = "",
     val lastSeen: Long = 0,
-)
+) {
+    val deviceSummary: String
+        get() = buildList {
+            rig.trim().takeIf { it.isNotEmpty() }?.let(::add)
+            antenna.trim().takeIf { it.isNotEmpty() }?.let { add("天线 $it") }
+            frequencyMHz?.takeIf { it > 0.0 }?.let { add(String.format(java.util.Locale.US, "%.4f MHz", it)) }
+            height?.takeIf { it != 0 }?.let { add("${it}m") }
+            val note = comment.trim().ifEmpty { statusText.trim() }
+            if (note.isNotEmpty() && note != name.trim()) add(note)
+        }.joinToString(" · ")
+
+    val locationSummary: String
+        get() = buildList {
+            name.trim().takeIf { it.isNotEmpty() }?.let(::add)
+            country.trim().takeIf { it.isNotEmpty() }?.let(::add)
+            if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+                add(String.format(java.util.Locale.US, "%.4f, %.4f", latitude, longitude))
+            }
+        }.joinToString(" · ")
+
+    val fullDetail: String
+        get() = buildList {
+            locationSummary.takeIf { it.isNotEmpty() }?.let(::add)
+            deviceSummary.takeIf { it.isNotEmpty() }?.let(::add)
+        }.joinToString(" · ")
+}
 
 data class FmoServerProbeStatus(
     val kind: String = "unknown", // unknown, probing, connectable, untrusted, unavailable
@@ -455,6 +487,9 @@ data class AppUiState(
     val fmoServer: FmoServer = FmoServer(),
     val fmoServers: List<FmoServer> = listOf(FmoServer()),
     val fmoUsers: List<FmoUser> = emptyList(),
+    val fmoActiveSpeakerUser: FmoUser? = null,
+    val fmoActiveSpeakerUid: Long? = null,
+    val fmoActiveSpeakerCodec: String = "",
     val fmoServerProbeStates: Map<String, FmoServerProbeStatus> = emptyMap(),
     val fmoHasValidCertificate: Boolean = false,
     val fmoAprsReaderState: String = "未连接",

@@ -196,7 +196,15 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
             val otherSlot = if (state.dmr.slot == 1) 2 else 1
             "双时隙守听：TS$otherSlot ${state.dmr.talkgroupInfo(otherSlot).displayName}"
         }
-        state.selectedNetwork == NetworkMode.FMO -> stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
+        state.selectedNetwork == NetworkMode.FMO -> {
+            if (state.activeSpeaker != null) {
+                val peerDetail = state.fmoActiveSpeakerUser?.fullDetail?.takeIf { it.isNotBlank() }
+                    ?: state.fmoActiveSpeakerUid?.takeIf { it > 0L }?.let { "UID $it" }
+                peerDetail ?: stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
+            } else {
+                stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
+            }
+        }
         else -> stringResource(R.string.s_d23fb7f3436b6812)
     }
     val primaryTextColor = if (isActive) Color.White else NrlText

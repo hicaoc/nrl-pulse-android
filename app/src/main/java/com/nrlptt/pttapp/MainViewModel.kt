@@ -48,6 +48,7 @@ import com.nrlptt.pttapp.codec.FmoOpusCodec
 import com.nrlptt.pttapp.codec.OpusRecording
 import com.nrlptt.pttapp.data.AppRepositories
 import com.nrlptt.pttapp.data.FmoServerDirectoryStore
+import com.nrlptt.pttapp.data.FmoUserDirectoryStore
 import com.nrlptt.pttapp.location.AprsPacket
 import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppTab
@@ -100,8 +101,10 @@ import com.nrlptt.pttapp.network.fmo.FmoQsoConfirmationStore
 import com.nrlptt.pttapp.network.fmo.FmoBeaconSender
 import com.nrlptt.pttapp.network.fmo.FmoCertificateBeaconCredentials
 import com.nrlptt.pttapp.network.fmo.FmoDiscoveredServer
+import com.nrlptt.pttapp.network.fmo.FmoDiscoveredUser
 import com.nrlptt.pttapp.network.fmo.FmoProbeState
 import com.nrlptt.pttapp.network.fmo.FmoServerDirectory
+import com.nrlptt.pttapp.network.fmo.FmoUserDirectory
 import com.nrlptt.pttapp.network.fmo.FmoServerProbeCoordinator
 import com.nrlptt.pttapp.network.fmo.FmoVoiceMode
 import com.nrlptt.pttapp.network.fmo.FmoVoiceSession
@@ -200,6 +203,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastAprsPersistMs = 0L
     private val fmoServerDirectory = FmoServerDirectory()
     private val fmoDirectoryStore = FmoServerDirectoryStore(application, viewModelScope)
+    private val fmoUserDirectory = FmoUserDirectory()
+    private val fmoUserDirectoryStore = FmoUserDirectoryStore(application, viewModelScope)
     private val fmoProbeCoordinator = FmoServerProbeCoordinator(
         identityProvider = { (application as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) },
         certificateFingerprintProvider = { runCatching { (application as NrlApplication).fmoCertificateStore.load(FmoCertificateSlot.USER) }.getOrDefault(ByteArray(0)) },
@@ -523,6 +528,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val yaesuFavorites = runCatching { yaesuFavoriteStore.load() }.getOrDefault(emptyList())
             val persistedFmoServers = runCatching { fmoServerDirectory.load(fmoDirectoryStore.load()) }.getOrDefault(emptyList())
             val uiPersistedFmo = persistedFmoServers.map { it.toUiModel() }
+            val persistedFmoUsers = runCatching { fmoUserDirectory.load(fmoUserDirectoryStore.load()) }.getOrDefault(emptyList())
+            val uiPersistedFmoUsers = persistedFmoUsers.map { it.toUiModel() }
 
             val stillSameStartupServer = _state.value.selectedServer.id == initial.selectedServer.id && !_state.value.isLoggingIn
             if (stillSameStartupServer && validToken != null) {
@@ -555,6 +562,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     yaesuFavorites = yaesuFavorites,
                     fmoServers = if (uiPersistedFmo.isNotEmpty()) uiPersistedFmo else state.fmoServers,
                     fmoServer = selectedFmo,
+                    fmoUsers = if (uiPersistedFmoUsers.isNotEmpty()) uiPersistedFmoUsers else state.fmoUsers,
                     isRestoring = false,
                 )
             }
@@ -701,9 +709,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         syncFmoServerDirectory()
                         fmoProbeCoordinator.reconcile(remaining)
                     }
-                    val cutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
-                    if (_state.value.fmoUsers.any { it.lastSeen in 1 until cutoff }) {
-                        update { state -> state.copy(fmoUsers = state.fmoUsers.filter { it.lastSeen == 0L || it.lastSeen >= cutoff }) }
+                    if (fmoUserDirectory.pruneExpired(nowMs)) {
+                        val remainingUsers = fmoUserDirectory.snapshot()
+                        fmoUserDirectoryStore.saveNow(remainingUsers)
+                        update { state -> state.copy(fmoUsers = remainingUsers.map { it.toUiModel() }) }
                     }
                     repositories.location.pruneExpired(nowMs)
                     val peerCutoff = nowMs - com.nrlptt.pttapp.location.LocationRepository.DEFAULT_PEER_TTL_MS
@@ -947,6 +956,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fmoServerDirectory.toggleFavorite(action.server.id)
                 syncFmoServerDirectory()
                 fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
+        fmoUserDirectoryStore.saveNow(fmoUserDirectory.snapshot())
             }
             is AppAction.DeleteFmoServer -> viewModelScope.launch(Dispatchers.IO) {
                 fmoServerDirectory.delete(action.server.id)
@@ -2604,6 +2614,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         favorite = favorite,
     )
 
+    private fun FmoDiscoveredUser.toUiModel() = FmoUser(
+        callsign = callsign,
+        uid = uid?.toLong(),
+        name = name,
+        country = country,
+        subtype = subtype,
+        rig = rig,
+        antenna = antenna,
+        frequencyMHz = frequencyMHz,
+        height = height,
+        latitude = latitude,
+        longitude = longitude,
+        statusText = statusText,
+        comment = comment,
+        lastSeen = lastSeen,
+    )
+
     private fun syncFmoServerDirectory() {
         val list = fmoServerDirectory.snapshot().map { it.toUiModel() }
         if (list.isEmpty()) return
@@ -2643,6 +2670,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fmoMqttState = "未连接",
                 fmoMqttDetail = "",
                 activeSpeaker = if (it.selectedNetwork == NetworkMode.FMO) null else it.activeSpeaker,
+                fmoActiveSpeakerUser = null,
+                fmoActiveSpeakerUid = null,
+                fmoActiveSpeakerCodec = "",
             )
         }
     }
@@ -2683,6 +2713,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
                             }
                             persistAprsPeersThrottled(toPersist)
+                        }
+                        val nowMs = System.currentTimeMillis()
+                        if (snapshot.clients.isNotEmpty()) {
+                            val directoryUsers = fmoUserDirectory.reconcile(snapshot.clients, nowMs)
+                            update { it.copy(fmoUsers = directoryUsers.map { user -> user.toUiModel() }) }
+                            fmoUserDirectoryStore.scheduleSave(directoryUsers)
+                        }
+                        if (snapshot.servers.isNotEmpty()) {
+                            val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
+                            val uiServers = directoryServers.map { it.toUiModel() }
+                            update { state ->
+                                state.copy(fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers)
+                            }
+                            fmoDirectoryStore.scheduleSave(directoryServers)
                         }
                     }
                 }
@@ -2766,20 +2810,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             persistAprsPeersThrottled(toPersist)
                         }
                         val nowMs = System.currentTimeMillis()
-                        val userCutoff = nowMs - com.nrlptt.pttapp.network.aprs.AprsTable.DEFAULT_USER_RETENTION_MS
-                        val users = snapshot.clients
-                            .filter { it.lastSeen == 0L || it.lastSeen >= userCutoff }
-                            .map { record ->
-                                FmoUser(
-                                    callsign = record.callsign,
-                                    uid = record.uid?.toLong(),
-                                    subtype = record.subtype?.name.orEmpty(),
-                                    rig = record.rig.orEmpty(),
-                                    frequencyMHz = record.frequencyMHz,
-                                    statusText = record.statusText.orEmpty(),
-                                    lastSeen = record.lastSeen,
-                                )
-                            }.sortedByDescending { it.lastSeen }
+                        val directoryUsers = fmoUserDirectory.reconcile(snapshot.clients, nowMs)
+                        val uiUsers = directoryUsers.map { it.toUiModel() }
                         val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
                         val uiServers = directoryServers.map { it.toUiModel() }
                         update { state ->
@@ -2787,11 +2819,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
                                 ?: uiServers.firstOrNull()
                                 ?: state.fmoServer
+                            val refreshedSpeaker = state.activeSpeaker
+                                ?.takeIf { state.selectedNetwork == NetworkMode.FMO }
+                                ?.let { speaker ->
+                                    fmoUserDirectory.resolve(speaker, state.fmoActiveSpeakerUid?.takeIf { it > 0L }?.toULong())?.toUiModel()
+                                } ?: state.fmoActiveSpeakerUser
                             state.copy(
-                                fmoUsers = users,
+                                fmoUsers = uiUsers,
                                 fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers,
                                 fmoServer = selected,
+                                fmoActiveSpeakerUser = refreshedSpeaker,
                             )
+                        }
+                        if (directoryUsers.isNotEmpty()) {
+                            fmoUserDirectoryStore.scheduleSave(directoryUsers)
                         }
                         if (directoryServers.isNotEmpty()) {
                             fmoDirectoryStore.scheduleSave(directoryServers)
@@ -2842,7 +2883,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         delay(2000)
                         saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
                         fmoRecordSpeaker = ""
-                        update { it.copy(activeSpeaker = null, audioLevel = 0f) }
+                        update {
+                            it.copy(
+                                activeSpeaker = null,
+                                audioLevel = 0f,
+                                fmoActiveSpeakerUser = null,
+                                fmoActiveSpeakerUid = null,
+                                fmoActiveSpeakerCodec = "",
+                            )
+                        }
                     }
                 }.onFailure { android.util.Log.w("NRL", "FMO PCM callback failed", it) }
             }
@@ -2888,8 +2937,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             fmoRecordSpeaker = stats.activeSpeaker
                         }
                         fmoRxFrames = stats.rxFrames
+                        val resolvedPeer = fmoUserDirectory.resolve(stats.activeSpeaker, stats.activeUid)
+                        val resolvedUid = stats.activeUid.toLong().takeIf { it > 0L } ?: resolvedPeer?.uid?.toLong()
+                        val codecLabel = stats.rxCodec?.name.orEmpty()
                         val level = audio.outputLevel(com.nrlptt.pttapp.audio.AudioSource.FMO).coerceIn(0.15f, 1f)
-                        update { it.copy(activeSpeaker = stats.activeSpeaker, audioLevel = level) }
+                        update {
+                            it.copy(
+                                activeSpeaker = stats.activeSpeaker,
+                                audioLevel = level,
+                                fmoActiveSpeakerUser = resolvedPeer?.toUiModel(),
+                                fmoActiveSpeakerUid = resolvedUid,
+                                fmoActiveSpeakerCodec = codecLabel,
+                            )
+                        }
                     }
                 }
             }
@@ -2898,7 +2958,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching {
                         if (topic.startsWith("FMO/QSO/UID/")) {
                             fmoQso.ingestIncoming(topic, payload, identity.uid, identity.callsign) { callsign ->
-                                _state.value.fmoUsers.firstOrNull { it.callsign.equals(callsign, true) && (it.uid ?: 0L) > 0L }?.uid?.toULong()
+                                fmoUserDirectory.resolve(callsign)?.uid
                                     ?: _state.value.fmoServers.firstOrNull { it.callsign.equals(callsign, true) }?.uid?.toULong()
                             }
                             update { it.copy(fmoQsoRecords = fmoQso.recordsSnapshot(), fmoPendingQso = fmoQso.pendingIncoming) }
@@ -2935,11 +2995,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun saveFmoRecord(recorded: DmrRecordedTransmission?, speaker: String = fmoRecordSpeaker) {
         if (recorded == null) return
         val current = _state.value
+        val callsign = if (recorded.isSelf) current.fmoCallsign else speaker.ifBlank { "UID ${recorded.sourceId}" }
+        val resolvedPeer = if (recorded.isSelf) {
+            null
+        } else {
+            fmoUserDirectory.resolve(speaker, recorded.sourceId.takeIf { it > 0L }?.toULong())
+        }
+        val deviceInfo = resolvedPeer?.deviceSummary?.takeIf { it.isNotBlank() } ?: "FMO UID ${recorded.sourceId}"
+        val peerQth = resolvedPeer?.locationSummary.orEmpty()
         val record = CallRecord(
-            id = recorded.id, callsign = if (recorded.isSelf) current.fmoCallsign else speaker.ifBlank { "UID ${recorded.sourceId}" },
+            id = recorded.id, callsign = callsign,
             startedAt = recorded.startedAt, durationSeconds = recorded.durationSeconds, codec = "FMO PCM",
             network = NetworkMode.FMO, server = current.fmoServer.host, dmrId = recorded.sourceId.toString(),
-            deviceName = "FMO UID ${recorded.sourceId}", isSelf = recorded.isSelf,
+            deviceName = deviceInfo, qth = peerQth, isSelf = recorded.isSelf,
         )
         val path = repositories.history.savePcm(record.id, recorded.pcm)
         val saved = record.copy(audioFile = path)
@@ -4103,6 +4171,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrActiveSpeakers.clear()
         dmrSession.close()
         fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
+        fmoUserDirectoryStore.saveNow(fmoUserDirectory.snapshot())
         closeFmoRuntime()
         fmoProbeCoordinator.close()
         nrlAprs.close()

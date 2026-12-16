@@ -1169,7 +1169,11 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
         val matched = if (needle.isEmpty()) state.fmoUsers else state.fmoUsers.filter {
             it.callsign.lowercase().contains(needle) ||
                 it.uid?.toString()?.contains(needle) == true ||
+                it.name.lowercase().contains(needle) ||
+                it.country.lowercase().contains(needle) ||
                 it.rig.lowercase().contains(needle) ||
+                it.antenna.lowercase().contains(needle) ||
+                it.comment.lowercase().contains(needle) ||
                 it.statusText.lowercase().contains(needle)
         }
         when (userSort) {
@@ -1344,19 +1348,43 @@ private fun FmoConnectionScreen(state: AppUiState, dispatch: (AppAction) -> Unit
                 }
             } else {
                 items(filteredUsers.distinctBy { it.callsign }, key = { it.callsign }) { user ->
+                    val ageMs = if (user.lastSeen > 0L) (System.currentTimeMillis() - user.lastSeen).coerceAtLeast(0L) else Long.MAX_VALUE
+                    val (freshLabel, freshColor) = when {
+                        ageMs <= 15L * 60_000L -> "在线" to NrlGreen
+                        ageMs <= 30L * 60_000L -> "活跃" to NrlBlue
+                        else -> "缓存" to NrlSecondary
+                    }
                     NrlCard {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Person, null, tint = NrlBlue)
+                            Icon(Icons.Rounded.Person, null, tint = freshColor)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(user.callsign, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(user.callsign, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(
+                                        freshLabel,
+                                        fontSize = 10.sp,
+                                        color = freshColor,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(freshColor.copy(alpha = 0.12f))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
                                 val meta = buildList {
                                     user.uid?.let { add("UID $it") }
-                                    if (user.subtype.isNotBlank()) add(user.subtype)
                                     if (user.rig.isNotBlank()) add(user.rig)
+                                    if (user.antenna.isNotBlank()) add("天线 ${user.antenna}")
+                                    if (user.subtype.isNotBlank() && user.rig.isBlank()) add(user.subtype)
                                 }.joinToString(" · ")
                                 if (meta.isNotBlank()) Text(meta, color = NrlSecondary, fontSize = 12.sp)
-                                if (user.lastSeen > 0) Text("接收 ${formatAprsTime(user.lastSeen)}", color = NrlSecondary, fontSize = 10.sp)
+                                val extra = buildList {
+                                    if (user.locationSummary.isNotBlank()) add(user.locationSummary)
+                                    val note = user.comment.ifBlank { user.statusText }
+                                    if (note.isNotBlank() && note != user.name) add(note)
+                                }.joinToString(" · ")
+                                if (extra.isNotBlank()) Text(extra, color = NrlSecondary, fontSize = 11.sp, maxLines = 2)
+                                if (user.lastSeen > 0) Text("最近接收 ${formatAprsTime(user.lastSeen)}", color = NrlSecondary, fontSize = 10.sp)
                             }
                             user.frequencyMHz?.let { freq ->
                                 Text(String.format("%.4f MHz", freq), color = NrlSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
