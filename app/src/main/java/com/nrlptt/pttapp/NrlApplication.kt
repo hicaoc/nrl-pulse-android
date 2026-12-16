@@ -78,7 +78,10 @@ class NrlApplication : Application() {
     val audioSettings by lazy { AudioPlaybackSettings(SharedPreferencesAudioMixerSettings(this)) }
     val database by lazy {
         Room.databaseBuilder(this, com.nrlptt.pttapp.database.NrlDatabase::class.java, "nrl.db")
-            .addMigrations(com.nrlptt.pttapp.database.MIGRATION_1_2)
+            .addMigrations(
+                com.nrlptt.pttapp.database.MIGRATION_1_2,
+                com.nrlptt.pttapp.database.MIGRATION_2_3,
+            )
             .fallbackToDestructiveMigrationOnDowngrade()
             .build()
     }

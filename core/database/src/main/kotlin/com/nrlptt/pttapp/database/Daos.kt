@@ -29,8 +29,11 @@ interface UpsertDao<T> {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAll(values: List<PeerEntity>)
     @Query("SELECT COUNT(*) FROM peers") suspend fun count(): Int
     @Query("SELECT * FROM peers ORDER BY lastSeen DESC") suspend fun all(): List<PeerEntity>
+    @Query("SELECT * FROM peers WHERE network = :network ORDER BY lastSeen DESC") suspend fun byNetwork(network: String): List<PeerEntity>
     @Query("DELETE FROM peers WHERE favorite = 0 AND id != 'self' AND lastSeen < :cutoffMs") suspend fun pruneExpired(cutoffMs: Long)
+    @Query("DELETE FROM peers WHERE favorite = 0 AND id != 'self' AND network = :network AND lastSeen < :cutoffMs") suspend fun pruneExpiredForNetwork(network: String, cutoffMs: Long)
     @Query("DELETE FROM peers WHERE favorite = 0 AND id != 'self' AND id NOT IN (SELECT id FROM peers WHERE favorite = 0 AND id != 'self' ORDER BY lastSeen DESC LIMIT :keep)") suspend fun pruneOverflow(keep: Int)
+    @Query("DELETE FROM peers WHERE favorite = 0 AND id != 'self' AND network = :network AND id NOT IN (SELECT id FROM peers WHERE favorite = 0 AND id != 'self' AND network = :network ORDER BY lastSeen DESC LIMIT :keep)") suspend fun pruneOverflowForNetwork(network: String, keep: Int)
     @Query("DELETE FROM peers") suspend fun clear()
 }
 @Dao interface TrackPointDao : UpsertDao<TrackPointEntity> {

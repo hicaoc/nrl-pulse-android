@@ -76,9 +76,15 @@ data class FmoDiscoveredUser(
 
 class FmoUserDirectory(
     private val retentionMs: Long = DEFAULT_RETENTION_MS,
-    private val maximumCount: Int = DEFAULT_MAX_COUNT,
+    @Volatile private var maximumCount: Int = DEFAULT_MAX_COUNT,
 ) {
     private val users = mutableMapOf<String, FmoDiscoveredUser>()
+
+    @Synchronized
+    fun updateMaxCount(limit: Int, nowMs: Long = System.currentTimeMillis()): Boolean {
+        maximumCount = limit.coerceIn(100, 10_000)
+        return pruneInternal(nowMs)
+    }
 
     @Synchronized
     fun load(initial: List<FmoDiscoveredUser>, nowMs: Long = System.currentTimeMillis()): List<FmoDiscoveredUser> {

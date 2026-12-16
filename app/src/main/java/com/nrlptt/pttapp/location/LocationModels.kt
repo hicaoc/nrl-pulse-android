@@ -42,10 +42,18 @@ data class LocationDisplaySettings(
     val trackingEnabled: Boolean = true,
     val sharingEnabled: Boolean = false,
     val displayMinutes: Int = 30,
-    val maximumDistanceKm: Double? = null,
+    val maximumDistanceKm: Double? = DEFAULT_MAX_DISTANCE_KM,
+    val maxDevicesPerType: Int = DEFAULT_MAX_DEVICES_PER_TYPE,
     val heatmapThreshold: Int = 100,
     val mapType: LocationMapType = LocationMapType.STANDARD,
-)
+) {
+    companion object {
+        const val DEFAULT_MAX_DISTANCE_KM: Double = 5000.0
+        const val DEFAULT_MAX_DEVICES_PER_TYPE: Int = 2000
+        const val MIN_DEVICES_PER_TYPE: Int = 100
+        const val MAX_DEVICES_PER_TYPE: Int = 10_000
+    }
+}
 enum class LocationMapType { STANDARD, TERRAIN, SATELLITE }
 
 data class LocationAnnotation(

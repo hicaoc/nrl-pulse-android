@@ -108,7 +108,10 @@ import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.location.AprsSymbolCatalog
 import com.nrlptt.pttapp.location.GeoCoordinate
 import com.nrlptt.pttapp.location.GeoMath
+import com.nrlptt.pttapp.location.GeoViewport
+import com.nrlptt.pttapp.location.LocationDisplaySettings
 import com.nrlptt.pttapp.location.LocationMapType
+import com.nrlptt.pttapp.location.SpatialPeerGrid
 import com.nrlptt.pttapp.location.TrackPlaybackController
 import com.nrlptt.pttapp.location.TrackPlaybackState
 import com.nrlptt.pttapp.ui.theme.NrlBackground
@@ -146,13 +149,14 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
     var selectedPeer by remember { mutableStateOf<LocationPeer?>(null) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var zoomLevel by remember { mutableStateOf(11.0) }
+    var viewport by remember { mutableStateOf<GeoViewport?>(null) }
     val selfPeer = state.peers.firstOrNull { it.id == "self" }
     val maxKm = state.locationSettings.maximumDistanceKm
     val peers = remember(state.peers, selfPeer, maxKm, filter, favoritesOnly, query) {
         state.peers.filter { peer ->
             val validCoords = peer.latitude.isFinite() && peer.longitude.isFinite() &&
                 peer.latitude in -90.0..90.0 && peer.longitude in -180.0..180.0
-            val withinDistance = peer.id == "self" || maxKm == null || selfPeer == null ||
+            val withinDistance = peer.id == "self" || peer.favorite || maxKm == null || selfPeer == null ||
                 distanceKm(selfPeer.latitude, selfPeer.longitude, peer.latitude, peer.longitude) <= maxKm
             validCoords &&
                 withinDistance &&
@@ -161,6 +165,7 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 (query.isBlank() || peer.callsign.contains(query, true))
         }
     }
+    val spatialGrid = remember(peers) { SpatialPeerGrid(peers) }
     var appliedMapType by remember { mutableStateOf<LocationMapType?>(null) }
     Box(Modifier.fillMaxSize()) {
         AndroidView(
@@ -177,14 +182,32 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                     runCatching {
                         overlays += CompassOverlay(context, InternalCompassOrientationProvider(context), this).apply { enableCompass() }
                     }
+                    fun captureViewport(target: MapView) {
+                        val bb = runCatching { target.boundingBox }.getOrNull() ?: return
+                        if (bb.latNorth > bb.latSouth && bb.latNorth.isFinite() && bb.latSouth.isFinite()) {
+                            val next = GeoViewport(bb.latNorth, bb.latSouth, bb.lonEast, bb.lonWest)
+                            val prev = viewport
+                            val latDelta = prev?.let { kotlin.math.abs(it.north - next.north) + kotlin.math.abs(it.south - next.south) } ?: Double.MAX_VALUE
+                            val lonDelta = prev?.let { kotlin.math.abs(it.east - next.east) + kotlin.math.abs(it.west - next.west) } ?: Double.MAX_VALUE
+                            val span = (next.north - next.south).coerceAtLeast(0.01)
+                            if (prev == null || latDelta >= span * 0.08 || lonDelta >= span * 0.08) {
+                                viewport = next
+                            }
+                        }
+                    }
                     addMapListener(object : MapListener {
-                        override fun onScroll(event: ScrollEvent?): Boolean = false
+                        override fun onScroll(event: ScrollEvent?): Boolean {
+                            captureViewport(this@apply)
+                            return false
+                        }
                         override fun onZoom(event: ZoomEvent?): Boolean {
                             val z = event?.zoomLevel ?: this@apply.zoomLevelDouble
-                            if (kotlin.math.abs(z - zoomLevel) >= 0.25) zoomLevel = z
+                            if (kotlin.math.abs(z - zoomLevel) >= 0.2) zoomLevel = z
+                            captureViewport(this@apply)
                             return false
                         }
                     })
+                    post { captureViewport(this) }
                     mapView = this
                 }
             },
@@ -199,14 +222,24 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
         }
         androidx.compose.runtime.LaunchedEffect(
             mapView,
-            peers,
+            spatialGrid,
             zoomLevel,
+            viewport,
             state.visibleTrackIds,
             state.tracks,
             state.locationSettings.displayMinutes,
-            state.locationSettings.heatmapThreshold,
         ) {
             val map = mapView ?: return@LaunchedEffect
+            // Brief coalesce delay keeps panning/zooming smooth when APRS bursts arrive.
+            kotlinx.coroutines.delay(90L)
+            val currentViewport = viewport ?: runCatching {
+                val bb = map.boundingBox
+                if (bb.latNorth > bb.latSouth) GeoViewport(bb.latNorth, bb.latSouth, bb.lonEast, bb.lonWest) else null
+            }.getOrNull()
+            val paddedViewport = currentViewport?.padded(0.20)
+            val visiblePeers = spatialGrid.query(paddedViewport)
+            val visibleRemoteCount = visiblePeers.count { it.id != "self" }
+
             val removable = map.overlays.filter { it is Marker || it is Polyline || it is Polygon }
             removable.forEach { overlay -> runCatching { overlay.onDetach(map) } }
             map.overlays.removeAll(removable.toSet())
@@ -221,29 +254,30 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                     outlinePaint.strokeWidth = 5f
                 }
             }
-            val remotePeers = peers.filter { it.id != "self" }
-            val useRegionalHeatmap = zoomLevel <= 8.5 && remotePeers.size >= 3
+
+            // Use regional heatmap clusters when zoomed out OR when too many peers crowd the current viewport.
+            val useRegionalHeatmap = (zoomLevel <= 8.5 && visibleRemoteCount >= 3) || visibleRemoteCount > MAX_CALLSIGN_MARKERS_IN_VIEWPORT
             if (useRegionalHeatmap) {
                 val cellDeg = when {
                     zoomLevel <= 4.5 -> 3.5
                     zoomLevel <= 6.0 -> 1.8
                     zoomLevel <= 7.2 -> 0.9
-                    else -> 0.45
+                    zoomLevel <= 8.5 -> 0.45
+                    zoomLevel <= 10.5 -> 0.18
+                    else -> 0.06
                 }
                 val baseRadiusMeters = when {
                     zoomLevel <= 4.5 -> 160_000.0
                     zoomLevel <= 6.0 -> 85_000.0
                     zoomLevel <= 7.2 -> 42_000.0
-                    else -> 20_000.0
+                    zoomLevel <= 8.5 -> 20_000.0
+                    zoomLevel <= 10.5 -> 8_000.0
+                    else -> 2_500.0
                 }
-                val clusters = remotePeers.groupBy { peer ->
-                    kotlin.math.floor(peer.latitude / cellDeg).toInt() to kotlin.math.floor(peer.longitude / cellDeg).toInt()
-                }.values
-                clusters.forEach { group ->
-                    val count = group.size
-                    val avgLat = group.map { it.latitude }.average()
-                    val avgLon = group.map { it.longitude }.average()
-                    val center = GeoPoint(avgLat, avgLon)
+                val clusters = spatialGrid.clusterInViewport(paddedViewport, cellDeg)
+                clusters.forEach { cluster ->
+                    val count = cluster.count
+                    val center = GeoPoint(cluster.latitude, cluster.longitude)
                     val radiusScale = 1.0 + kotlin.math.ln(count.toDouble() + 1.0) * 0.45
                     val outerRadius = baseRadiusMeters * radiusScale
                     val (r, g, b) = when {
@@ -272,13 +306,13 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         setOnMarkerClickListener { _, _ ->
                             map.controller.animateTo(center)
-                            map.controller.setZoom((zoomLevel + 2.5).coerceAtMost(13.0))
+                            map.controller.setZoom((zoomLevel + 2.5).coerceAtMost(14.0))
                             true
                         }
                     }
                 }
                 // Always keep self marker visible on top
-                peers.firstOrNull { it.id == "self" }?.let { self ->
+                selfPeer?.let { self ->
                     map.overlays += Marker(map).apply {
                         position = GeoPoint(self.latitude, self.longitude)
                         title = self.callsign
@@ -288,14 +322,8 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                     }
                 }
             } else {
-                if (peers.size >= state.locationSettings.heatmapThreshold) peers.forEach { peer ->
-                    map.overlays += Polygon().apply {
-                        points = Polygon.pointsAsCircle(GeoPoint(peer.latitude, peer.longitude), 1000.0)
-                        fillPaint.color = android.graphics.Color.argb(35, 255, 80, 30)
-                        outlinePaint.color = android.graphics.Color.TRANSPARENT
-                    }
-                }
-                peers.forEach { peer ->
+                // Only render callsign markers that are actually inside the padded viewport.
+                visiblePeers.forEach { peer ->
                     val marker = Marker(map).apply {
                         position = GeoPoint(peer.latitude, peer.longitude)
                         title = peer.callsign
@@ -519,6 +547,12 @@ fun LocationScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
 @Composable
 private fun LocationSettingsDialog(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -> Unit) {
     var settings by remember(state.locationSettings) { mutableStateOf(state.locationSettings) }
+    var distanceText by remember(state.locationSettings) {
+        mutableStateOf(state.locationSettings.maximumDistanceKm?.toInt()?.toString() ?: "")
+    }
+    var maxPerTypeText by remember(state.locationSettings) {
+        mutableStateOf(state.locationSettings.maxDevicesPerType.toString())
+    }
     var aprs by remember(state.nrlAprsSettings) { mutableStateOf(state.nrlAprsSettings.copy(ssid = state.nrlAprsSettings.ssid.coerceIn(0, 15))) }
     var ssidText by remember(state.nrlAprsSettings) { mutableStateOf(state.nrlAprsSettings.ssid.coerceIn(0, 15).toString()) }
     AlertDialog(
@@ -545,9 +579,34 @@ private fun LocationSettingsDialog(state: AppUiState, dispatch: (AppAction) -> U
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = settings.maximumDistanceKm?.toString() ?: "",
-                    onValueChange = { settings = settings.copy(maximumDistanceKm = it.toDoubleOrNull()?.takeIf { value -> value > 0 }) },
-                    label = { Text(stringResource(R.string.location_distance_limit)) },
+                    value = distanceText,
+                    onValueChange = { input ->
+                        val digits = input.filter(Char::isDigit).take(6)
+                        distanceText = digits
+                        val km = digits.toDoubleOrNull()?.takeIf { it > 0.0 }
+                        settings = settings.copy(maximumDistanceKm = km)
+                    },
+                    label = { Text("${stringResource(R.string.location_distance_limit)} (km)") },
+                    supportingText = { Text("默认 5000 km（仅接收当前位置范围内设备，留空或填 0 不限制）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = maxPerTypeText,
+                    onValueChange = { input ->
+                        val digits = input.filter(Char::isDigit).take(5)
+                        maxPerTypeText = digits
+                        digits.toIntOrNull()?.let { parsed ->
+                            settings = settings.copy(
+                                maxDevicesPerType = parsed.coerceIn(
+                                    LocationDisplaySettings.MIN_DEVICES_PER_TYPE,
+                                    LocationDisplaySettings.MAX_DEVICES_PER_TYPE,
+                                ),
+                            )
+                        }
+                    },
+                    label = { Text("每类最大设备数") },
+                    supportingText = { Text("默认每类 2000 台（APRS / FMO / NRL 分别上限，范围 100–10000）") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -730,7 +789,8 @@ private fun locateSelfOnMap(context: android.content.Context, selfPeer: Location
     }
 }
 
-private val callsignBitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(200)
+private const val MAX_CALLSIGN_MARKERS_IN_VIEWPORT = 150
+private val callsignBitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(320)
 private val clusterBitmapCache = android.util.LruCache<String, android.graphics.Bitmap>(64)
 
 private fun createCallsignMarkerDrawable(

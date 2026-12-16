@@ -180,35 +180,49 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
         state.activeSpeaker != null -> "${state.activeSpeaker} 正在讲话..."
         else -> idleIdentity
     }
+    val connLabel = state.statusMessage.ifBlank { connectionText(state.connectionStatus) }
+    val connDotColor = when {
+        isActive -> Color.White
+        state.connectionStatus == ConnectionStatus.CONNECTED -> NrlGreen
+        state.connectionStatus == ConnectionStatus.CONNECTING -> NrlOrange
+        state.connectionStatus == ConnectionStatus.ERROR -> NrlRed
+        else -> NrlSecondary
+    }
     val primary = when (state.selectedNetwork) {
-        NetworkMode.NRL -> if (state.activeSpeaker != null) {
-            "${state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))} · ${state.txCodec.label}"
-        } else {
-            "${state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))} · ${state.txCodec.label}"
+        NetworkMode.NRL -> {
+            val roomLabel = state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))
+            val onlineLabel = state.currentGroup?.let { " · ${stringResource(R.string.s_4c9ba40ec70bcb0a, it.onlineCount)}" }.orEmpty()
+            "$roomLabel · ${state.txCodec.label}$onlineLabel"
         }
-        NetworkMode.DMR -> "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName} · CC ${state.dmr.colorCode} · AMBE+"
-        NetworkMode.FMO -> state.fmoServer.name
+        NetworkMode.DMR -> "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName} · CC ${state.dmr.colorCode}"
+        NetworkMode.FMO -> if (state.activeSpeaker != null) {
+            buildList {
+                (state.fmoActiveSpeakerUid?.takeIf { it > 0L } ?: state.fmoActiveSpeakerUser?.uid?.takeIf { it > 0L })?.let { add("UID $it") }
+                state.fmoActiveSpeakerCodec.takeIf { it.isNotBlank() }?.let(::add)
+                state.fmoActiveSpeakerUser?.frequencyMHz?.takeIf { it > 0.0 }?.let { add(String.format(java.util.Locale.US, "%.4f MHz", it)) }
+                state.fmoServer.name.takeIf { it.isNotBlank() }?.let(::add)
+            }.joinToString(" · ").ifBlank { state.fmoServer.name }
+        } else {
+            "${state.fmoServer.name} · ${stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)}"
+        }
     }
     val secondary = when {
         state.isTransmitting -> stringResource(R.string.s_68f9c8fd3a5a1925)
-        state.selectedNetwork == NetworkMode.NRL && state.currentGroup != null -> stringResource(R.string.s_77700035939e111b, state.currentGroup.onlineCount)
         state.selectedNetwork == NetworkMode.DMR && state.dmr.dualSlotMonitor -> {
             val otherSlot = if (state.dmr.slot == 1) 2 else 1
             "双时隙守听：TS$otherSlot ${state.dmr.talkgroupInfo(otherSlot).displayName}"
         }
-        state.selectedNetwork == NetworkMode.FMO -> {
-            if (state.activeSpeaker != null) {
-                val peerDetail = state.fmoActiveSpeakerUser?.fullDetail?.takeIf { it.isNotBlank() }
-                    ?: state.fmoActiveSpeakerUid?.takeIf { it > 0L }?.let { "UID $it" }
-                peerDetail ?: stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
-            } else {
-                stringResource(R.string.s_b6e42a4882f6f1c2, state.fmoServer.callsign, state.fmoServer.online)
-            }
+        state.selectedNetwork == NetworkMode.FMO && state.activeSpeaker != null -> {
+            val peer = state.fmoActiveSpeakerUser
+            buildList {
+                peer?.deviceSummary?.takeIf { it.isNotBlank() }?.let(::add)
+                peer?.locationSummary?.takeIf { it.isNotBlank() }?.let(::add)
+            }.joinToString(" · ")
         }
-        else -> stringResource(R.string.s_d23fb7f3436b6812)
+        else -> ""
     }
     val primaryTextColor = if (isActive) Color.White else NrlText
-    val secondaryTextColor = if (isActive) Color.White.copy(alpha = 0.78f) else NrlSecondary
+    val secondaryTextColor = if (isActive) Color.White.copy(alpha = 0.85f) else NrlSecondary
     val spectrumColor = if (isActive) Color.White else barColor
     val shape = RoundedCornerShape(20.dp)
 
@@ -263,26 +277,46 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    primary,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace,
-                    color = primaryTextColor.copy(alpha = if (isActive) 0.96f else 0.9f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(connDotColor))
+                    Text(
+                        connLabel,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = connDotColor,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "·",
+                        fontSize = 10.5.sp,
+                        color = secondaryTextColor,
+                    )
+                    Text(
+                        primary,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        color = primaryTextColor.copy(alpha = if (isActive) 0.96f else 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (secondary.isNotBlank()) {
                     Text(
                         secondary,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
                         color = secondaryTextColor,
-                        maxLines = 1,
+                        maxLines = if (state.selectedNetwork == NetworkMode.FMO && state.activeSpeaker != null) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
@@ -442,167 +476,190 @@ fun PttDock(
 ) {
     var showAudio by remember { mutableStateOf(false) }
     var showTones by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().background(NrlCard).padding(top = 3.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!state.pttExpanded) {
-                Column(
-                    Modifier.testTag("ptt-left-controls"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+
+    @Composable
+    fun RightModeButtons() {
+        when (state.selectedNetwork) {
+            NetworkMode.NRL -> {
+                DockIcon(
+                    icon = if (state.voiceStyle == VoiceStyle.RADIO) Icons.Rounded.ChatBubble else Icons.Rounded.Radio,
+                    label = if (state.voiceStyle == VoiceStyle.RADIO) stringResource(R.string.s_e574a5a971f13df4) else stringResource(R.string.s_98ef1ba9e954753a),
+                    color = NrlPurple,
+                ) { dispatch(AppAction.ToggleVoiceStyle) }
+                val isOpus = state.txCodec == AudioCodec.OPUS
+                val codecColor = if (isOpus) NrlPurple else NrlGreen
+                val codecEnabled = !state.isTransmitting &&
+                    state.currentGroup?.isConference != true &&
+                    state.currentGroup?.isSfu != true
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(codecColor.copy(alpha = if (codecEnabled) 0.14f else 0.07f))
+                        .clickable(enabled = codecEnabled) {
+                            dispatch(AppAction.SetCodec(if (isOpus) AudioCodec.G711 else AudioCodec.OPUS))
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    DockIcon(Icons.Rounded.VolumeUp, stringResource(R.string.s_2e07333c8c740978), NrlBlue) { showAudio = true }
-                    DockIcon(Icons.Rounded.GraphicEq, stringResource(R.string.s_198fa11ff56997b2), NrlSky) { showTones = true }
+                    Text(
+                        if (isOpus) "OPUS" else "G711",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (codecEnabled) codecColor else codecColor.copy(alpha = 0.5f),
+                        maxLines = 1,
+                    )
                 }
-                Spacer(Modifier.width(8.dp))
             }
-            if (state.softwarePttEnabled) {
-                PttButton(
-                    state.isTransmitting,
-                    { dispatch(AppAction.PttDown) },
-                    { dispatch(AppAction.PttUp) },
-                    Modifier.weight(1f),
-                    expanded = state.pttExpanded,
-                    effect = state.pttEffect,
-                    audioLevel = state.audioLevel,
-                    heightDp = buttonHeightDp,
-                )
-            } else Spacer(Modifier.weight(1f))
-            if (!state.pttExpanded) {
-                Spacer(Modifier.width(8.dp))
-                Column(
-                    Modifier.testTag("ptt-right-controls"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            NetworkMode.DMR -> {
+                val slotColor = if (state.dmr.slot == 1) NrlBlue else NrlTeal
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(slotColor.copy(alpha = 0.14f))
+                        .clickable(enabled = !state.isTransmitting) {
+                            dispatch(AppAction.SetDmrSlot(if (state.dmr.slot == 1) 2 else 1))
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    when (state.selectedNetwork) {
-                        NetworkMode.NRL -> {
-                            DockIcon(
-                                icon = if (state.voiceStyle == VoiceStyle.RADIO) Icons.Rounded.ChatBubble else Icons.Rounded.Radio,
-                                label = if (state.voiceStyle == VoiceStyle.RADIO) stringResource(R.string.s_e574a5a971f13df4) else stringResource(R.string.s_98ef1ba9e954753a),
-                                color = NrlPurple,
-                            ) { dispatch(AppAction.ToggleVoiceStyle) }
-                            val isOpus = state.txCodec == AudioCodec.OPUS
-                            val codecColor = if (isOpus) NrlPurple else NrlGreen
-                            val codecEnabled = !state.isTransmitting &&
-                                state.currentGroup?.isConference != true &&
-                                state.currentGroup?.isSfu != true
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(codecColor.copy(alpha = if (codecEnabled) 0.14f else 0.07f))
-                                    .clickable(enabled = codecEnabled) {
-                                        dispatch(AppAction.SetCodec(if (isOpus) AudioCodec.G711 else AudioCodec.OPUS))
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    if (isOpus) "OPUS" else "G711",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = if (codecEnabled) codecColor else codecColor.copy(alpha = 0.5f),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        NetworkMode.DMR -> {
-                            val slotColor = if (state.dmr.slot == 1) NrlBlue else NrlTeal
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(slotColor.copy(alpha = 0.14f))
-                                    .clickable(enabled = !state.isTransmitting) {
-                                        dispatch(AppAction.SetDmrSlot(if (state.dmr.slot == 1) 2 else 1))
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.SwapHoriz, "TS${state.dmr.slot}", tint = slotColor, modifier = Modifier.size(14.dp))
-                                    Text("TS${state.dmr.slot}", fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = slotColor)
-                                }
-                            }
-                            val dualColor = if (state.dmr.dualSlotMonitor) NrlTeal else NrlSecondary
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(dualColor.copy(alpha = 0.14f))
-                                    .clickable { dispatch(AppAction.ToggleDmrDualSlot) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.Hearing, null, tint = dualColor, modifier = Modifier.size(14.dp))
-                                    Text(if (state.dmr.dualSlotMonitor) "双守" else "单守", fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, color = dualColor)
-                                }
-                            }
-                        }
-                        NetworkMode.FMO -> {
-                            val hasPendingQso = state.fmoPendingQso != null
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (hasPendingQso) NrlGreen else NrlOrange.copy(alpha = 0.14f))
-                                    .clickable(onClick = onFmoQsoClick),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.CheckCircle, "QSO", tint = if (hasPendingQso) Color.White else NrlOrange, modifier = Modifier.size(14.dp))
-                                    Text("QSO", fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = if (hasPendingQso) Color.White else NrlOrange)
-                                }
-                            }
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NrlTeal.copy(alpha = 0.14f))
-                                    .clickable(onClick = onFmoServerPickerClick),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.Router, "节点", tint = NrlTeal, modifier = Modifier.size(14.dp))
-                                    Text("节点", fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, color = NrlTeal)
-                                }
-                            }
-                        }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.SwapHoriz, "TS${state.dmr.slot}", tint = slotColor, modifier = Modifier.size(14.dp))
+                        Text("TS${state.dmr.slot}", fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = slotColor)
+                    }
+                }
+                val dualColor = if (state.dmr.dualSlotMonitor) NrlTeal else NrlSecondary
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(dualColor.copy(alpha = 0.14f))
+                        .clickable { dispatch(AppAction.ToggleDmrDualSlot) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.Hearing, null, tint = dualColor, modifier = Modifier.size(14.dp))
+                        Text(if (state.dmr.dualSlotMonitor) "双守" else "单守", fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, color = dualColor)
+                    }
+                }
+            }
+            NetworkMode.FMO -> {
+                val hasPendingQso = state.fmoPendingQso != null
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (hasPendingQso) NrlGreen else NrlOrange.copy(alpha = 0.14f))
+                        .clickable(onClick = onFmoQsoClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.CheckCircle, "QSO", tint = if (hasPendingQso) Color.White else NrlOrange, modifier = Modifier.size(14.dp))
+                        Text("QSO", fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = if (hasPendingQso) Color.White else NrlOrange)
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NrlTeal.copy(alpha = 0.14f))
+                        .clickable(onClick = onFmoServerPickerClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.Router, "节点", tint = NrlTeal, modifier = Modifier.size(14.dp))
+                        Text("节点", fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold, color = NrlTeal)
                     }
                 }
             }
         }
-        Box(
-            Modifier
+    }
+
+    if (!state.softwarePttEnabled) {
+        // Compact single-row 4-button bar when software PTT is disabled, maximizing space for call history above.
+        Row(
+            modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-                .testTag("ptt-dock-status"),
+                .background(NrlCard)
+                .padding(horizontal = 16.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             Row(
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.weight(1f).testTag("ptt-left-controls"),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusChip(state.statusMessage.ifBlank { connectionText(state.connectionStatus) }, state.connectionStatus == ConnectionStatus.CONNECTED)
-                StatusChip(stringResource(R.string.s_c4d685afefa88ec3), true)
-                if (state.selectedNetwork == NetworkMode.NRL) {
-                    StatusChip(stringResource(R.string.s_4c9ba40ec70bcb0a, state.currentGroup?.onlineCount ?: 0), false)
-                }
+                DockIcon(Icons.Rounded.VolumeUp, stringResource(R.string.s_2e07333c8c740978), NrlBlue) { showAudio = true }
+                DockIcon(Icons.Rounded.GraphicEq, stringResource(R.string.s_198fa11ff56997b2), NrlSky) { showTones = true }
             }
-            Box(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable { dispatch(AppAction.TogglePttExpanded) },
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.weight(1f).testTag("ptt-right-controls"),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    if (state.pttExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    stringResource(if (state.pttExpanded) R.string.collapse_ptt else R.string.expand_ptt),
-                    modifier = Modifier.size(20.dp),
-                )
+                RightModeButtons()
+            }
+        }
+    } else {
+        // Centered PTT dock with no status row underneath.
+        Box(
+            modifier
+                .fillMaxWidth()
+                .background(NrlCard)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!state.pttExpanded) {
+                    Column(
+                        Modifier.testTag("ptt-left-controls"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DockIcon(Icons.Rounded.VolumeUp, stringResource(R.string.s_2e07333c8c740978), NrlBlue) { showAudio = true }
+                        DockIcon(Icons.Rounded.GraphicEq, stringResource(R.string.s_198fa11ff56997b2), NrlSky) { showTones = true }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    PttButton(
+                        state.isTransmitting,
+                        { dispatch(AppAction.PttDown) },
+                        { dispatch(AppAction.PttUp) },
+                        Modifier.fillMaxWidth(),
+                        expanded = state.pttExpanded,
+                        effect = state.pttEffect,
+                        audioLevel = state.audioLevel,
+                        heightDp = buttonHeightDp,
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .clickable { dispatch(AppAction.TogglePttExpanded) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (state.pttExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            stringResource(if (state.pttExpanded) R.string.collapse_ptt else R.string.expand_ptt),
+                            tint = (if (state.isTransmitting) NrlRed else NrlSecondary).copy(alpha = 0.65f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (!state.pttExpanded) {
+                    Spacer(Modifier.width(8.dp))
+                    Column(
+                        Modifier.testTag("ptt-right-controls"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RightModeButtons()
+                    }
+                }
             }
         }
     }

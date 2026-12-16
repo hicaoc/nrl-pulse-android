@@ -762,8 +762,6 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                FmoRemoteStationCard(state)
-                Spacer(Modifier.height(12.dp))
                 MiniHistoryCard(
                     state.currentRecords,
                     { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
@@ -860,74 +858,5 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
             },
             confirmButton = { TextButton(onClick = { showServers = false }) { Text(stringResource(R.string.s_3fd47edce45b3603)) } },
         )
-    }
-}
-
-@Composable
-private fun FmoRemoteStationCard(state: AppUiState) {
-    val speaker = state.activeSpeaker?.takeIf { it.isNotBlank() }
-    val isRx = speaker != null
-    val peer = state.fmoActiveSpeakerUser
-    val uid = state.fmoActiveSpeakerUid?.takeIf { it > 0L } ?: peer?.uid?.takeIf { it > 0L }
-    val codec = state.fmoActiveSpeakerCodec
-    NrlCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Router, null, tint = if (isRx) NrlGreen else NrlSecondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("对方电台 · 设备信息", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                StatusChip(if (isRx) "RX · $speaker" else "等待通联", isRx)
-            }
-            if (isRx) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    uid?.let {
-                        Text(
-                            "UID $it",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = NrlSecondary,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(com.nrlptt.pttapp.ui.theme.NrlElevated).padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                    if (codec.isNotBlank()) {
-                        val codecColor = if (codec.equals("OPUS", true)) NrlPurple else NrlBlue
-                        Text(
-                            codec,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = codecColor,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(codecColor.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                    peer?.frequencyMHz?.takeIf { it > 0.0 }?.let { freq ->
-                        Text(
-                            String.format(java.util.Locale.US, "%.4f MHz", freq),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = NrlBlue,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(NrlBlue.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                val deviceText = peer?.deviceSummary.orEmpty()
-                val locationText = peer?.locationSummary.orEmpty()
-                if (deviceText.isNotBlank()) {
-                    Text(deviceText, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = NrlText)
-                }
-                if (locationText.isNotBlank()) {
-                    Text(locationText, fontSize = 12.sp, color = NrlSecondary)
-                }
-                if (deviceText.isBlank() && locationText.isBlank()) {
-                    Text("暂未收录该台友的 APRS 设备广播信息", fontSize = 12.sp, color = NrlSecondary)
-                }
-            } else {
-                Text(
-                    if (state.fmoUsers.isNotEmpty()) "已本地缓存 ${state.fmoUsers.size} 位台友设备信息，对端发射时将自动解析显示"
-                    else "等待接收 APRS 用户信标以缓存设备信息",
-                    fontSize = 12.sp,
-                    color = NrlSecondary,
-                )
-            }
-        }
     }
 }

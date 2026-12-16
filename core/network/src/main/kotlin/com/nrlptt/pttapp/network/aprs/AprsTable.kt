@@ -163,44 +163,116 @@ data class AprsDeviceLocation(
 }
 
 class AprsDeviceLocationStore(
-    private val capacity: Int = 500,
-    private val aprsCapacity: Int = 300,
+    private var capacity: Int = 500,
+    private var aprsCapacity: Int = 300,
     private val maximumAgeMs: Long = 6 * 60 * 60 * 1000,
+    private val perNetworkIndependent: Boolean = false,
 ) {
     private val devices = mutableMapOf<String, AprsDeviceLocation>()
+    private var fmoCount = 0
+    private var nrlCount = 0
+    private var aprsCount = 0
     private var lastMaintenance: Long? = null
+
     fun seed(cached: List<AprsDeviceLocation>, at: Long = System.currentTimeMillis()) {
         cached.filter { at - it.lastSeen <= maximumAgeMs }.forEach { device ->
             val old = devices[device.id]
-            if (old == null || old.lastSeen < device.lastSeen) devices[device.id] = device
+            if (old == null || old.lastSeen < device.lastSeen) putDevice(device)
         }
         evict()
     }
+
+    fun updateCapacity(perTypeLimit: Int) {
+        val safe = perTypeLimit.coerceIn(100, 10_000)
+        capacity = safe
+        aprsCapacity = safe
+        evict()
+    }
+
     fun update(message: AprsMessage, at: Long = System.currentTimeMillis()) {
         if (lastMaintenance?.let { at - it >= 60_000 } != false) {
-            devices.entries.removeIf { at - it.value.lastSeen > maximumAgeMs }
+            val iterator = devices.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (at - entry.value.lastSeen > maximumAgeMs) {
+                    iterator.remove()
+                    adjustCount(entry.value.network, -1)
+                }
+            }
             lastMaintenance = at
         }
         val key = "${message.network.name}:${message.callsign.uppercase()}"
         val existing = devices[key]
-        if (existing != null) devices[key] = existing.update(message, at)
-        else if (message.latitude != null && message.longitude != null) devices[key] = AprsDeviceLocation.from(message, at)
-        else return
-        evict()
+        if (existing != null) {
+            devices[key] = existing.update(message, at)
+            return
+        }
+        if (message.latitude != null && message.longitude != null) {
+            putDevice(AprsDeviceLocation.from(message, at))
+            evictFor(message.network)
+        }
     }
+
+    private fun putDevice(device: AprsDeviceLocation) {
+        val previous = devices.put(device.id, device)
+        if (previous == null) adjustCount(device.network, +1)
+    }
+
+    private fun adjustCount(network: AprsNetwork, delta: Int) {
+        when (network) {
+            AprsNetwork.FMO -> fmoCount = (fmoCount + delta).coerceAtLeast(0)
+            AprsNetwork.NRL -> nrlCount = (nrlCount + delta).coerceAtLeast(0)
+            AprsNetwork.APRS -> aprsCount = (aprsCount + delta).coerceAtLeast(0)
+        }
+    }
+
     private fun evict() {
-        evictOldest(devices.values.filter { it.network != AprsNetwork.APRS }, capacity)
-        evictOldest(devices.values.filter { it.network == AprsNetwork.APRS }, aprsCapacity)
+        if (perNetworkIndependent) {
+            if (fmoCount > capacity) evictOldest(devices.values.filter { it.network == AprsNetwork.FMO }, capacity)
+            if (nrlCount > capacity) evictOldest(devices.values.filter { it.network == AprsNetwork.NRL }, capacity)
+            if (aprsCount > aprsCapacity) evictOldest(devices.values.filter { it.network == AprsNetwork.APRS }, aprsCapacity)
+        } else {
+            if (fmoCount + nrlCount > capacity) evictOldest(devices.values.filter { it.network != AprsNetwork.APRS }, capacity)
+            if (aprsCount > aprsCapacity) evictOldest(devices.values.filter { it.network == AprsNetwork.APRS }, aprsCapacity)
+        }
     }
+
+    private fun evictFor(network: AprsNetwork) {
+        if (perNetworkIndependent) {
+            when (network) {
+                AprsNetwork.FMO -> if (fmoCount > capacity) evictOldest(devices.values.filter { it.network == AprsNetwork.FMO }, capacity)
+                AprsNetwork.NRL -> if (nrlCount > capacity) evictOldest(devices.values.filter { it.network == AprsNetwork.NRL }, capacity)
+                AprsNetwork.APRS -> if (aprsCount > aprsCapacity) evictOldest(devices.values.filter { it.network == AprsNetwork.APRS }, aprsCapacity)
+            }
+        } else {
+            if (network == AprsNetwork.APRS) {
+                if (aprsCount > aprsCapacity) evictOldest(devices.values.filter { it.network == AprsNetwork.APRS }, aprsCapacity)
+            } else {
+                if (fmoCount + nrlCount > capacity) evictOldest(devices.values.filter { it.network != AprsNetwork.APRS }, capacity)
+            }
+        }
+    }
+
     private fun evictOldest(values: List<AprsDeviceLocation>, maximum: Int) {
         if (values.size <= maximum) return
-        val extraBatch = if (maximum >= 2000) if (maximum == aprsCapacity) 200 else 100 else 0
-        val count = values.size - maximum + if (values.size > maximum) extraBatch else 0
-        values.sortedWith(compareBy<AprsDeviceLocation> { it.lastSeen }.thenBy { it.id }).take(count).forEach { devices.remove(it.id) }
+        val extraBatch = if (maximum >= 1000) (maximum / 20).coerceIn(50, 200) else 0
+        val count = (values.size - maximum + extraBatch).coerceAtMost(values.size)
+        values.sortedWith(compareBy<AprsDeviceLocation> { it.lastSeen }.thenBy { it.id }).take(count).forEach { victim ->
+            if (devices.remove(victim.id) != null) adjustCount(victim.network, -1)
+        }
     }
+
     fun snapshot() = devices.values.sortedWith(compareByDescending<AprsDeviceLocation> { it.lastSeen }.thenBy { it.id })
     fun contains(network: AprsNetwork, callsign: String) = devices.containsKey("${network.name}:${callsign.uppercase()}")
     fun retain(filter: AprsDistanceFilter) {
-        if (filter.isActive) devices.entries.removeIf { !filter.allows(it.value.latitude, it.value.longitude) }
+        if (!filter.isActive) return
+        val iterator = devices.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (!filter.allows(entry.value.latitude, entry.value.longitude)) {
+                iterator.remove()
+                adjustCount(entry.value.network, -1)
+            }
+        }
     }
 }

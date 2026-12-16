@@ -73,6 +73,22 @@ class AprsDeviceLocationStoreTest {
         assertTrue(AprsDistanceFilter(null, 1.0).allows(0.0, 180.0))
         assertTrue(AprsDistanceFilter(AprsCoordinate(0.0, 0.0), null).allows(0.0, 180.0))
     }
+
+    @Test fun perNetworkIndependentLimitsPreventOneNetworkFromEvictingAnother() {
+        val store = AprsDeviceLocationStore(capacity = 3, aprsCapacity = 3, perNetworkIndependent = true)
+        repeat(4) { store.update(message("NRL$it", "NRLSRV"), it.toLong() + 1) }
+        repeat(4) { store.update(message("FMO$it", "APFMO4"), it.toLong() + 10) }
+        repeat(4) { store.update(message("APRS$it", "APRS"), it.toLong() + 20) }
+
+        val snap = store.snapshot()
+        assertEquals(3, snap.count { it.network == AprsNetwork.NRL })
+        assertEquals(3, snap.count { it.network == AprsNetwork.FMO })
+        assertEquals(3, snap.count { it.network == AprsNetwork.APRS })
+        assertEquals(9, snap.size)
+
+        store.updateCapacity(100)
+        assertEquals(9, store.snapshot().size)
+    }
     private fun message(callsign: String, destination: String = "NRLSRV", latitude: String = "3201.86N") = AprsMessage(
         AprsMessageKind.POSITION, network = if (destination.startsWith("NRL")) AprsNetwork.NRL else if (destination.startsWith("APFMO")) AprsNetwork.FMO else AprsNetwork.APRS,
         deviceKind = if (destination.startsWith("NRL")) AprsDeviceKind.NRL_SERVER else if (destination.startsWith("APFMO")) AprsDeviceKind.FMO_CLIENT else AprsDeviceKind.APRS_STATION,

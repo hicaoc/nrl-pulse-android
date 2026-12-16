@@ -77,6 +77,9 @@ class AprsClient(
     private val factory: AprsTransportFactory = AprsTransportFactory(::TcpAprsTransport),
     private val reconnectDelaysMs: List<Long> = listOf(1000, 2000, 4000, 8000, 16000, 30000, 60000),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }),
+    maxDevicesPerType: Int = DEFAULT_MAX_DEVICES_PER_TYPE,
+    initialDistanceFilter: AprsDistanceFilter = AprsDistanceFilter(),
+    private val snapshotThrottleMs: Long = 0L,
 ) : AutoCloseable {
     private class Session(val owner: Long, val transport: AprsTransport, var decoder: AprsLineDecoder = AprsLineDecoder())
     private val lock = Any()
@@ -89,8 +92,15 @@ class AprsClient(
     private val reconnectJobs = mutableMapOf<AprsChannel, Job>()
     private val attempts = mutableMapOf<AprsChannel, Int>()
     private val table = AprsTable()
-    private val locations = AprsDeviceLocationStore(capacity = 5000, aprsCapacity = 5000)
-    private var distanceFilter = AprsDistanceFilter()
+    private val locations = AprsDeviceLocationStore(
+        capacity = maxDevicesPerType.coerceIn(100, 10_000),
+        aprsCapacity = maxDevicesPerType.coerceIn(100, 10_000),
+        perNetworkIndependent = true,
+    )
+    private var distanceFilter = initialDistanceFilter
+    private var snapshotDirty = false
+    private var snapshotFlushJob: Job? = null
+    private var lastSnapshotEmitMs = 0L
     private val mutableState = MutableStateFlow(AprsClientState())
     val state = mutableState.asStateFlow()
     private val mutableSnapshot = MutableStateFlow(AprsSnapshot())
@@ -162,7 +172,30 @@ class AprsClient(
             } else if (!serverDiscovery && message.latitude != null && message.longitude != null && !withinDistance) return
             table.update(message)
             if (withinDistance) locations.update(message)
+            scheduleSnapshotLocked()
+        }
+    }
+
+    private fun scheduleSnapshotLocked() {
+        val now = System.currentTimeMillis()
+        if (snapshotThrottleMs <= 0L || now - lastSnapshotEmitMs >= snapshotThrottleMs) {
+            snapshotDirty = false
+            lastSnapshotEmitMs = now
             mutableSnapshot.value = table.snapshot(locations.snapshot())
+            return
+        }
+        snapshotDirty = true
+        if (snapshotFlushJob?.isActive == true) return
+        val waitMs = (snapshotThrottleMs - (now - lastSnapshotEmitMs)).coerceAtLeast(50L)
+        snapshotFlushJob = scope.launch {
+            delay(waitMs)
+            synchronized(dataLock) {
+                if (snapshotDirty) {
+                    snapshotDirty = false
+                    lastSnapshotEmitMs = System.currentTimeMillis()
+                    mutableSnapshot.value = table.snapshot(locations.snapshot())
+                }
+            }
         }
     }
 
@@ -198,8 +231,19 @@ class AprsClient(
             if (value.isActive) {
                 table.retain(value)
                 locations.retain(value)
-                mutableSnapshot.value = table.snapshot(locations.snapshot())
             }
+            snapshotDirty = false
+            lastSnapshotEmitMs = System.currentTimeMillis()
+            mutableSnapshot.value = table.snapshot(locations.snapshot())
+        }
+    }
+
+    fun updateMaxDevicesPerType(limit: Int) {
+        synchronized(dataLock) {
+            locations.updateCapacity(limit)
+            snapshotDirty = false
+            lastSnapshotEmitMs = System.currentTimeMillis()
+            mutableSnapshot.value = table.snapshot(locations.snapshot())
         }
     }
 
@@ -228,5 +272,14 @@ class AprsClient(
     private fun isCurrent(channel: AprsChannel, session: Session) = synchronized(lock) {
         running && generation >= session.owner && sessions[channel] === session
     }
-    override fun close() { disconnect(); commands.close(); scope.cancel() }
+    override fun close() {
+        snapshotFlushJob?.cancel()
+        disconnect()
+        commands.close()
+        scope.cancel()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_DEVICES_PER_TYPE = 2000
+    }
 }

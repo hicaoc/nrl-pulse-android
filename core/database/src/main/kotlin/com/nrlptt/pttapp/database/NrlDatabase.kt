@@ -15,6 +15,25 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE peers ADD COLUMN hasLocation INTEGER NOT NULL DEFAULT 1")
+        database.execSQL("ALTER TABLE peers ADD COLUMN uid INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE peers ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN country TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN subtype TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN rig TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN antenna TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN frequencyMHz REAL")
+        database.execSQL("ALTER TABLE peers ADD COLUMN height INTEGER")
+        database.execSQL("ALTER TABLE peers ADD COLUMN statusText TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN deviceKind TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE peers ADD COLUMN symbol TEXT NOT NULL DEFAULT ''")
+        database.execSQL("CREATE INDEX IF NOT EXISTS index_peers_network_lastSeen ON peers(network, lastSeen)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS index_peers_callsign ON peers(callsign)")
+    }
+}
+
 @Database(
     entities = [
         ServerEntity::class, GroupEntity::class, DeviceEntity::class,
@@ -23,7 +42,7 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         FmoServerEntity::class, QsoRecordEntity::class, RadioIdRecordEntity::class,
         YaesuFavoriteEntity::class, SettingMetadataEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class NrlDatabase : RoomDatabase() {

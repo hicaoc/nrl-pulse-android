@@ -48,7 +48,6 @@ import com.nrlptt.pttapp.codec.FmoOpusCodec
 import com.nrlptt.pttapp.codec.OpusRecording
 import com.nrlptt.pttapp.data.AppRepositories
 import com.nrlptt.pttapp.data.FmoServerDirectoryStore
-import com.nrlptt.pttapp.data.FmoUserDirectoryStore
 import com.nrlptt.pttapp.location.AprsPacket
 import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppTab
@@ -81,6 +80,9 @@ import com.nrlptt.pttapp.network.DmrRecordedTransmission
 import com.nrlptt.pttapp.network.aprs.AprsClient
 import com.nrlptt.pttapp.network.aprs.AprsClientConfiguration
 import com.nrlptt.pttapp.network.aprs.AprsConnectionState
+import com.nrlptt.pttapp.network.aprs.AprsCoordinate
+import com.nrlptt.pttapp.network.aprs.AprsDistanceFilter
+import com.nrlptt.pttapp.network.aprs.AprsSnapshot
 import com.nrlptt.pttapp.network.aprs.NrlAprsBeaconClient
 import com.nrlptt.pttapp.location.TrackSample
 import com.nrlptt.pttapp.yaesu.YaesuController
@@ -204,7 +206,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val fmoServerDirectory = FmoServerDirectory()
     private val fmoDirectoryStore = FmoServerDirectoryStore(application, viewModelScope)
     private val fmoUserDirectory = FmoUserDirectory()
-    private val fmoUserDirectoryStore = FmoUserDirectoryStore(application, viewModelScope)
+    private val peerPersistLock = Any()
+    private val lastPersistedPeerSeen = HashMap<String, Long>()
+    private val pendingDirtyPeers = LinkedHashMap<String, LocationPeer>()
+    private val pendingDirtyFmoUsers = LinkedHashMap<String, FmoDiscoveredUser>()
+    @Volatile private var lastDistanceFilterOrigin: AprsCoordinate? = null
     private val fmoProbeCoordinator = FmoServerProbeCoordinator(
         identityProvider = { (application as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) },
         certificateFingerprintProvider = { runCatching { (application as NrlApplication).fmoCertificateStore.load(FmoCertificateSlot.USER) }.getOrDefault(ByteArray(0)) },
@@ -528,8 +534,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val yaesuFavorites = runCatching { yaesuFavoriteStore.load() }.getOrDefault(emptyList())
             val persistedFmoServers = runCatching { fmoServerDirectory.load(fmoDirectoryStore.load()) }.getOrDefault(emptyList())
             val uiPersistedFmo = persistedFmoServers.map { it.toUiModel() }
-            val persistedFmoUsers = runCatching { fmoUserDirectory.load(fmoUserDirectoryStore.load()) }.getOrDefault(emptyList())
-            val uiPersistedFmoUsers = persistedFmoUsers.map { it.toUiModel() }
+            fmoUserDirectory.updateMaxCount(locSettings.maxDevicesPerType)
 
             val stillSameStartupServer = _state.value.selectedServer.id == initial.selectedServer.id && !_state.value.isLoggingIn
             if (stillSameStartupServer && validToken != null) {
@@ -562,7 +567,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     yaesuFavorites = yaesuFavorites,
                     fmoServers = if (uiPersistedFmo.isNotEmpty()) uiPersistedFmo else state.fmoServers,
                     fmoServer = selectedFmo,
-                    fmoUsers = if (uiPersistedFmoUsers.isNotEmpty()) uiPersistedFmoUsers else state.fmoUsers,
                     isRestoring = false,
                 )
             }
@@ -687,11 +691,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { fmoProbeCoordinator.reconcile(persistedFmoServers) }
             }
             runCatching {
-                repositories.location.pruneExpired()
-                val peers = repositories.location.loadPeers()
+                val nowMs = System.currentTimeMillis()
+                val maxPerType = locSettings.maxDevicesPerType
+                repositories.location.pruneExpired(nowMs, maxPerNetwork = maxPerType)
+                val unified = repositories.location.loadUnified()
+                val hydratedFmoUsers = fmoUserDirectory.load(unified.fmoUsers, nowMs)
                 val tracks = repositories.location.loadTracks()
-                update { it.copy(peers = (it.peers + peers).distinctBy { peer -> peer.id }, tracks = tracks) }
-            }.onFailure { android.util.Log.w("NRL", "Failed to load persisted APRS peers", it) }
+                synchronized(peerPersistLock) {
+                    unified.mapPeers.forEach { lastPersistedPeerSeen[it.id] = it.lastSeen }
+                    hydratedFmoUsers.forEach { lastPersistedPeerSeen["FMO:${it.key}"] = maxOf(lastPersistedPeerSeen["FMO:${it.key}"] ?: 0L, it.lastSeen) }
+                }
+                val mapPeers = applyPerNetworkPeerCap(unified.mapPeers, maxPerType)
+                update { state ->
+                    val mergedById = LinkedHashMap<String, LocationPeer>(mapPeers.size + state.peers.size)
+                    mapPeers.forEach { mergedById[it.id] = it }
+                    state.peers.forEach { mergedById[it.id] = it }
+                    state.copy(
+                        peers = mergedById.values.toList(),
+                        tracks = tracks,
+                        fmoUsers = if (hydratedFmoUsers.isNotEmpty()) hydratedFmoUsers.map { it.toUiModel() } else state.fmoUsers,
+                    )
+                }
+            }.onFailure { android.util.Log.w("NRL", "Failed to load persisted unified APRS/FMO peers", it) }
 
             if (!isShutdown) {
                 sessionNetworkMonitor = SessionNetworkMonitor(application, ::onSessionNetworkChange)
@@ -703,6 +724,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 delay(60_000)
                 runCatching {
                     val nowMs = System.currentTimeMillis()
+                    val maxPerType = _state.value.locationSettings.maxDevicesPerType
                     if (fmoServerDirectory.pruneExpired(nowMs)) {
                         val remaining = fmoServerDirectory.snapshot()
                         fmoDirectoryStore.saveNow(remaining)
@@ -711,15 +733,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (fmoUserDirectory.pruneExpired(nowMs)) {
                         val remainingUsers = fmoUserDirectory.snapshot()
-                        fmoUserDirectoryStore.saveNow(remainingUsers)
                         update { state -> state.copy(fmoUsers = remainingUsers.map { it.toUiModel() }) }
                     }
-                    repositories.location.pruneExpired(nowMs)
+                    repositories.location.pruneExpired(nowMs, maxPerNetwork = maxPerType)
                     val peerCutoff = nowMs - com.nrlptt.pttapp.location.LocationRepository.DEFAULT_PEER_TTL_MS
-                    if (_state.value.peers.any { !it.favorite && it.id != "self" && it.lastSeen in 1 until peerCutoff }) {
+                    val fmoCutoff = nowMs - FmoUserDirectory.DEFAULT_RETENTION_MS
+                    val currentPeers = _state.value.peers
+                    val hasExpired = currentPeers.any { peer ->
+                        !peer.favorite && peer.id != "self" && peer.lastSeen > 0L &&
+                            peer.lastSeen < (if (peer.networkLabel.equals("FMO", true)) fmoCutoff else peerCutoff)
+                    }
+                    if (hasExpired) {
                         update { state ->
-                            val kept = state.peers.filter { it.favorite || it.id == "self" || it.lastSeen == 0L || it.lastSeen >= peerCutoff }
-                            state.copy(peers = kept)
+                            val kept = state.peers.filter { peer ->
+                                peer.favorite || peer.id == "self" || peer.lastSeen == 0L ||
+                                    peer.lastSeen >= (if (peer.networkLabel.equals("FMO", true)) fmoCutoff else peerCutoff)
+                            }
+                            state.copy(peers = applyPerNetworkPeerCap(kept, maxPerType))
                         }
                     }
                 }.onFailure { android.util.Log.w("NRL", "Periodic prune loop failed", it) }
@@ -956,7 +986,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fmoServerDirectory.toggleFavorite(action.server.id)
                 syncFmoServerDirectory()
                 fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
-        fmoUserDirectoryStore.saveNow(fmoUserDirectory.snapshot())
+        flushDirtyPeersThrottled(force = true)
             }
             is AppAction.DeleteFmoServer -> viewModelScope.launch(Dispatchers.IO) {
                 fmoServerDirectory.delete(action.server.id)
@@ -1027,7 +1057,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is AppAction.OidcError -> showError(action.message)
             is AppAction.DeleteRecord, is AppAction.DeleteRecords, is AppAction.ClearHistory -> persistHistory()
             is AppAction.ToggleFavorite -> _state.value.peers.firstOrNull { it.id == action.peerId }?.let { peer ->
-                viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.savePeer(peer) } }
+                viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.savePeer(peer, fmoUserDirectory::resolve) } }
             }
             AppAction.OpenYaesu -> {
                 yaesuSavedCodec = reduced.txCodec.takeIf { it != AudioCodec.OPUS }
@@ -1044,7 +1074,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 yaesu.setFrequency(action.favorite.frequencyHz)
                 yaesu.setMode(action.favorite.mode)
             }
-            is AppAction.SetLocationSettings -> repositories.locationSettings.save(action.settings)
+            is AppAction.SetLocationSettings -> {
+                repositories.locationSettings.save(action.settings)
+                applyLocationLimits(action.settings)
+            }
             is AppAction.ClearTrack -> viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.clearTrack(action.peerId) } }
             is AppAction.SetNrlAprsSettings -> {
                 repositories.locationSettings.saveNrlAprs(action.settings)
@@ -2677,74 +2710,236 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun currentAprsDistanceFilter(originOverride: AprsCoordinate? = null): AprsDistanceFilter {
+        val origin = originOverride ?: _state.value.peers.firstOrNull { it.id == "self" }
+            ?.takeIf { it.latitude.isFinite() && it.longitude.isFinite() }
+            ?.let { AprsCoordinate(it.latitude, it.longitude) }
+        return AprsDistanceFilter(origin = origin, maximumDistanceKm = _state.value.locationSettings.maximumDistanceKm)
+    }
+
+    private fun applyLocationLimits(settings: com.nrlptt.pttapp.location.LocationDisplaySettings) {
+        val maxPerType = settings.maxDevicesPerType
+        val distanceFilter = currentAprsDistanceFilter()
+        fmoAprs?.updateMaxDevicesPerType(maxPerType)
+        fmoAprs?.updateDistanceFilter(distanceFilter)
+        val usersPruned = fmoUserDirectory.updateMaxCount(maxPerType)
+        update { state ->
+            val filtered = state.peers.filter { peer ->
+                peer.id == "self" || peer.favorite || distanceFilter.allows(peer.latitude, peer.longitude)
+            }
+            val capped = applyPerNetworkPeerCap(filtered, maxPerType)
+            state.copy(
+                peers = capped,
+                fmoUsers = if (usersPruned) fmoUserDirectory.snapshot().map { it.toUiModel() } else state.fmoUsers,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repositories.location.pruneExpired(maxPerNetwork = maxPerType) }
+        }
+    }
+
+    private fun applyPerNetworkPeerCap(peers: List<LocationPeer>, maxPerNetwork: Int): List<LocationPeer> {
+        val cap = maxPerNetwork.coerceIn(
+            com.nrlptt.pttapp.location.LocationDisplaySettings.MIN_DEVICES_PER_TYPE,
+            com.nrlptt.pttapp.location.LocationDisplaySettings.MAX_DEVICES_PER_TYPE,
+        )
+        val counts = HashMap<String, Int>(4)
+        val result = ArrayList<LocationPeer>(peers.size.coerceAtMost(cap * 3 + 64))
+        // Keep self & favorites unconditionally, then most-recent peers up to cap per network.
+        val sorted = peers.sortedWith(
+            compareByDescending<LocationPeer> { it.id == "self" }
+                .thenByDescending { it.favorite }
+                .thenByDescending { it.lastSeen },
+        )
+        for (peer in sorted) {
+            if (peer.id == "self" || peer.favorite) {
+                result += peer
+                continue
+            }
+            val key = peer.networkLabel.ifBlank { peer.network.name }.uppercase()
+            val count = counts[key] ?: 0
+            if (count < cap) {
+                counts[key] = count + 1
+                result += peer
+            }
+        }
+        return result
+    }
+
+    private fun ingestAprsSnapshot(snapshot: AprsSnapshot, reconcileServersWithProbe: Boolean) {
+        val nowMs = System.currentTimeMillis()
+        val settings = _state.value.locationSettings
+        val maxPerType = settings.maxDevicesPerType
+        val distanceFilter = currentAprsDistanceFilter()
+
+        val dirtyPeersLocal = ArrayList<LocationPeer>()
+        val dirtyFmoLocal = ArrayList<FmoDiscoveredUser>()
+
+        // 1. Reconcile FMO user directory (shared device metadata for QSO peer lookup).
+        val directoryUsers = if (snapshot.clients.isNotEmpty()) {
+            fmoUserDirectory.reconcile(snapshot.clients, nowMs)
+        } else {
+            emptyList()
+        }
+        if (directoryUsers.isNotEmpty()) {
+            synchronized(peerPersistLock) {
+                for (user in directoryUsers) {
+                    val key = "FMO:${user.key}"
+                    val prevSeen = lastPersistedPeerSeen[key] ?: -1L
+                    if (user.lastSeen > prevSeen) {
+                        pendingDirtyFmoUsers[user.key] = user
+                        dirtyFmoLocal += user
+                    }
+                }
+            }
+        }
+
+        // 2. Reconcile FMO server directory.
+        val directoryServers = if (snapshot.servers.isNotEmpty()) {
+            fmoServerDirectory.reconcile(snapshot.servers, nowMs)
+        } else {
+            emptyList()
+        }
+        val uiServers = directoryServers.map { it.toUiModel() }
+
+        // 3. O(N) incremental merge of map peers & O(1) track updates ONLY for self/favorite/visibleTrackIds.
+        val incomingDevices = snapshot.devices
+        update { state ->
+            val visibleTracks = state.visibleTrackIds
+            val mergedPeers = LinkedHashMap<String, LocationPeer>(state.peers.size + 64)
+            state.peers.forEach { mergedPeers[it.id] = it }
+
+            var mutableTracks: MutableMap<String, List<TrackSample>>? = null
+            for (device in incomingDevices) {
+                if (!device.latitude.isFinite() || !device.longitude.isFinite() ||
+                    device.latitude !in -90.0..90.0 || device.longitude !in -180.0..180.0
+                ) continue
+                val existing = mergedPeers[device.id]
+                val isFavorite = existing?.favorite == true
+                if (!isFavorite && !distanceFilter.allows(device.latitude, device.longitude)) continue
+                if (existing != null && existing.lastSeen >= device.lastSeen) continue
+
+                val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
+                val peer = LocationPeer(
+                    id = device.id,
+                    callsign = device.callsign,
+                    latitude = device.latitude,
+                    longitude = device.longitude,
+                    network = network,
+                    lastSeen = device.lastSeen,
+                    comment = device.detail.orEmpty().ifBlank { existing?.comment.orEmpty() },
+                    favorite = isFavorite,
+                    networkLabel = device.network.name,
+                    deviceKind = device.deviceKind.name,
+                    rawPacket = device.rawPacket.orEmpty().ifBlank { existing?.rawPacket.orEmpty() },
+                    symbol = device.symbol.orEmpty().ifBlank { existing?.symbol.orEmpty() },
+                )
+                mergedPeers[peer.id] = peer
+                dirtyPeersLocal += peer
+
+                // Only record track history for peers the user is actively tracking or favorited (eliminates O(N^2) map copies!).
+                if (isFavorite || peer.id in visibleTracks) {
+                    val tracksMap = mutableTracks ?: state.tracks.toMutableMap().also { mutableTracks = it }
+                    val prevList = tracksMap[peer.id].orEmpty()
+                    val lastPoint = prevList.lastOrNull()
+                    if (lastPoint == null || lastPoint.timestamp != peer.lastSeen) {
+                        val nextList = if (prevList.size >= 500) prevList.drop(prevList.size - 499) + TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
+                        else prevList + TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
+                        tracksMap[peer.id] = nextList
+                    }
+                }
+            }
+
+            val nextPeers = if (dirtyPeersLocal.isNotEmpty()) {
+                applyPerNetworkPeerCap(mergedPeers.values.toList(), maxPerType)
+            } else {
+                state.peers
+            }
+            val selectedServer = if (uiServers.isNotEmpty()) {
+                uiServers.firstOrNull { it.id == state.fmoServer.id }
+                    ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
+                    ?: uiServers.firstOrNull()
+                    ?: state.fmoServer
+            } else state.fmoServer
+
+            val refreshedSpeaker = state.activeSpeaker
+                ?.takeIf { state.selectedNetwork == NetworkMode.FMO && directoryUsers.isNotEmpty() }
+                ?.let { speaker ->
+                    fmoUserDirectory.resolve(speaker, state.fmoActiveSpeakerUid?.takeIf { it > 0L }?.toULong())?.toUiModel()
+                } ?: state.fmoActiveSpeakerUser
+
+            state.copy(
+                peers = nextPeers,
+                tracks = mutableTracks ?: state.tracks,
+                fmoUsers = if (directoryUsers.isNotEmpty()) directoryUsers.map { it.toUiModel() } else state.fmoUsers,
+                fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers,
+                fmoServer = selectedServer,
+                fmoActiveSpeakerUser = refreshedSpeaker,
+            )
+        }
+
+        if (dirtyPeersLocal.isNotEmpty()) {
+            synchronized(peerPersistLock) {
+                for (peer in dirtyPeersLocal) {
+                    pendingDirtyPeers[peer.id] = peer
+                }
+            }
+        }
+        if (dirtyPeersLocal.isNotEmpty() || dirtyFmoLocal.isNotEmpty()) {
+            flushDirtyPeersThrottled()
+        }
+        if (directoryServers.isNotEmpty()) {
+            fmoDirectoryStore.scheduleSave(directoryServers)
+            if (reconcileServersWithProbe) fmoProbeCoordinator.reconcile(directoryServers)
+        }
+    }
+
     private fun connectFmoAprsOnly() {
         if (fmoAprs != null) return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 if (fmoAprs != null) return@launch
                 val aprsCallsign = _state.value.fmoCallsign.ifBlank { _state.value.callsign.ifBlank { "N0CALL" } }
-                val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", com.nrlptt.pttapp.security.fmo.FmoIdentity(aprsCallsign, 0u), _state.value.fmoSsid.coerceIn(0, 15)))
+                val aprs = AprsClient(
+                    configuration = AprsClientConfiguration("rotate.aprs2.net", com.nrlptt.pttapp.security.fmo.FmoIdentity(aprsCallsign, 0u), _state.value.fmoSsid.coerceIn(0, 15)),
+                    maxDevicesPerType = _state.value.locationSettings.maxDevicesPerType,
+                    initialDistanceFilter = currentAprsDistanceFilter(),
+                    snapshotThrottleMs = 800L,
+                )
                 fmoAprs = aprs
                 viewModelScope.launch(Dispatchers.IO) {
                     aprs.snapshot.collect { snapshot ->
                         if (fmoAprs !== aprs) return@collect
-                        val locationPeers = snapshot.devices.map { device ->
-                            val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
-                            LocationPeer(
-                                id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
-                                network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
-                                networkLabel = device.network.name, deviceKind = device.deviceKind.name,
-                                rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
-                            )
-                        }
-                        if (locationPeers.isNotEmpty()) {
-                            var toPersist: List<LocationPeer> = emptyList()
-                            update { state ->
-                                val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
-                                val preservedPeers = locationPeers.map { peer ->
-                                    if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
-                                }
-                                toPersist = preservedPeers
-                                val ids = preservedPeers.map(LocationPeer::id).toSet()
-                                val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
-                                    val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
-                                    tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
-                                }
-                                state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
-                            }
-                            persistAprsPeersThrottled(toPersist)
-                        }
-                        val nowMs = System.currentTimeMillis()
-                        if (snapshot.clients.isNotEmpty()) {
-                            val directoryUsers = fmoUserDirectory.reconcile(snapshot.clients, nowMs)
-                            update { it.copy(fmoUsers = directoryUsers.map { user -> user.toUiModel() }) }
-                            fmoUserDirectoryStore.scheduleSave(directoryUsers)
-                        }
-                        if (snapshot.servers.isNotEmpty()) {
-                            val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
-                            val uiServers = directoryServers.map { it.toUiModel() }
-                            update { state ->
-                                state.copy(fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers)
-                            }
-                            fmoDirectoryStore.scheduleSave(directoryServers)
-                        }
+                        ingestAprsSnapshot(snapshot, reconcileServersWithProbe = false)
                     }
                 }
-                aprs.connect()
+                aprs.connect(readOnly = true)
             }.onFailure { android.util.Log.w("NRL", "connectFmoAprsOnly failed", it) }
         }
     }
 
-    private fun persistAprsPeersThrottled(peers: List<LocationPeer>) {
-        if (peers.isEmpty()) return
+    private fun flushDirtyPeersThrottled(force: Boolean = false) {
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastAprsPersistMs < 5_000L) return
-        lastAprsPersistMs = nowMs
+        if (!force && nowMs - lastAprsPersistMs < 5_000L) return
+        val (peersBatch, fmoBatch) = synchronized(peerPersistLock) {
+            if (pendingDirtyPeers.isEmpty() && pendingDirtyFmoUsers.isEmpty()) return
+            lastAprsPersistMs = nowMs
+            val peers = pendingDirtyPeers.values.toList()
+            val fmo = pendingDirtyFmoUsers.values.toList()
+            peers.forEach { lastPersistedPeerSeen[it.id] = it.lastSeen }
+            fmo.forEach { lastPersistedPeerSeen["FMO:${it.key}"] = maxOf(lastPersistedPeerSeen["FMO:${it.key}"] ?: 0L, it.lastSeen) }
+            pendingDirtyPeers.clear()
+            pendingDirtyFmoUsers.clear()
+            peers to fmo
+        }
+        val favIds = _state.value.peers.asSequence().filter { it.favorite }.map(LocationPeer::id).toSet()
+        val maxPerType = _state.value.locationSettings.maxDevicesPerType
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                repositories.location.savePeers(peers)
-                repositories.location.pruneExpired(nowMs)
-            }
+                if (peersBatch.isNotEmpty()) repositories.location.savePeers(peersBatch, fmoUserDirectory::resolve)
+                if (fmoBatch.isNotEmpty()) repositories.location.saveFmoUsers(fmoBatch, favIds)
+                repositories.location.pruneExpired(nowMs, maxPerNetwork = maxPerType)
+            }.onFailure { android.util.Log.w("NRL", "Failed to persist dirty APRS/FMO peers", it) }
         }
     }
 
@@ -2764,7 +2959,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         fmoAprsUplinkState = if (hasCert) "连接中" else "只读模式",
                     )
                 }
-                val aprs = AprsClient(AprsClientConfiguration("rotate.aprs2.net", aprsIdentity, _state.value.fmoSsid.coerceIn(0, 15)))
+                val aprs = AprsClient(
+                    configuration = AprsClientConfiguration("rotate.aprs2.net", aprsIdentity, _state.value.fmoSsid.coerceIn(0, 15)),
+                    maxDevicesPerType = _state.value.locationSettings.maxDevicesPerType,
+                    initialDistanceFilter = currentAprsDistanceFilter(),
+                    snapshotThrottleMs = 800L,
+                )
                 fmoAprs = aprs
                 fmoBeaconSender = FmoBeaconSender(aprs)
                 viewModelScope.launch {
@@ -2783,61 +2983,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch(Dispatchers.IO) {
                     aprs.snapshot.collect { snapshot ->
                         if (fmoAprs !== aprs) return@collect
-                        val locationPeers = snapshot.devices.map { device ->
-                            val network = if (device.network.name == "FMO") NetworkMode.FMO else NetworkMode.NRL
-                            LocationPeer(
-                                id = device.id, callsign = device.callsign, latitude = device.latitude, longitude = device.longitude,
-                                network = network, lastSeen = device.lastSeen, comment = device.detail.orEmpty(),
-                                networkLabel = device.network.name, deviceKind = device.deviceKind.name,
-                                rawPacket = device.rawPacket.orEmpty(), symbol = device.symbol.orEmpty(),
-                            )
-                        }
-                        if (locationPeers.isNotEmpty()) {
-                            var toPersist: List<LocationPeer> = emptyList()
-                            update { state ->
-                                val favoriteIds = state.peers.filter { it.favorite }.map(LocationPeer::id).toSet()
-                                val preservedPeers = locationPeers.map { peer ->
-                                    if (peer.id in favoriteIds) peer.copy(favorite = true) else peer
-                                }
-                                toPersist = preservedPeers
-                                val ids = preservedPeers.map(LocationPeer::id).toSet()
-                                val mergedTracks = preservedPeers.fold(state.tracks) { tracks, peer ->
-                                    val sample = TrackSample(peer.latitude, peer.longitude, peer.lastSeen)
-                                    tracks + (peer.id to (tracks[peer.id].orEmpty() + sample).distinctBy { it.timestamp }.takeLast(5000))
-                                }
-                                state.copy(peers = state.peers.filterNot { it.id in ids } + preservedPeers, tracks = mergedTracks)
-                            }
-                            persistAprsPeersThrottled(toPersist)
-                        }
-                        val nowMs = System.currentTimeMillis()
-                        val directoryUsers = fmoUserDirectory.reconcile(snapshot.clients, nowMs)
-                        val uiUsers = directoryUsers.map { it.toUiModel() }
-                        val directoryServers = fmoServerDirectory.reconcile(snapshot.servers, nowMs)
-                        val uiServers = directoryServers.map { it.toUiModel() }
-                        update { state ->
-                            val selected = uiServers.firstOrNull { it.id == state.fmoServer.id }
-                                ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
-                                ?: uiServers.firstOrNull()
-                                ?: state.fmoServer
-                            val refreshedSpeaker = state.activeSpeaker
-                                ?.takeIf { state.selectedNetwork == NetworkMode.FMO }
-                                ?.let { speaker ->
-                                    fmoUserDirectory.resolve(speaker, state.fmoActiveSpeakerUid?.takeIf { it > 0L }?.toULong())?.toUiModel()
-                                } ?: state.fmoActiveSpeakerUser
-                            state.copy(
-                                fmoUsers = uiUsers,
-                                fmoServers = if (uiServers.isNotEmpty()) uiServers else state.fmoServers,
-                                fmoServer = selected,
-                                fmoActiveSpeakerUser = refreshedSpeaker,
-                            )
-                        }
-                        if (directoryUsers.isNotEmpty()) {
-                            fmoUserDirectoryStore.scheduleSave(directoryUsers)
-                        }
-                        if (directoryServers.isNotEmpty()) {
-                            fmoDirectoryStore.scheduleSave(directoryServers)
-                            fmoProbeCoordinator.reconcile(directoryServers)
-                        }
+                        ingestAprsSnapshot(snapshot, reconcileServersWithProbe = true)
                     }
                 }
                 aprs.connect(readOnly = !hasCert)
@@ -4074,6 +4220,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val peer = LocationPeer("self", callsign, latitude, longitude, _state.value.selectedNetwork)
         update { it.copy(peers = it.peers.filterNot { existing -> existing.id == "self" } + peer) }
         viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.savePeer(peer) } }
+        val prevOrigin = lastDistanceFilterOrigin
+        val movedFarEnough = prevOrigin == null ||
+            kotlin.math.abs(prevOrigin.latitude - latitude) >= 0.1 ||
+            kotlin.math.abs(prevOrigin.longitude - longitude) >= 0.1
+        if (movedFarEnough) {
+            val newOrigin = AprsCoordinate(latitude, longitude)
+            lastDistanceFilterOrigin = newOrigin
+            val filter = currentAprsDistanceFilter(newOrigin)
+            fmoAprs?.updateDistanceFilter(filter)
+            if (filter.isActive) {
+                val maxPerType = _state.value.locationSettings.maxDevicesPerType
+                update { state ->
+                    val filtered = state.peers.filter { existing ->
+                        existing.id == "self" || existing.favorite || filter.allows(existing.latitude, existing.longitude)
+                    }
+                    state.copy(peers = applyPerNetworkPeerCap(filtered, maxPerType))
+                }
+            }
+        }
     }
 
     private fun updateLocationSharing(enabled: Boolean) {
@@ -4171,7 +4336,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrActiveSpeakers.clear()
         dmrSession.close()
         fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
-        fmoUserDirectoryStore.saveNow(fmoUserDirectory.snapshot())
+        flushDirtyPeersThrottled(force = true)
         closeFmoRuntime()
         fmoProbeCoordinator.close()
         nrlAprs.close()

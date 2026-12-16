@@ -109,7 +109,11 @@ data class TailToneClipEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "peers", primaryKeys = ["id", "network"], indices = [Index("network")])
+@Entity(
+    tableName = "peers",
+    primaryKeys = ["id", "network"],
+    indices = [Index("network"), Index("network", "lastSeen"), Index("callsign")],
+)
 data class PeerEntity(
     val id: String,
     val network: String,
@@ -119,6 +123,18 @@ data class PeerEntity(
     val lastSeen: Long = System.currentTimeMillis(),
     val comment: String = "",
     val favorite: Boolean = false,
+    val hasLocation: Boolean = true,
+    val uid: Long = 0L,
+    val name: String = "",
+    val country: String = "",
+    val subtype: String = "",
+    val rig: String = "",
+    val antenna: String = "",
+    val frequencyMHz: Double? = null,
+    val height: Int? = null,
+    val statusText: String = "",
+    val deviceKind: String = "",
+    val symbol: String = "",
 )
 
 @Entity(tableName = "track_points", indices = [Index("peerId"), Index("timestamp")])
