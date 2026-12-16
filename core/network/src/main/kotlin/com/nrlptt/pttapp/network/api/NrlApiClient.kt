@@ -50,7 +50,7 @@ class NrlApiClient(
             if (code != 20000 && code != 60204) {
                 val authFailed = code == 401 || code == 403 || code == 50008 || code == 50012 || code == 50014
                 if (authFailed) this@NrlApiClient.token = null
-                throw ApiError(json.optString("message").ifBlank { "Server request failed" }, code = code, httpStatus = response.code, authenticationFailed = authFailed)
+                throw ApiError(extractErrorMessage(json, code), code = code, httpStatus = response.code, authenticationFailed = authFailed)
             }
             ApiResponse(code, json)
         }
@@ -62,5 +62,23 @@ class NrlApiClient(
             .followRedirects(false).followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).writeTimeout(10, TimeUnit.SECONDS)
             .build()
+
+        internal fun extractErrorMessage(json: JSONObject, code: Int): String {
+            fun JSONObject.nonBlankString(key: String): String? {
+                if (isNull(key)) return null
+                return optString(key).trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            }
+            json.nonBlankString("message")?.let { return it }
+            json.nonBlankString("msg")?.let { return it }
+            when (val data = json.opt("data")) {
+                is JSONObject -> {
+                    data.nonBlankString("message")?.let { return it }
+                    data.nonBlankString("msg")?.let { return it }
+                    data.nonBlankString("error")?.let { return it }
+                }
+                is String -> data.trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }?.let { return it }
+            }
+            return if (code != 0) "服务器请求失败 ($code)" else "服务器请求失败"
+        }
     }
 }

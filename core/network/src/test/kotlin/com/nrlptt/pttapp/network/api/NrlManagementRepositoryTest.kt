@@ -75,4 +75,52 @@ class NrlManagementRepositoryTest {
         assertEquals(1, repository.nodes().single().id)
         assertEquals(NrlOperation.SERVER_LIST, operation)
     }
+
+    @Test fun deviceMutationHandlesSingleDeviceItemsWithNestedObjectsAndNormalizesPayload() = runTest {
+        val calls = mutableListOf<NrlOperation>()
+        var sentPayload: JSONObject? = null
+        val repository = NrlManagementRepository({ operation, body ->
+            calls += operation
+            when (operation) {
+                NrlOperation.DEVICE_QUERY -> ApiResponse(
+                    20000,
+                    JSONObject(
+                        """
+                        {
+                          "code": 20000,
+                          "data": {
+                            "items": {
+                              "id": 42,
+                              "callsign": "BG4TEST",
+                              "ssid": 115,
+                              "group_id": 0,
+                              "dmrid": "",
+                              "chan_name": {"0": "A", "1": "B"},
+                              "device_parm": {"tx": 1}
+                            }
+                          }
+                        }
+                        """.trimIndent(),
+                    ),
+                )
+                NrlOperation.DEVICE_UPDATE -> {
+                    sentPayload = body
+                    ApiResponse(20000, JSONObject("{\"code\":20000}"))
+                }
+                else -> error("Unexpected operation: $operation")
+            }
+        })
+
+        repository.mutateDevice(JSONObject().put("callsign", "BG4TEST").put("ssid", 115)) {
+            it.put("group_id", 2)
+        }
+
+        assertEquals(listOf(NrlOperation.DEVICE_QUERY, NrlOperation.DEVICE_UPDATE), calls)
+        assertEquals(42, sentPayload?.getInt("id"))
+        assertEquals("BG4TEST", sentPayload?.getString("callsign"))
+        assertEquals(2, sentPayload?.getInt("group_id"))
+        assertEquals(0, sentPayload?.getInt("dmrid"))
+        assertEquals("A", sentPayload?.getJSONArray("chan_name")?.getString(0))
+        assertEquals("B", sentPayload?.getJSONArray("chan_name")?.getString(1))
+    }
 }

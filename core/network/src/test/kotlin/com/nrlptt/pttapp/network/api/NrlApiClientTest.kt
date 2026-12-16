@@ -88,4 +88,52 @@ class NrlApiClientTest {
         assertEquals(1, updated.getInt("muted"))
         assertFalse(device.raw === updated)
     }
+
+    @Test fun serverErrorExtractsMsgDataAndCodeFallback() = runTest {
+        server.enqueue(MockResponse().setBody("{\"code\":20001,\"msg\":\"无权加入该房间\"}"))
+        assertEquals("无权加入该房间", (runCatching { client.call(NrlOperation.DEVICE_UPDATE) }.exceptionOrNull() as ApiError).message)
+
+        server.enqueue(MockResponse().setBody("{\"code\":20001,\"message\":\"\",\"data\":\"房间需要白名单\"}"))
+        assertEquals("房间需要白名单", (runCatching { client.call(NrlOperation.DEVICE_UPDATE) }.exceptionOrNull() as ApiError).message)
+
+        server.enqueue(MockResponse().setBody("{\"code\":20001,\"message\":null,\"data\":{\"message\":\"私有房间不可见\"}}"))
+        assertEquals("私有房间不可见", (runCatching { client.call(NrlOperation.GROUP_GET) }.exceptionOrNull() as ApiError).message)
+
+        server.enqueue(MockResponse().setBody("{\"code\":20001}"))
+        assertEquals("服务器请求失败 (20001)", (runCatching { client.call(NrlOperation.GROUP_GET) }.exceptionOrNull() as ApiError).message)
+    }
+
+    @Test fun singleDeviceInsideItemsObjectIsNotReplacedByNestedSubObjects() {
+        val response = JSONObject(
+            """
+            {
+              "code": 20000,
+              "data": {
+                "items": {
+                  "id": 9,
+                  "callsign": "BG4TEST",
+                  "ssid": 115,
+                  "group_id": 0,
+                  "dmrid": "4601001",
+                  "chan_name": {"0": "CH1", "2": "CH3"},
+                  "device_parm": {"power": 5}
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val devices = ApiModels.devices(response)
+        assertEquals(1, devices.size)
+        val device = devices.single()
+        assertEquals("BG4TEST", device.callsign)
+        assertEquals(115, device.ssid)
+
+        val updateBody = device.updateJson()
+        assertEquals(4601001, updateBody.getInt("dmrid"))
+        val chanArray = updateBody.getJSONArray("chan_name")
+        assertEquals(3, chanArray.length())
+        assertEquals("CH1", chanArray.getString(0))
+        assertEquals("", chanArray.getString(1))
+        assertEquals("CH3", chanArray.getString(2))
+    }
 }

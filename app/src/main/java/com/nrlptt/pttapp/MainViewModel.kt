@@ -839,6 +839,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.PttUp -> finishTransmission()
             is AppAction.JoinGroup -> {
                 roomSyncGeneration++
+                val requestGen = roomSyncGeneration
                 roomSyncJob?.cancel()
                 backgroundCoordinator.activity()
                 stopRecordPlayback()
@@ -851,8 +852,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (action.group.isSfu) sfuMixer.start() else sfuMixer.teardown()
                 connectCurrentNetwork()
                 if (reduced.isLoggedIn) {
-                    changeDeviceGroup(previous.callsign, previous.ssid, action.group.id)
-                    loadGroupDevices(action.group.id)
+                    changeDeviceGroup(
+                        callsign = reduced.callsign,
+                        ssid = reduced.ssid,
+                        groupId = action.group.id,
+                        rollbackGroup = previous.currentGroup,
+                        requestGen = requestGen,
+                    )
                 }
             }
             AppAction.LeaveRoom -> stopAllConnections()
@@ -1756,7 +1762,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val status = raw.optInt("status")
                     raw.put("status", if (muted) status or bit else status and bit.inv())
                 }
-                loadGroupDevices(groupId)
+                loadGroupDevices(groupId, reportError = false)
             } catch (error: Exception) {
                 handleApiError(error)
             } finally { repository.close() }
@@ -1829,8 +1835,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         .put("dmrid", action.dmrId.trim().toIntOrNull() ?: 0)
                         .put("priority", action.priority)
                 }
-                loadMyDevices()
-                _state.value.currentGroup?.let { loadGroupDevices(it.id) }
+                loadMyDevices(reportError = false)
+                _state.value.currentGroup?.let { loadGroupDevices(it.id, reportError = false) }
             } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
         }
     }
@@ -1849,8 +1855,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .put("ssid", device.ssid)
                     .put("name", device.name)
                     .put("status", device.status))
-                loadMyDevices()
-                _state.value.currentGroup?.let { loadGroupDevices(it.id) }
+                loadMyDevices(reportError = false)
+                _state.value.currentGroup?.let { loadGroupDevices(it.id, reportError = false) }
             } catch (error: Exception) { handleApiError(error) } finally { repository.close() }
         }
     }
@@ -2068,7 +2074,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun loadMyDevices() {
+    private fun loadMyDevices(reportError: Boolean = true) {
         viewModelScope.launch {
             runCatching {
                 val server = _state.value.selectedServer
@@ -2085,21 +2091,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 syncCurrentDeviceRoom()
-            }.onFailure(::handleApiError)
+            }.onFailure { error ->
+                if (reportError) handleApiError(error)
+                else android.util.Log.w("NRL", "Background loadMyDevices failed: ${error.message}")
+            }
         }
     }
 
-    private fun changeDeviceGroup(callsign: String, ssid: Int, groupId: Int) {
+    private fun changeDeviceGroup(
+        callsign: String,
+        ssid: Int,
+        groupId: Int,
+        rollbackGroup: PttGroup? = null,
+        requestGen: Long? = null,
+    ) {
         val server = _state.value.selectedServer
+        val normalizedCallsign = callsign.trim().uppercase()
         viewModelScope.launch {
             val repository = NrlManagementRepository(CoreNrlApiClient(server.apiUrl).apply { token = api.token })
             try {
-                repository.mutateDevice(org.json.JSONObject().put("callsign", callsign).put("ssid", ssid)) {
+                repository.mutateDevice(org.json.JSONObject().put("callsign", normalizedCallsign).put("ssid", ssid)) {
                     it.put("group_id", groupId)
                 }
-                loadGroupDevices(groupId)
-                loadMyDevices()
+                if (requestGen != null && requestGen != roomSyncGeneration) return@launch
+                loadGroupDevices(groupId, reportError = false)
+                loadMyDevices(reportError = false)
             } catch (error: Exception) {
+                if (requestGen != null && requestGen != roomSyncGeneration) return@launch
+                if (requestGen != null && _state.value.currentGroup?.id == groupId && rollbackGroup?.id != groupId) {
+                    if (rollbackGroup?.isSfu == true) sfuMixer.start() else sfuMixer.teardown()
+                    update { it.copy(currentGroup = rollbackGroup) }
+                }
                 handleApiError(error)
             } finally {
                 repository.close()
@@ -2107,10 +2129,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun loadGroupDevices(groupId: Int) {
+    private fun loadGroupDevices(groupId: Int, reportError: Boolean = true) {
+        val server = _state.value.selectedServer
         viewModelScope.launch {
             runCatching {
-                val client = CoreNrlApiClient(_state.value.selectedServer.apiUrl).apply { token = api.token }
+                val client = CoreNrlApiClient(server.apiUrl).apply { token = api.token }
                 NrlManagementRepository(client).use { repository ->
                     repository.devices(NrlOperation.GROUP_GET, org.json.JSONObject().put("group_id", groupId.toString()))
                         .map {
@@ -2122,8 +2145,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                 }
             }
-                .onSuccess { devices -> update { it.copy(devices = devices) } }
-                .onFailure(::handleApiError)
+                .onSuccess { devices ->
+                    if (_state.value.selectedServer.id == server.id) {
+                        update { it.copy(devices = devices) }
+                    }
+                }
+                .onFailure { error ->
+                    if (reportError) {
+                        handleApiError(error)
+                    } else {
+                        android.util.Log.w("NRL", "Background loadGroupDevices($groupId) failed: ${error.message}")
+                        if (_state.value.selectedServer.id == server.id && _state.value.currentGroup?.id == groupId) {
+                            update { it.copy(devices = emptyList()) }
+                        }
+                    }
+                }
         }
     }
 

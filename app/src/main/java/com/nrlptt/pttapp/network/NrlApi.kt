@@ -19,8 +19,27 @@ object NrlApiParser {
         val code = json.optInt("code")
         if (code != 20000 && code != 60204) {
             val authFailed = code == 401 || code == 403 || code == 50008 || code == 50012 || code == 50014
-            throw NrlApiException(json.optString("message").ifBlank { "服务器请求失败" }, authenticationFailed = authFailed)
+            throw NrlApiException(extractErrorMessage(json, code), authenticationFailed = authFailed)
         }
+    }
+
+    private fun JSONObject.nonBlankString(key: String): String? {
+        if (isNull(key)) return null
+        return optString(key).trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+    }
+
+    private fun extractErrorMessage(json: JSONObject, code: Int): String {
+        json.nonBlankString("message")?.let { return it }
+        json.nonBlankString("msg")?.let { return it }
+        when (val data = json.opt("data")) {
+            is JSONObject -> {
+                data.nonBlankString("message")?.let { return it }
+                data.nonBlankString("msg")?.let { return it }
+                data.nonBlankString("error")?.let { return it }
+            }
+            is String -> data.trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }?.let { return it }
+        }
+        return if (code != 0) "服务器请求失败 ($code)" else "服务器请求失败"
     }
 
     fun token(json: JSONObject): String {
@@ -109,7 +128,10 @@ object NrlApiParser {
         fun addCollection(obj: Any?) {
             when (obj) {
                 is JSONArray -> for (index in 0 until obj.length()) obj.optJSONObject(index)?.let(items::add)
-                is JSONObject -> for (key in obj.keys()) obj.optJSONObject(key)?.let(items::add)
+                is JSONObject -> {
+                    if (obj.has("callsign") || obj.has("id") || obj.has("ssid")) items += obj
+                    else for (key in obj.keys()) obj.optJSONObject(key)?.let(items::add)
+                }
             }
         }
         when (data) {

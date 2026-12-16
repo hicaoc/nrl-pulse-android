@@ -43,17 +43,17 @@ class NrlManagementRepository(
     suspend fun updateDevice(raw: JSONObject) = request(NrlOperation.DEVICE_UPDATE, raw)
 
     suspend fun mutateDevice(query: JSONObject, mutation: (JSONObject) -> Unit): JSONObject {
-        val targetCallsign = query.optString("callsign")
+        val targetCallsign = query.optString("callsign").trim()
         val targetSsid = if (query.has("ssid")) query.optInt("ssid", -1) else -1
         fun List<PttDevice>.pick(allowFallbackFirst: Boolean): PttDevice? = firstOrNull { dev ->
             (targetCallsign.isBlank() || dev.callsign.equals(targetCallsign, ignoreCase = true)) &&
                 (targetSsid < 0 || dev.ssid == targetSsid)
-        } ?: if (allowFallbackFirst) firstOrNull() else null
+        } ?: if (allowFallbackFirst && targetCallsign.isBlank() && targetSsid < 0) firstOrNull() else null
 
         val device = runCatching { devices(NrlOperation.DEVICE_QUERY, query).pick(allowFallbackFirst = true) }.getOrNull()
             ?: runCatching { devices(NrlOperation.MY_DEVICES).pick(allowFallbackFirst = false) }.getOrNull()
             ?: runCatching { devices(NrlOperation.DEVICE_GET, query).pick(allowFallbackFirst = false) }.getOrNull()
-            ?: throw ApiError("Device not found")
+            ?: throw ApiError("未找到当前设备信息，请确认设备已在线")
         val updated = device.updateJson().also(mutation)
         request(NrlOperation.DEVICE_UPDATE, updated)
         return updated

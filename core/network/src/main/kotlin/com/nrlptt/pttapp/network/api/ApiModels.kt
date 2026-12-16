@@ -13,7 +13,36 @@ data class PttDevice(
     val online: Boolean,
     val raw: JSONObject,
 ) {
-    fun updateJson(): JSONObject = JSONObject(raw.toString())
+    fun updateJson(): JSONObject {
+        val copy = JSONObject(raw.toString())
+        if (copy.has("dmrid")) {
+            val dmridValue = copy.opt("dmrid")
+            if (dmridValue == null || dmridValue === JSONObject.NULL || dmridValue is String) {
+                val parsed = (dmridValue as? String)?.trim()?.toIntOrNull() ?: 0
+                copy.put("dmrid", parsed)
+            }
+        }
+        listOf("id", "ssid", "group_id", "status", "dev_model", "dev_type", "rf_type", "priority").forEach { key ->
+            val value = copy.opt(key)
+            if (value is String) {
+                value.trim().toIntOrNull()?.let { copy.put(key, it) }
+            }
+        }
+        val chanName = copy.opt("chan_name")
+        if (chanName is JSONObject) {
+            val indexed = buildMap {
+                for (key in chanName.keys()) {
+                    val idx = key.toIntOrNull() ?: continue
+                    if (idx >= 0) put(idx, if (chanName.isNull(key)) "" else chanName.optString(key))
+                }
+            }
+            val maxIndex = indexed.keys.maxOrNull() ?: -1
+            val array = JSONArray()
+            for (index in 0..maxIndex) array.put(indexed[index].orEmpty())
+            copy.put("chan_name", array)
+        }
+        return copy
+    }
 }
 
 data class PttUser(val id: Int, val username: String, val callsign: String, val raw: JSONObject)
@@ -28,12 +57,12 @@ object ApiModels {
         return when (data) {
             is JSONArray -> data.objects()
             is JSONObject -> data.optJSONArray("items")?.objects()
-                ?: data.optJSONObject("items")?.objects()
+                ?: data.optJSONObject("items")?.itemObjects()
                 ?: data.optJSONArray("devices")?.objects()
-                ?: data.optJSONObject("devices")?.objects()
+                ?: data.optJSONObject("devices")?.itemObjects()
                 ?: data.optJSONArray("devmap")?.objects()
-                ?: data.optJSONObject("devmap")?.objects()
-                ?: if (data.has("callsign") || data.has("id") || data.has("ssid")) listOf(data) else emptyList()
+                ?: data.optJSONObject("devmap")?.itemObjects()
+                ?: if (data.isSingleEntity()) listOf(data) else emptyList()
             else -> emptyList()
         }
     }
@@ -77,6 +106,8 @@ object ApiModels {
         raw.optString("port", "60050").toIntOrNull() ?: 60050, raw.optInt("online"), raw.optInt("total"), raw,
     )
 
+    private fun JSONObject.isSingleEntity(): Boolean = has("callsign") || has("id") || has("ssid")
+    private fun JSONObject.itemObjects(): List<JSONObject> = if (isSingleEntity()) listOf(this) else objects()
     private fun JSONArray.objects() = buildList { for (index in 0 until length()) optJSONObject(index)?.let(::add) }
     private fun JSONObject.objects() = buildList { for (key in keys()) optJSONObject(key)?.let(::add) }
 }
