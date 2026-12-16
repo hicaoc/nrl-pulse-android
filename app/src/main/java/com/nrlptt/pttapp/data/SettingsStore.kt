@@ -194,6 +194,10 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
     fun setRestoreConnection(enabled: Boolean) {
         preferences.edit().putBoolean("restore_connection", enabled).apply()
     }
+    fun lastConnectedFmoServerId(): String = preferences.getString("last_connected_fmo_server_id", "").orEmpty()
+    fun setLastConnectedFmoServerId(serverId: String) {
+        preferences.edit().putString("last_connected_fmo_server_id", serverId.trim()).apply()
+    }
     fun skippedUpdateVersion(): String = preferences.getString("skipped_update_version", "").orEmpty()
     fun setSkippedUpdateVersion(version: String) {
         preferences.edit().putString("skipped_update_version", version).apply()

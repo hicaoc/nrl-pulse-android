@@ -57,6 +57,7 @@ import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.CallRecord
 import com.nrlptt.pttapp.model.ChatMessage
 import com.nrlptt.pttapp.model.ConnectionStatus
+import com.nrlptt.pttapp.model.FmoAutoConnectPolicy
 import com.nrlptt.pttapp.model.FmoServerProbeStatus
 import com.nrlptt.pttapp.update.ApkInstaller
 import com.nrlptt.pttapp.update.AppVersionComparator
@@ -195,6 +196,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var fmoAprs: AprsClient? = null
     @Volatile private var fmoMqtt: MqttClient? = null
     @Volatile private var fmoVoice: FmoVoiceSession? = null
+    private val fmoMqttLock = Any()
+    private var fmoConnectJob: Job? = null
+    @Volatile private var fmoManualDisconnect = false
     private val fmoRecords = DmrRecordTracker()
     private val fmoQso = FmoQsoConfirmationStore()
     @Volatile private var fmoRecordSpeaker = ""
@@ -348,17 +352,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 update { it.copy(fmoServerProbeStates = mapped) }
-                if (_state.value.selectedNetwork == NetworkMode.FMO && fmoMqtt == null) {
-                    val firstConnectable = _state.value.fmoServers.firstOrNull { mapped[it.id]?.kind == "connectable" }
-                    if (firstConnectable != null) {
-                        val store = (getApplication<Application>() as NrlApplication).fmoCertificateStore
-                        val identity = runCatching { store.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
-                        if (identity != null) {
-                            update { it.copy(fmoServer = firstConnectable) }
-                            startFmoMqtt(firstConnectable, identity)
-                        }
-                    }
-                }
+                attemptFmoAutoConnect(probeStatesOverride = mapped)
             }
         }
         dmrSession.onSlotPcm = { slot, samples ->
@@ -534,6 +528,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val yaesuFavorites = runCatching { yaesuFavoriteStore.load() }.getOrDefault(emptyList())
             val persistedFmoServers = runCatching { fmoServerDirectory.load(fmoDirectoryStore.load()) }.getOrDefault(emptyList())
             val uiPersistedFmo = persistedFmoServers.map { it.toUiModel() }
+            val lastConnectedFmoServerId = repositories.settings.lastConnectedFmoServerId()
             fmoUserDirectory.updateMaxCount(locSettings.maxDevicesPerType)
 
             val stillSameStartupServer = _state.value.selectedServer.id == initial.selectedServer.id && !_state.value.isLoggingIn
@@ -549,9 +544,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     secrets.savedPassword
                 } else state.savedPassword
                 val mergedLoggedIn = if (sameServer && validToken != null && !state.isGuestMode) true else state.isLoggedIn
-                val selectedFmo = if (uiPersistedFmo.isNotEmpty()) {
-                    uiPersistedFmo.firstOrNull { it.id == state.fmoServer.id } ?: uiPersistedFmo.first()
-                } else state.fmoServer
+                val selectedFmo = FmoAutoConnectPolicy.selectDisplayServer(
+                    servers = uiPersistedFmo,
+                    current = state.fmoServer,
+                    lastConnectedServerId = lastConnectedFmoServerId,
+                    probeStates = state.fmoServerProbeStates,
+                    preferCurrentOverLastConnected = false,
+                )
                 state.copy(
                     records = (records + state.records).distinctBy { it.id },
                     messages = (messages + state.messages).distinctBy { it.id },
@@ -777,7 +776,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         connectCurrentNetwork()
                     }
                     NetworkMode.FMO -> {
-                        fmoMqtt?.onNetworkChanged()
+                        val activeMqtt = fmoMqtt
+                        if (activeMqtt != null) {
+                            activeMqtt.onNetworkChanged()
+                        } else {
+                            attemptFmoAutoConnect()
+                        }
                         fmoAprs?.connect()
                     }
                     NetworkMode.DMR -> Unit
@@ -818,12 +822,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             is AppAction.SelectNetwork -> {
+                fmoManualDisconnect = false
                 stopAllConnections(clearRestoreFlag = false)
                 connectCurrentNetwork()
             }
             is AppAction.SelectServer -> selectServer()
-            AppAction.Connect -> connectCurrentNetwork()
-            AppAction.Disconnect -> stopAllConnections()
+            AppAction.Connect -> {
+                if (reduced.selectedNetwork == NetworkMode.FMO) fmoManualDisconnect = false
+                connectCurrentNetwork()
+            }
+            AppAction.Disconnect -> {
+                if (reduced.selectedNetwork == NetworkMode.FMO) fmoManualDisconnect = true
+                stopAllConnections()
+            }
             is AppAction.GuestLogin -> {
                 if (!reduced.hasAcceptedLegal) showError("请先同意用户协议和隐私政策")
                 else {
@@ -971,6 +982,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             is AppAction.ImportRadioId -> importRadioId(action.uri)
             is AppAction.SelectFmoServer -> if (reduced.selectedNetwork == NetworkMode.FMO) {
+                fmoManualDisconnect = false
                 fmoServerSwitchJob?.cancel()
                 fmoServerSwitchJob = viewModelScope.launch(Dispatchers.IO) {
                     delay(400)
@@ -989,6 +1001,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         flushDirtyPeersThrottled(force = true)
             }
             is AppAction.DeleteFmoServer -> viewModelScope.launch(Dispatchers.IO) {
+                if (repositories.settings.lastConnectedFmoServerId() == action.server.id) {
+                    repositories.settings.setLastConnectedFmoServerId("")
+                }
                 fmoServerDirectory.delete(action.server.id)
                 syncFmoServerDirectory()
                 val snapshot = fmoServerDirectory.snapshot()
@@ -998,8 +1013,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.RefreshFmoAprs -> connectFmo()
             AppAction.ToggleFmoMqtt -> viewModelScope.launch(Dispatchers.IO) {
                 if (fmoMqtt != null) {
+                    fmoManualDisconnect = true
                     disconnectFmoMqtt()
                 } else {
+                    fmoManualDisconnect = false
                     switchFmoMqtt(_state.value.fmoServer)
                 }
             }
@@ -2693,10 +2710,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
         fmoRecordSpeaker = ""
         fmoRxFrames = 0u
-        fmoVoice?.close()
-        fmoVoice = null
-        fmoMqtt?.close()
-        fmoMqtt = null
+        val oldVoice: FmoVoiceSession?
+        val oldMqtt: MqttClient?
+        synchronized(fmoMqttLock) {
+            oldVoice = fmoVoice
+            fmoVoice = null
+            oldMqtt = fmoMqtt
+            fmoMqtt = null
+        }
+        oldVoice?.close()
+        oldMqtt?.close()
         update {
             it.copy(
                 connectionStatus = if (it.selectedNetwork == NetworkMode.FMO) ConnectionStatus.DISCONNECTED else it.connectionStatus,
@@ -2855,12 +2878,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 state.peers
             }
-            val selectedServer = if (uiServers.isNotEmpty()) {
-                uiServers.firstOrNull { it.id == state.fmoServer.id }
-                    ?: uiServers.firstOrNull { state.fmoServerProbeStates[it.id]?.kind == "connectable" }
-                    ?: uiServers.firstOrNull()
-                    ?: state.fmoServer
-            } else state.fmoServer
+            val selectedServer = FmoAutoConnectPolicy.selectDisplayServer(
+                servers = uiServers,
+                current = state.fmoServer,
+                lastConnectedServerId = repositories.settings.lastConnectedFmoServerId(),
+                probeStates = state.fmoServerProbeStates,
+                preferCurrentOverLastConnected = true,
+            )
 
             val refreshedSpeaker = state.activeSpeaker
                 ?.takeIf { state.selectedNetwork == NetworkMode.FMO && directoryUsers.isNotEmpty() }
@@ -2890,7 +2914,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (directoryServers.isNotEmpty()) {
             fmoDirectoryStore.scheduleSave(directoryServers)
-            if (reconcileServersWithProbe) fmoProbeCoordinator.reconcile(directoryServers)
+            if (reconcileServersWithProbe) {
+                fmoProbeCoordinator.reconcile(directoryServers)
+                attemptFmoAutoConnect()
+            }
         }
     }
 
@@ -2944,14 +2971,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun connectFmo() {
+        fmoManualDisconnect = false
         closeFmoRuntime()
-        update { it.copy(errorMessage = null, fmoAprsReaderState = "连接中") }
-        viewModelScope.launch(Dispatchers.IO) {
+        update { it.copy(errorMessage = null, fmoAprsReaderState = "连接中", fmoMqttState = "未连接", fmoMqttDetail = "") }
+        fmoConnectJob = viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val app = getApplication<Application>() as NrlApplication
                 val validIdentity = runCatching { app.fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
                 val hasCert = validIdentity != null
                 val aprsIdentity = validIdentity ?: com.nrlptt.pttapp.security.fmo.FmoIdentity("N0CALL", 0u)
+                if (_state.value.selectedNetwork != NetworkMode.FMO) return@launch
                 update {
                     it.copy(
                         fmoHasValidCertificate = hasCert,
@@ -2987,7 +3016,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 aprs.connect(readOnly = !hasCert)
-                if (validIdentity != null) {
+                if (validIdentity != null && fmoAprs === aprs) {
+                    attemptFmoAutoConnect(identityOverride = validIdentity)
                     viewModelScope.launch {
                         while (isActive && fmoAprs === aprs) {
                             delay(15_000)
@@ -3002,24 +3032,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 android.util.Log.e("NRL", "connectFmo failed", error)
                 update { it.copy(fmoAprsReaderState = "连接失败", fmoAprsReaderError = error.message) }
             }
         }
     }
 
+    private fun attemptFmoAutoConnect(
+        identityOverride: com.nrlptt.pttapp.security.fmo.FmoIdentity? = null,
+        probeStatesOverride: Map<String, FmoServerProbeStatus>? = null,
+    ) {
+        if (isShutdown || fmoManualDisconnect) return
+        val currentState = _state.value
+        if (currentState.selectedNetwork != NetworkMode.FMO || fmoMqtt != null) return
+        val probeStates = probeStatesOverride ?: currentState.fmoServerProbeStates
+        val target = FmoAutoConnectPolicy.selectAutoConnectTarget(
+            servers = currentState.fmoServers,
+            current = currentState.fmoServer,
+            lastConnectedServerId = repositories.settings.lastConnectedFmoServerId(),
+            probeStates = probeStates,
+        ) ?: return
+        val identity = identityOverride ?: run {
+            val store = (getApplication<Application>() as NrlApplication).fmoCertificateStore
+            runCatching { store.validateIdentity(System.currentTimeMillis() / 1000) }.getOrNull()
+        } ?: return
+        if (_state.value.selectedNetwork != NetworkMode.FMO || fmoManualDisconnect) return
+        startFmoMqtt(target, identity)
+    }
+
     private fun startFmoMqtt(server: com.nrlptt.pttapp.model.FmoServer, identity: com.nrlptt.pttapp.security.fmo.FmoIdentity) {
-        if (fmoMqtt != null || server.uid <= 0 || server.fingerprint.isBlank()) return
+        if (server.uid <= 0 || server.fingerprint.isBlank()) return
         val app = getApplication<Application>() as NrlApplication
+        var mqtt: MqttClient? = null
+        var voice: FmoVoiceSession? = null
         try {
             val fingerprint = FmoBase64Url.decode(server.fingerprint)
             val serverIdentity = FmoServerIdentity(server.callsign, server.uid.toULong(), server.host, server.port.toULong(), fingerprint)
             val store = app.fmoCertificateStore
-            val mqtt = MqttClient()
-            fmoMqtt = mqtt
-            val voice = FmoVoiceSession(mqtt, identity)
-            fmoVoice = voice
-            voice.onPcm = { samples ->
+            synchronized(fmoMqttLock) {
+                if (fmoMqtt != null) return
+                val createdMqtt = MqttClient()
+                val createdVoice = FmoVoiceSession(createdMqtt, identity)
+                fmoMqtt = createdMqtt
+                fmoVoice = createdVoice
+                mqtt = createdMqtt
+                voice = createdVoice
+            }
+            val activeMqtt = mqtt ?: return
+            val activeVoice = voice ?: return
+            update { it.copy(fmoServer = server) }
+            activeVoice.onPcm = { samples ->
                 runCatching {
                     WearAudioBus.playback?.invoke(samples)
                     audio.playFmo(samples)
@@ -3042,8 +3105,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.onFailure { android.util.Log.w("NRL", "FMO PCM callback failed", it) }
             }
             viewModelScope.launch {
-                mqtt.state.collect { status ->
-                    if (fmoMqtt !== mqtt) return@collect
+                activeMqtt.state.collect { status ->
+                    if (fmoMqtt !== activeMqtt) return@collect
                     if (_state.value.selectedNetwork == NetworkMode.FMO) {
                         val mapped = when (status) {
                             MqttConnectionState.Connected -> ConnectionStatus.CONNECTED
@@ -3059,6 +3122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         val detail = if (status is MqttConnectionState.Failed) status.reason else "${server.host}:${server.port}"
                         if (status == MqttConnectionState.Connected) {
+                            repositories.settings.setLastConnectedFmoServerId(server.id)
                             fmoServerDirectory.snapshot().firstOrNull { it.id == server.id }?.let {
                                 fmoProbeCoordinator.markConnectable(it)
                             }
@@ -3074,8 +3138,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             viewModelScope.launch {
-                voice.statistics.collect { stats ->
-                    if (fmoVoice !== voice) return@collect
+                activeVoice.statistics.collect { stats ->
+                    if (fmoVoice !== activeVoice) return@collect
                     if (stats.rxFrames > fmoRxFrames) {
                         if (fmoRecordSpeaker != stats.activeSpeaker) {
                             saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
@@ -3100,7 +3164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             viewModelScope.launch {
-                mqtt.incomingPackets.collect { (topic, payload) ->
+                activeMqtt.incomingPackets.collect { (topic, payload) ->
                     runCatching {
                         if (topic.startsWith("FMO/QSO/UID/")) {
                             fmoQso.ingestIncoming(topic, payload, identity.uid, identity.callsign) { callsign ->
@@ -3124,10 +3188,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     MqttCredentials(identity.callsign, password)
                 },
             )
-            mqtt.connect(configuration)
+            activeMqtt.connect(configuration)
         } catch (error: Throwable) {
-            fmoVoice?.close(); fmoVoice = null
-            fmoMqtt?.close(); fmoMqtt = null
+            synchronized(fmoMqttLock) {
+                if (fmoVoice === voice) fmoVoice = null
+                if (fmoMqtt === mqtt) fmoMqtt = null
+            }
+            voice?.close()
+            mqtt?.close()
             update {
                 it.copy(
                     connectionStatus = if (it.selectedNetwork == NetworkMode.FMO) ConnectionStatus.ERROR else it.connectionStatus,
@@ -3166,15 +3234,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun closeFmoRuntime() {
+        fmoConnectJob?.cancel()
+        fmoConnectJob = null
+        fmoServerSwitchJob?.cancel()
+        fmoServerSwitchJob = null
         fmoRxTimeout?.cancel()
         fmoRxTimeout = null
         saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
         fmoRecordSpeaker = ""
         fmoRxFrames = 0u
-        fmoVoice?.close()
-        fmoVoice = null
-        fmoMqtt?.close()
-        fmoMqtt = null
+        val oldVoice: FmoVoiceSession?
+        val oldMqtt: MqttClient?
+        synchronized(fmoMqttLock) {
+            oldVoice = fmoVoice
+            fmoVoice = null
+            oldMqtt = fmoMqtt
+            fmoMqtt = null
+        }
+        oldVoice?.close()
+        oldMqtt?.close()
         fmoAprs?.close()
         fmoAprs = null
         fmoBeaconSender = null

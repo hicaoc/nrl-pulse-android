@@ -277,11 +277,6 @@ fun SettingsScreen(
             SettingsRow(Icons.Rounded.PrivacyTip, NrlPurple, stringResource(R.string.s_e464b41fd5c45ba5), selected = selectedRoute == "privacy") { onOpen("privacy") }
             SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_4fe66feee9c7718e), selected = selectedRoute == "eula") { onOpen("eula") }
         }
-        if (state.isLoggedIn || state.isGuestMode) {
-            OutlinedButton(onClick = { dispatch(AppAction.Logout) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (state.isLoggedIn) stringResource(R.string.s_89e18efc9817a9d7) else stringResource(R.string.s_e9921f278ae557fb), color = NrlRed)
-            }
-        }
         OutlinedButton(
             onClick = { confirmExit = true },
             modifier = Modifier.fillMaxWidth().testTag("settings-exit-app"),
