@@ -49,7 +49,9 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -217,6 +219,60 @@ fun SettingsScreen(
             }, selected = selectedRoute == "language") { onOpen("language") }
             SettingsRow(Icons.Rounded.Security, NrlPurple, stringResource(R.string.s_5e005e16af379ce9), selected = selectedRoute == "permissions") { onOpen("permissions") }
             SettingsRow(Icons.Rounded.Help, NrlGreen, stringResource(R.string.s_a57cfcb8428da408), selected = selectedRoute == "help") { onOpen("help") }
+            SettingsRow(
+                icon = Icons.Rounded.SystemUpdate,
+                color = if (state.appUpdate.hasUpdate) NrlOrange else NrlBlue,
+                title = "检查更新",
+                subtitle = when {
+                    state.appUpdate.isChecking -> "正在检查 GitHub 新版本…"
+                    state.appUpdate.isDownloading -> "正在下载 v${state.appUpdate.availableRelease?.versionName.orEmpty()}…"
+                    state.appUpdate.availableRelease != null -> "发现新版本 v${state.appUpdate.availableRelease.versionName}（点击更新）"
+                    !state.appUpdate.statusMessage.isNullOrBlank() -> state.appUpdate.statusMessage
+                    else -> "当前版本 v$appVersionName · GitHub Releases"
+                },
+                trailing = {
+                    when {
+                        state.appUpdate.isChecking -> {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                        state.appUpdate.hasUpdate -> {
+                            Text(
+                                "NEW",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(NrlRed)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                        else -> Icon(Icons.Rounded.ChevronRight, null, tint = NrlSecondary)
+                    }
+                },
+                modifier = Modifier.testTag("settings-check-update"),
+                onClick = {
+                    if (state.appUpdate.hasUpdate) dispatch(AppAction.OpenUpdateDialog)
+                    else dispatch(AppAction.CheckForUpdates(manual = true))
+                },
+            )
+            SettingsRow(
+                icon = Icons.Rounded.Update,
+                color = NrlTeal,
+                title = "启动时自动检查更新",
+                subtitle = "检测 GitHub Release 新版本并弹窗提醒",
+                trailing = {
+                    Switch(
+                        checked = state.appUpdate.autoCheckEnabled,
+                        onCheckedChange = { dispatch(AppAction.SetAutoCheckUpdates(it)) },
+                        modifier = Modifier.testTag("auto-check-update-switch"),
+                    )
+                },
+                onClick = { dispatch(AppAction.SetAutoCheckUpdates(!state.appUpdate.autoCheckEnabled)) },
+            )
             SettingsRow(Icons.Rounded.Info, NrlBlue, stringResource(R.string.s_0e8e4f3783481483), stringResource(R.string.s_0f50878e665429f5), selected = selectedRoute == "about") { onOpen("about") }
             SettingsRow(Icons.Rounded.PrivacyTip, NrlPurple, stringResource(R.string.s_e464b41fd5c45ba5), selected = selectedRoute == "privacy") { onOpen("privacy") }
             SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_4fe66feee9c7718e), selected = selectedRoute == "eula") { onOpen("eula") }
@@ -361,7 +417,7 @@ fun SettingsDetailScreen(
             "blocked" -> BlockedUsers(state, dispatch)
             "permissions" -> PermissionSettingsScreen()
             "help" -> HelpInfo()
-            "about" -> AboutInfo()
+            "about" -> AboutInfo(state, dispatch)
             "privacy" -> PrivacyPolicyScreen()
             "eula" -> EulaScreen()
         }
@@ -1165,7 +1221,7 @@ private fun rememberAppVersion(): Pair<String, String> {
 }
 
 @Composable
-private fun AboutInfo() {
+private fun AboutInfo(state: AppUiState, dispatch: (AppAction) -> Unit) {
     val (versionName, buildNumber) = rememberAppVersion()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -1177,6 +1233,31 @@ private fun AboutInfo() {
         Image(painterResource(R.drawable.nrl_logo), null, modifier = Modifier.size(100.dp).clip(RoundedCornerShape(22.dp)))
         Text("NRL 互联", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("版本 $versionName (Build $buildNumber)", fontSize = 13.sp, color = NrlSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = {
+                    if (state.appUpdate.hasUpdate) dispatch(AppAction.OpenUpdateDialog)
+                    else dispatch(AppAction.CheckForUpdates(manual = true))
+                },
+                enabled = !state.appUpdate.isChecking,
+            ) {
+                Icon(Icons.Rounded.SystemUpdate, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    when {
+                        state.appUpdate.isChecking -> "检查中…"
+                        state.appUpdate.availableRelease != null -> "更新至 v${state.appUpdate.availableRelease.versionName}"
+                        else -> "检查更新"
+                    },
+                )
+            }
+            TextButton(onClick = { dispatch(AppAction.OpenReleasePageInBrowser) }) {
+                Text("GitHub Releases")
+            }
+        }
+        state.appUpdate.statusMessage?.takeIf(String::isNotBlank)?.let { status ->
+            Text(status, fontSize = 12.sp, color = if (state.appUpdate.hasUpdate) NrlBlue else NrlSecondary)
+        }
 
         // 协议说明
         AboutSectionCard(Icons.Rounded.SettingsInputAntenna, "协议说明", NrlOrange) {

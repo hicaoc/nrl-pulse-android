@@ -58,6 +58,10 @@ import com.nrlptt.pttapp.model.CallRecord
 import com.nrlptt.pttapp.model.ChatMessage
 import com.nrlptt.pttapp.model.ConnectionStatus
 import com.nrlptt.pttapp.model.FmoServerProbeStatus
+import com.nrlptt.pttapp.update.ApkInstaller
+import com.nrlptt.pttapp.update.AppVersionComparator
+import com.nrlptt.pttapp.update.GitHubReleaseUpdater
+import com.nrlptt.pttapp.update.InstallLaunchResult
 import com.nrlptt.pttapp.model.FmoUser
 import com.nrlptt.pttapp.model.LocationPeer
 import com.nrlptt.pttapp.model.NetworkMode
@@ -314,6 +318,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var connectionJob: Job? = null
     private var roomSyncJob: Job? = null
     private var roomSyncGeneration = 0L
+    private val releaseUpdater = GitHubReleaseUpdater()
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
     private val connectionMutex = Mutex()
     private var receiveTranscriptFinal = ""
 
@@ -680,6 +687,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             if (!isShutdown) {
                 sessionNetworkMonitor = SessionNetworkMonitor(application, ::onSessionNetworkChange)
+                scheduleAutoUpdateCheck()
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1051,7 +1059,279 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             is AppAction.ToggleTrack -> Unit
             is AppAction.SetLocationSharing -> updateLocationSharing(reduced.locationSharing)
+            is AppAction.CheckForUpdates -> checkForUpdates(manual = action.manual)
+            is AppAction.SetAutoCheckUpdates -> {
+                if (action.enabled && _state.value.appUpdate.availableRelease == null) {
+                    scheduleAutoUpdateCheck(respectCooldown = false)
+                }
+            }
+            AppAction.SkipAvailableUpdate -> {
+                previous.appUpdate.availableRelease?.versionName?.takeIf { it.isNotBlank() }?.let { version ->
+                    repositories.settings.setSkippedUpdateVersion(version)
+                }
+                cancelUpdateDownload()
+            }
+            AppAction.StartUpdateDownload -> startUpdateDownload()
+            AppAction.CancelUpdateDownload -> cancelUpdateDownload()
+            AppAction.InstallDownloadedUpdate -> installDownloadedUpdate()
+            AppAction.OpenReleasePageInBrowser -> openReleasePageInBrowser()
             else -> Unit
+        }
+    }
+
+    private fun currentAppVersionName(): String {
+        val app = getApplication<Application>()
+        return runCatching {
+            app.packageManager.getPackageInfo(app.packageName, 0)?.versionName?.takeIf(String::isNotBlank)
+        }.getOrNull() ?: "1.0.0"
+    }
+
+    private fun scheduleAutoUpdateCheck(respectCooldown: Boolean = true) {
+        if (!_state.value.appUpdate.autoCheckEnabled) return
+        val now = System.currentTimeMillis()
+        if (respectCooldown) {
+            val lastChecked = repositories.settings.lastUpdateCheckMs()
+            if (lastChecked > 0L && now - lastChecked < AUTO_UPDATE_COOLDOWN_MS) return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(2_500L)
+            if (isShutdown || !_state.value.appUpdate.autoCheckEnabled) return@launch
+            checkForUpdates(manual = false)
+        }
+    }
+
+    private fun checkForUpdates(manual: Boolean) {
+        if (_state.value.appUpdate.isChecking) return
+        if (_state.value.appUpdate.isDownloading) {
+            if (manual) update { it.copy(appUpdate = it.appUpdate.copy(showDialog = true)) }
+            return
+        }
+        updateCheckJob?.cancel()
+        update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    isChecking = true,
+                    errorMessage = null,
+                    statusMessage = if (manual) "正在检查 GitHub 新版本..." else it.appUpdate.statusMessage,
+                ),
+            )
+        }
+        updateCheckJob = viewModelScope.launch(Dispatchers.IO) {
+            val currentVersion = currentAppVersionName()
+            runCatching { releaseUpdater.fetchLatestRelease() }
+                .onSuccess { release ->
+                    repositories.settings.setLastUpdateCheckMs(System.currentTimeMillis())
+                    if (release == null || !AppVersionComparator.isNewer(release.versionName, currentVersion)) {
+                        update {
+                            it.copy(
+                                appUpdate = it.appUpdate.copy(
+                                    isChecking = false,
+                                    availableRelease = null,
+                                    showDialog = false,
+                                    downloadedApkPath = null,
+                                    needsInstallPermission = false,
+                                    errorMessage = null,
+                                    statusMessage = if (manual) "当前已是最新版本 (v$currentVersion)" else null,
+                                ),
+                            )
+                        }
+                        return@onSuccess
+                    }
+
+                    val skipped = repositories.settings.skippedUpdateVersion()
+                    if (!manual && skipped.equals(release.versionName, ignoreCase = true)) {
+                        update { it.copy(appUpdate = it.appUpdate.copy(isChecking = false)) }
+                        return@onSuccess
+                    }
+                    if (manual && skipped.equals(release.versionName, ignoreCase = true)) {
+                        repositories.settings.setSkippedUpdateVersion("")
+                    }
+
+                    val previousPath = _state.value.appUpdate.downloadedApkPath
+                        ?.takeIf { _state.value.appUpdate.availableRelease?.versionName == release.versionName }
+                        ?.takeIf { java.io.File(it).isFile }
+
+                    update {
+                        it.copy(
+                            appUpdate = it.appUpdate.copy(
+                                isChecking = false,
+                                availableRelease = release,
+                                showDialog = true,
+                                downloadedApkPath = previousPath,
+                                needsInstallPermission = false,
+                                errorMessage = null,
+                                statusMessage = "发现新版本 v${release.versionName}",
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    android.util.Log.w("NRL", "GitHub update check failed", error)
+                    val message = error.message?.takeIf(String::isNotBlank) ?: "检查更新失败，请检查网络后重试"
+                    update {
+                        it.copy(
+                            appUpdate = it.appUpdate.copy(
+                                isChecking = false,
+                                statusMessage = if (manual) message else it.appUpdate.statusMessage,
+                                errorMessage = if (manual) message else null,
+                            ),
+                        )
+                    }
+                    if (manual) showError(message)
+                }
+        }
+    }
+
+    private fun startUpdateDownload() {
+        val currentUpdate = _state.value.appUpdate
+        val release = currentUpdate.availableRelease ?: return
+        if (currentUpdate.isDownloading) return
+
+        val cachedApk = currentUpdate.downloadedApkPath?.let { java.io.File(it) }?.takeIf { it.isFile && it.length() > 0L }
+        if (cachedApk != null) {
+            installDownloadedUpdate()
+            return
+        }
+
+        if (release.apkDownloadUrl.isNullOrBlank()) {
+            openReleasePageInBrowser()
+            return
+        }
+
+        updateDownloadJob?.cancel()
+        update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    isDownloading = true,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = release.apkSizeBytes,
+                    errorMessage = null,
+                    needsInstallPermission = false,
+                    statusMessage = "正在下载安装包...",
+                ),
+            )
+        }
+        updateDownloadJob = viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                releaseUpdater.downloadApk(getApplication(), release) { downloaded, total ->
+                    val progress = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                    update {
+                        it.copy(
+                            appUpdate = it.appUpdate.copy(
+                                isDownloading = true,
+                                downloadProgress = progress,
+                                downloadedBytes = downloaded,
+                                totalBytes = total,
+                            ),
+                        )
+                    }
+                }
+            }.onSuccess { apkFile ->
+                update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            isDownloading = false,
+                            downloadProgress = 1f,
+                            downloadedApkPath = apkFile.absolutePath,
+                            errorMessage = null,
+                            statusMessage = "安装包已下载完成",
+                        ),
+                    )
+                }
+                installDownloadedUpdate()
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) {
+                    update {
+                        it.copy(
+                            appUpdate = it.appUpdate.copy(
+                                isDownloading = false,
+                                downloadProgress = 0f,
+                                downloadedBytes = 0L,
+                                statusMessage = "已取消下载",
+                            ),
+                        )
+                    }
+                    return@onFailure
+                }
+                android.util.Log.w("NRL", "APK download failed", error)
+                val message = error.message?.takeIf(String::isNotBlank) ?: "安装包下载失败，可点击浏览器手动下载"
+                update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            isDownloading = false,
+                            downloadProgress = 0f,
+                            errorMessage = message,
+                            statusMessage = message,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    isDownloading = false,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                ),
+            )
+        }
+    }
+
+    private fun installDownloadedUpdate() {
+        val path = _state.value.appUpdate.downloadedApkPath ?: return
+        val result = ApkInstaller.install(getApplication(), java.io.File(path))
+        when (result) {
+            InstallLaunchResult.LAUNCHED -> update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        needsInstallPermission = false,
+                        errorMessage = null,
+                        statusMessage = "已打开系统安装器，请按提示完成更新",
+                    ),
+                )
+            }
+            InstallLaunchResult.NEEDS_UNKNOWN_SOURCES_PERMISSION -> update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        showDialog = true,
+                        needsInstallPermission = true,
+                        errorMessage = null,
+                        statusMessage = "请先在系统设置中允许安装未知应用，返回后再点击「立即安装」",
+                    ),
+                )
+            }
+            InstallLaunchResult.FILE_MISSING -> update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        downloadedApkPath = null,
+                        needsInstallPermission = false,
+                        errorMessage = "安装包已失效，请重新下载",
+                    ),
+                )
+            }
+            InstallLaunchResult.FAILED -> update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        needsInstallPermission = false,
+                        errorMessage = "无法拉起系统安装器，请点击浏览器手动下载安装",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun openReleasePageInBrowser() {
+        val url = _state.value.appUpdate.availableRelease?.htmlUrl ?: GitHubReleaseUpdater.DEFAULT_RELEASES_URL
+        if (!ApkInstaller.openUrl(getApplication(), url)) {
+            showError("无法打开浏览器，请手动访问 GitHub Releases")
         }
     }
 
@@ -3809,6 +4089,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         roomSyncJob?.cancel()
         systemPttJob?.cancel()
         connectionJob?.cancel()
+        updateCheckJob?.cancel()
+        updateDownloadJob?.cancel()
         speakerTimeout?.cancel()
         tailJob?.cancel()
         backgroundCoordinator.close()
@@ -3867,5 +4149,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val rms = kotlin.math.sqrt(sum / samples.size).toFloat()
         return (rms * 3.5f).coerceIn(0f, 1f)
+    }
+
+    companion object {
+        private const val AUTO_UPDATE_COOLDOWN_MS = 12L * 60L * 60L * 1000L
     }
 }

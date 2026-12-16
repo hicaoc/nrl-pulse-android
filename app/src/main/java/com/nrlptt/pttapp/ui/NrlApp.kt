@@ -34,6 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -44,6 +49,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -161,7 +167,7 @@ fun NrlApp(
 
         Row(Modifier.fillMaxSize()) {
             if (useRail) {
-                NrlNavigationRail(selected = state.selectedTab) { onAction(AppAction.SelectTab(it)) }
+                NrlNavigationRail(selected = state.selectedTab, hasUpdateBadge = state.appUpdate.hasUpdate) { onAction(AppAction.SelectTab(it)) }
             }
             Scaffold(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -194,7 +200,11 @@ fun NrlApp(
                 bottomBar = {
                     if (!useRail && settingsRoute == null && !immersive) {
                         Box(Modifier.navigationBarsPadding().background(NrlBackground)) {
-                            NrlBottomNavigation(state.selectedTab, compact = windowPolicy.isNarrowCover) {
+                            NrlBottomNavigation(
+                                selected = state.selectedTab,
+                                compact = windowPolicy.isNarrowCover,
+                                hasUpdateBadge = state.appUpdate.hasUpdate,
+                            ) {
                                 onAction(AppAction.SelectTab(it))
                             }
                         }
@@ -290,6 +300,12 @@ fun NrlApp(
     if (showLogin) {
         LoginSheet(state, onAction) { showLogin = false }
     }
+    if (!showLogin && state.appUpdate.showDialog && state.appUpdate.availableRelease != null) {
+        AppUpdateDialog(
+            updateState = state.appUpdate,
+            onAction = onAction,
+        )
+    }
     if (!showLogin) {
         state.errorMessage?.let { message ->
             AlertDialog(
@@ -299,6 +315,161 @@ fun NrlApp(
             )
         }
     }
+}
+
+@Composable
+private fun AppUpdateDialog(
+    updateState: com.nrlptt.pttapp.model.AppUpdateState,
+    onAction: (AppAction) -> Unit,
+) {
+    val release = updateState.availableRelease ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val currentVersion = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0)?.versionName?.takeIf(String::isNotBlank) }.getOrNull() ?: "1.0.0"
+    }
+    val hasDownloadedApk = !updateState.downloadedApkPath.isNullOrBlank()
+    val canDirectDownload = !release.apkDownloadUrl.isNullOrBlank()
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!updateState.isDownloading) onAction(AppAction.DismissUpdateDialog)
+        },
+        icon = {
+            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = NrlBlue, modifier = Modifier.size(28.dp))
+        },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("发现新版本", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "v$currentVersion → v${release.versionName}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NrlBlue,
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                val metaParts = buildList {
+                    if (release.publishedAt.isNotBlank()) add("发布日期：${release.publishedAt}")
+                    if (release.formattedSize.isNotBlank()) add("大小：${release.formattedSize}")
+                }
+                if (metaParts.isNotEmpty()) {
+                    Text(metaParts.joinToString(" · "), fontSize = 12.sp, color = NrlSecondary)
+                }
+
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp, max = 180.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NrlElevated)
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        release.releaseNotes.ifBlank { "包含最新功能改进与问题修复，建议更新至最新版本。" },
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = NrlText,
+                    )
+                }
+
+                if (updateState.isDownloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (updateState.totalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { updateState.downloadProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                            )
+                            val pct = (updateState.downloadProgress * 100f).toInt().coerceIn(0, 100)
+                            val dlMb = updateState.downloadedBytes / (1024.0 * 1024.0)
+                            val totalMb = updateState.totalBytes / (1024.0 * 1024.0)
+                            Text(
+                                String.format(java.util.Locale.US, "正在下载安装包… %d%% (%.1f / %.1f MB)", pct, dlMb, totalMb),
+                                fontSize = 12.sp,
+                                color = NrlBlue,
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
+                            val dlMb = updateState.downloadedBytes / (1024.0 * 1024.0)
+                            Text(
+                                String.format(java.util.Locale.US, "正在下载安装包… %.1f MB", dlMb),
+                                fontSize = 12.sp,
+                                color = NrlBlue,
+                            )
+                        }
+                    }
+                } else if (updateState.needsInstallPermission) {
+                    Text(
+                        "请在系统设置中开启「允许来自此来源的应用」，返回后点击「立即安装」。",
+                        fontSize = 12.sp,
+                        color = NrlOrange,
+                    )
+                } else if (hasDownloadedApk) {
+                    Text(
+                        "安装包已下载并校验完成，点击「立即安装」进入系统安装界面。",
+                        fontSize = 12.sp,
+                        color = NrlGreen,
+                    )
+                }
+
+                updateState.errorMessage?.takeIf(String::isNotBlank)?.let { err ->
+                    Text(err, fontSize = 12.sp, color = NrlRed)
+                }
+
+                if (!updateState.isDownloading) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { onAction(AppAction.SkipAvailableUpdate) }) {
+                            Text("忽略此版本", fontSize = 12.sp, color = NrlSecondary)
+                        }
+                        TextButton(onClick = { onAction(AppAction.OpenReleasePageInBrowser) }) {
+                            Icon(Icons.Rounded.OpenInBrowser, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("浏览器打开", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                updateState.isDownloading -> {
+                    TextButton(onClick = { onAction(AppAction.CancelUpdateDownload) }) {
+                        Text("取消下载", color = NrlRed)
+                    }
+                }
+                hasDownloadedApk -> {
+                    Button(onClick = { onAction(AppAction.InstallDownloadedUpdate) }) {
+                        Text("立即安装")
+                    }
+                }
+                canDirectDownload -> {
+                    Button(onClick = { onAction(AppAction.StartUpdateDownload) }) {
+                        Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (updateState.errorMessage != null) "重试下载" else "下载并更新")
+                    }
+                }
+                else -> {
+                    Button(onClick = { onAction(AppAction.OpenReleasePageInBrowser) }) {
+                        Text("前往 GitHub 下载")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (!updateState.isDownloading) {
+                TextButton(onClick = { onAction(AppAction.DismissUpdateDialog) }) {
+                    Text("稍后提醒")
+                }
+            }
+        },
+    )
 }
 
 @Composable

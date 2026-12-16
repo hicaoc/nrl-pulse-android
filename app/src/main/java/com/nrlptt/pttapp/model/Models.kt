@@ -358,6 +358,23 @@ data class TailToneSelectionState(val selectedClipId: String = "builtin-cw", val
     }
 }
 
+data class AppUpdateState(
+    val autoCheckEnabled: Boolean = true,
+    val isChecking: Boolean = false,
+    val availableRelease: com.nrlptt.pttapp.update.ReleaseUpdateInfo? = null,
+    val showDialog: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadedApkPath: String? = null,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+    val needsInstallPermission: Boolean = false,
+) {
+    val hasUpdate: Boolean get() = availableRelease != null
+}
+
 data class AppUiState(
     val selectedNetwork: NetworkMode = NetworkMode.NRL,
     val selectedTab: AppTab = AppTab.VOICE,
@@ -476,6 +493,7 @@ data class AppUiState(
     val pttKeyBinding: PttKeyBinding = PttKeyBinding(),
     val isLearningPttKey: Boolean = false,
     val softwarePttEnabled: Boolean = true,
+    val appUpdate: AppUpdateState = AppUpdateState(),
 ) {
     val currentRecords: List<CallRecord> get() = records.filter {
         val activeServer = when (selectedNetwork) {

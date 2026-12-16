@@ -740,7 +740,12 @@ fun formatDuration(seconds: Double): String = String.format(Locale.US, stringRes
 fun formatDate(timestamp: Long): String = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
 
 @Composable
-fun NrlBottomNavigation(selected: AppTab, compact: Boolean = false, onSelected: (AppTab) -> Unit) {
+fun NrlBottomNavigation(
+    selected: AppTab,
+    compact: Boolean = false,
+    hasUpdateBadge: Boolean = false,
+    onSelected: (AppTab) -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 18.dp, vertical = 7.dp),
         shape = RoundedCornerShape(30.dp), color = NrlCard, shadowElevation = 2.dp,
@@ -760,7 +765,18 @@ fun NrlBottomNavigation(selected: AppTab, compact: Boolean = false, onSelected: 
                         .clickable { onSelected(tab) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else NrlSecondary, modifier = Modifier.size(if (compact) 21.dp else 23.dp))
+                    Box {
+                        Icon(icon, tabLabel, tint = if (tab == selected) NrlBlue else NrlSecondary, modifier = Modifier.size(if (compact) 21.dp else 23.dp))
+                        if (tab == AppTab.SETTINGS && hasUpdateBadge) {
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .align(Alignment.TopEnd)
+                                    .clip(CircleShape)
+                                    .background(NrlRed),
+                            )
+                        }
+                    }
                     Text(tabLabel, fontSize = if (compact) 9.sp else 10.sp, maxLines = 1, color = if (tab == selected) NrlBlue else NrlSecondary)
                 }
             }
@@ -772,6 +788,7 @@ fun NrlBottomNavigation(selected: AppTab, compact: Boolean = false, onSelected: 
 fun NrlNavigationRail(
     selected: AppTab,
     modifier: Modifier = Modifier,
+    hasUpdateBadge: Boolean = false,
     onSelected: (AppTab) -> Unit,
 ) {
     Box(
@@ -815,7 +832,18 @@ fun NrlNavigationRail(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(icon, tabLabel, tint = if (active) NrlBlue else NrlSecondary, modifier = Modifier.size(23.dp))
+                        Box {
+                            Icon(icon, tabLabel, tint = if (active) NrlBlue else NrlSecondary, modifier = Modifier.size(23.dp))
+                            if (tab == AppTab.SETTINGS && hasUpdateBadge) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(NrlRed),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(3.dp))
                         Text(
                             tabLabel,

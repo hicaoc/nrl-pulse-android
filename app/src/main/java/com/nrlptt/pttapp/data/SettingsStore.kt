@@ -124,6 +124,9 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             locationSharing = preferences.getBoolean("location_sharing", false),
             blockedCallsigns = preferences.getStringSet("blocked", emptySet()) ?: emptySet(),
             tailToneSelections = tones,
+            appUpdate = defaults.appUpdate.copy(
+                autoCheckEnabled = preferences.getBoolean("auto_check_updates", true),
+            ),
         )
     }
 
@@ -175,6 +178,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             .putString("fmo_callsign", state.fmoCallsign)
             .putInt("fmo_ssid", state.fmoSsid)
             .putBoolean("location_sharing", state.locationSharing)
+            .putBoolean("auto_check_updates", state.appUpdate.autoCheckEnabled)
             .putStringSet("blocked", state.blockedCallsigns)
             .apply {
                 state.tailToneSelections.forEach { (network, selection) ->
@@ -189,6 +193,14 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
     fun shouldRestoreConnection(): Boolean = preferences.getBoolean("restore_connection", false)
     fun setRestoreConnection(enabled: Boolean) {
         preferences.edit().putBoolean("restore_connection", enabled).apply()
+    }
+    fun skippedUpdateVersion(): String = preferences.getString("skipped_update_version", "").orEmpty()
+    fun setSkippedUpdateVersion(version: String) {
+        preferences.edit().putString("skipped_update_version", version).apply()
+    }
+    fun lastUpdateCheckMs(): Long = preferences.getLong("last_update_check_ms", 0L)
+    fun setLastUpdateCheckMs(timestampMs: Long) {
+        preferences.edit().putLong("last_update_check_ms", timestampMs).apply()
     }
     fun saveToken(host: String, token: String?) {
         runCatching {

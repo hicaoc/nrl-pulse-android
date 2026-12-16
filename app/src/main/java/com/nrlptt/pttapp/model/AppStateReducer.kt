@@ -127,6 +127,15 @@ sealed interface AppAction {
     data object StartOidc : AppAction
     data class CompleteOidcToken(val token: String) : AppAction
     data class OidcError(val message: String) : AppAction
+    data class CheckForUpdates(val manual: Boolean = true) : AppAction
+    data class SetAutoCheckUpdates(val enabled: Boolean) : AppAction
+    data object OpenUpdateDialog : AppAction
+    data object DismissUpdateDialog : AppAction
+    data object SkipAvailableUpdate : AppAction
+    data object StartUpdateDownload : AppAction
+    data object CancelUpdateDownload : AppAction
+    data object InstallDownloadedUpdate : AppAction
+    data object OpenReleasePageInBrowser : AppAction
     data object DismissError : AppAction
 }
 
@@ -310,6 +319,12 @@ object AppStateReducer {
         AppAction.StopRecordPlayback -> state.copy(playingRecordId = null)
         is AppAction.Login -> state.copy(username = action.username, isLoggingIn = true, errorMessage = null)
         is AppAction.LoginWithOidcCredentials, is AppAction.LoginWithLongToken, is AppAction.LoginWithDeviceMac -> state.copy(isLoggingIn = true, errorMessage = null)
+        is AppAction.SetAutoCheckUpdates -> state.copy(appUpdate = state.appUpdate.copy(autoCheckEnabled = action.enabled))
+        AppAction.OpenUpdateDialog -> state.copy(appUpdate = state.appUpdate.copy(showDialog = state.appUpdate.availableRelease != null, errorMessage = null))
+        AppAction.DismissUpdateDialog -> state.copy(appUpdate = state.appUpdate.copy(showDialog = false))
+        AppAction.SkipAvailableUpdate -> state.copy(appUpdate = state.appUpdate.copy(showDialog = false, availableRelease = null, downloadedApkPath = null, errorMessage = null, needsInstallPermission = false))
+        is AppAction.CheckForUpdates, AppAction.StartUpdateDownload, AppAction.CancelUpdateDownload,
+        AppAction.InstallDownloadedUpdate, AppAction.OpenReleasePageInBrowser -> state
         is AppAction.ImportTailTone, is AppAction.SaveRecordedTailTone, is AppAction.PlayTailTone, is AppAction.ShareTailTone, is AppAction.SendTailTone -> state
     }
 }
