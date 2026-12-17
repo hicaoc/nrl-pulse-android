@@ -204,4 +204,40 @@ class UnifiedAudioMixerTestsTest {
         val out = mixer.mix(960)
         assertTrue(out.all { it in -1f..1f && it > 0.9f })
     }
+
+    @Test
+    fun liveAdaptivePrebufferHoldsCushionWithoutShortFrameFlushBypass() {
+        val bufferedMixer = UnifiedAudioMixer(
+            settings = settings,
+            scheduler = scheduler,
+            liveInitialPacketCount = 3,
+            enableLiveAdaptive = true,
+        )
+        bufferedMixer.play(ShortArray(160) { 1000 }, 8000, AudioSource.NRL)
+        assertEquals(20, bufferedMixer.bufferedMs(AudioSource.NRL))
+        assertTrue(bufferedMixer.mix(960).all { it == 0f })
+
+        bufferedMixer.play(ShortArray(160) { 1000 }, 8000, AudioSource.NRL)
+        assertEquals(40, bufferedMixer.bufferedMs(AudioSource.NRL))
+        assertTrue(bufferedMixer.mix(960).all { it == 0f })
+
+        bufferedMixer.play(ShortArray(160) { 1000 }, 8000, AudioSource.NRL)
+        assertEquals(60, bufferedMixer.bufferedMs(AudioSource.NRL))
+        val out = bufferedMixer.mix(960)
+        assertEquals(1000 / 32768f, out.first(), 0.0001f)
+        assertEquals(40, bufferedMixer.bufferedMs(AudioSource.NRL))
+    }
+
+    @Test
+    fun continuousResamplingInterpolatesSmoothlyAcrossFrameBoundaries() {
+        val frame1 = ShortArray(160) { (it * 100).toShort() }
+        val frame2 = ShortArray(160) { ((160 + it) * 100).toShort() }
+        mixer.play(frame1, 8000, AudioSource.NRL)
+        val out1 = mixer.mix(960)
+        mixer.play(frame2, 8000, AudioSource.NRL)
+        val out2 = mixer.mix(960)
+        // Last sample of frame1 is 15900/32768; first sample of frame2 interpolates 1/6 toward 16000/32768
+        assertTrue(out2.first() > out1.last())
+        assertTrue(out2.first() < 16000f / 32768f)
+    }
 }

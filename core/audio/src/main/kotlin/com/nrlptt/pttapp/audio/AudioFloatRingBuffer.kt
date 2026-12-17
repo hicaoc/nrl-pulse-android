@@ -137,6 +137,14 @@ class AudioFloatRingBuffer {
         readIndex.set(next)
         samplesRead.addAndGet(actual.toLong())
         if (actual < count) {
+            // Smoothly ramp the tail to zero on partial underrun to avoid hard click/pop artifacts.
+            if (actual >= UNDERRUN_FADE_SAMPLES) {
+                val fadeStart = offset + actual - UNDERRUN_FADE_SAMPLES
+                for (i in 0 until UNDERRUN_FADE_SAMPLES) {
+                    val gain = (UNDERRUN_FADE_SAMPLES - 1 - i).toFloat() / UNDERRUN_FADE_SAMPLES.toFloat()
+                    output[fadeStart + i] = output[fadeStart + i] * gain
+                }
+            }
             underrunCount.incrementAndGet()
             isBuffering.set(true)
             underrunFlag.set(true)
@@ -224,5 +232,9 @@ class AudioFloatRingBuffer {
         val milliseconds = initialSamples.get() * 1000 / sampleRate
         val mode = if (currentPacketCount == config.minPacketCount) "低延迟" else "高稳定"
         "$mode: ${currentPacketCount}包 (${milliseconds}ms)"
+    }
+
+    private companion object {
+        const val UNDERRUN_FADE_SAMPLES = 64
     }
 }

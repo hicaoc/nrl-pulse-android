@@ -83,6 +83,7 @@ open class ManagedAudioEngine(
         }
         try {
             playbackExecutor.execute {
+                elevateAudioThreadPriority()
                 val samples = FloatArray(960)
                 val pcm = ShortArray(960)
                 while (sessionState.isRunning && !closed && synchronized(lock) { player === activePlayer }) {
@@ -121,6 +122,7 @@ open class ManagedAudioEngine(
             val frameSize = captureSampleRate / 50
             try {
                 captureExecutor.execute {
+                    elevateAudioThreadPriority()
                     val samples = ShortArray(frameSize)
                     try {
                         while (isTransmitting && captureGeneration == generation) {
@@ -229,6 +231,15 @@ open class ManagedAudioEngine(
     }
 
     private fun namedThread(name: String) = ThreadFactory { runnable ->
-        Thread(runnable, name).apply { isDaemon = true }
+        Thread(runnable, name).apply {
+            isDaemon = true
+            priority = Thread.MAX_PRIORITY
+        }
+    }
+
+    private fun elevateAudioThreadPriority() {
+        runCatching {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+        }
     }
 }

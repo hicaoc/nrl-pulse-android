@@ -92,4 +92,39 @@ class JitterBufferTest {
         assertEquals(768, buffer.next()?.sequence)
         assertEquals(1024, buffer.next()?.sequence)
     }
+
+    @Test fun briefSinglePacketReorderDuringActivePlaybackDoesNotDropLatePacket() {
+        val buffer = JitterBuffer(initialTargetPackets = 2, maxTargetPackets = 4)
+        buffer.push(10, byteArrayOf(10))
+        buffer.push(11, byteArrayOf(11))
+        assertEquals(10, buffer.next()?.sequence)
+        assertEquals(11, buffer.next()?.sequence)
+        // Packet 13 arrives before packet 12 during active playback
+        buffer.push(13, byteArrayOf(13))
+        // Waits 1 tick for packet 12 instead of immediately skipping & marking 12 lost
+        assertNull(buffer.next())
+        buffer.push(12, byteArrayOf(12))
+        assertEquals(12, buffer.next()?.sequence)
+        assertEquals(13, buffer.next()?.sequence)
+        assertEquals(0, buffer.stats.lostPackets)
+        assertEquals(0, buffer.stats.latePackets)
+    }
+
+    @Test fun targetDowngradesAfterSustainedStablePlayback() {
+        val buffer = JitterBuffer(
+            initialTargetPackets = 2,
+            maxTargetPackets = 4,
+            stablePacketsForDowngrade = 5,
+        )
+        buffer.push(1, byteArrayOf(1))
+        buffer.push(2, byteArrayOf(2))
+        assertEquals(1, buffer.next()?.sequence)
+        assertEquals(2, buffer.next()?.sequence)
+        repeat(3) { assertNull(buffer.next()) }
+        assertEquals(3, buffer.stats.targetPackets)
+        // Sustain 5 clean contiguous packets -> target downgrades back to 2
+        for (seq in 3..7) buffer.push(seq, byteArrayOf(seq.toByte()))
+        for (seq in 3..7) assertEquals(seq, buffer.next()?.sequence)
+        assertEquals(2, buffer.stats.targetPackets)
+    }
 }

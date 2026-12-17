@@ -41,7 +41,11 @@ class AndroidAudioEngine private constructor(
 ) {
     constructor(
         context: Context,
-        mixer: UnifiedAudioMixer = UnifiedAudioMixer(SharedPreferencesAudioMixerSettings(context)),
+        mixer: UnifiedAudioMixer = UnifiedAudioMixer(
+            settings = SharedPreferencesAudioMixerSettings(context),
+            liveInitialPacketCount = 3,
+            enableLiveAdaptive = true,
+        ),
         closeMixerOnClose: Boolean = true,
         onError: (Throwable) -> Unit = {},
     ) : this(
@@ -156,11 +160,8 @@ private class AndroidPcmPlayer(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build(),
             )
-            .setBufferSizeInBytes(maxOf(minimum, sampleRate / 50 * 2 * 4))
+            .setBufferSizeInBytes(maxOf(minimum * 2, sampleRate / 50 * 2 * 5))
             .setTransferMode(AudioTrack.MODE_STREAM)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-        }
         val built = builder.build()
         check(built.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack could not be initialized" }
         if (target.device != null) {

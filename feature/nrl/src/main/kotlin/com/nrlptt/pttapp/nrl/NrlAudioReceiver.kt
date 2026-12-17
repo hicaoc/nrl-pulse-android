@@ -132,6 +132,9 @@ class NrlAudioReceiver(
     fun jitterStats() = jitter.stats
 
     @Synchronized
+    fun bufferedPackets(): Int = jitter.bufferedCount
+
+    @Synchronized
     override fun close() {
         if (closed) return
         reset()

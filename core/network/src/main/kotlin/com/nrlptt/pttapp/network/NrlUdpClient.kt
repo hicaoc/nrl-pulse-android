@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +62,10 @@ class NrlUdpClient(
     @Volatile var stats = UdpStats()
         private set
 
-    private val _packets = MutableSharedFlow<NrlPacket>(extraBufferCapacity = 128)
+    private val _packets = MutableSharedFlow<NrlPacket>(
+        extraBufferCapacity = 256,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     val packets = _packets.asSharedFlow()
     private val _connected = MutableStateFlow(false)
     val connected = _connected.asStateFlow()
@@ -88,6 +92,7 @@ class NrlUdpClient(
             address = remote
             val activeSocket = socketFactory().apply {
                 soTimeout = 1000
+                runCatching { receiveBufferSize = 262_144 }
             }
             socket = activeSocket
             val current = ++generation

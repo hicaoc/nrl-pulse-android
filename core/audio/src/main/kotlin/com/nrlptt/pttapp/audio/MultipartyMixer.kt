@@ -49,7 +49,7 @@ class MultipartyMixer(
     fun start() {
         if (running) return
         running = true
-        tick = executor.scheduleWithFixedDelay({ if (running) mixOnce() }, FRAME_MS, FRAME_MS, TimeUnit.MILLISECONDS)
+        tick = executor.scheduleAtFixedRate({ if (running) mixOnce() }, FRAME_MS, FRAME_MS, TimeUnit.MILLISECONDS)
     }
 
     @Synchronized

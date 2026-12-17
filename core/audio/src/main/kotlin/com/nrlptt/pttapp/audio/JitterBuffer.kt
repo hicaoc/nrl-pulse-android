@@ -16,7 +16,8 @@ data class JitterStats(
 class JitterBuffer(
     private val initialTargetPackets: Int = 2,
     private val maxTargetPackets: Int = 6,
-    private val maxBufferedPackets: Int = 12,
+    private val maxBufferedPackets: Int = 24,
+    private val stablePacketsForDowngrade: Int = 1500,
 ) {
     private data class Entry(val sequence: Int, val payload: ByteArray)
 
@@ -26,9 +27,14 @@ class JitterBuffer(
     private var hasStartedPlayback = false
     private var target = initialTargetPackets
     private var consecutiveUnderruns = 0
+    private var consecutivePlayed = 0
     private var startupStallTicks = 0
+    private var reorderWaitTicks = 0
     var stats = JitterStats(targetPackets = initialTargetPackets)
         private set
+
+    val bufferedCount: Int
+        @Synchronized get() = pending.size
 
     init {
         require(initialTargetPackets > 0 && maxTargetPackets >= initialTargetPackets && maxBufferedPackets >= initialTargetPackets)
@@ -72,22 +78,35 @@ class JitterBuffer(
             }
             started = true
             startupStallTicks = 0
+            reorderWaitTicks = 0
         }
-        take(currentExpected)?.let { return it }
+        take(currentExpected)?.let {
+            reorderWaitTicks = 0
+            return it
+        }
         val next = pending.minByOrNull { distance(it.sequence, currentExpected) }
         if (next != null) {
             val missing = distance(next.sequence, currentExpected)
+            // Allow a brief 1-tick grace window for minor 1-2 packet UDP reordering when target >= 2
+            // and the buffer hasn't already queued a full target burst ahead of the gap.
+            if (target >= 2 && missing in 1..MAX_REORDER_GAP && pending.size < target && reorderWaitTicks < REORDER_WAIT_TICKS) {
+                reorderWaitTicks++
+                return null
+            }
+            reorderWaitTicks = 0
             stats = stats.copy(lostPackets = stats.lostPackets + missing)
             expected = next.sequence
             return take(next.sequence)
         }
         started = false
         startupStallTicks = 0
+        reorderWaitTicks = 0
         recordUnderrun()
         return null
     }
 
     private fun recordUnderrun() {
+        consecutivePlayed = 0
         consecutiveUnderruns++
         if (consecutiveUnderruns >= 3 && target < maxTargetPackets) {
             target++
@@ -113,6 +132,12 @@ class JitterBuffer(
         val entry = pending.removeAt(index)
         expected = (sequence + 1) and 0xffff
         consecutiveUnderruns = 0
+        consecutivePlayed++
+        if (target > initialTargetPackets && stablePacketsForDowngrade > 0 && consecutivePlayed >= stablePacketsForDowngrade) {
+            target--
+            consecutivePlayed = 0
+            stats = stats.copy(targetPackets = target)
+        }
         hasStartedPlayback = true
         stats = stats.copy(playedPackets = stats.playedPackets + 1)
         return JitterFrame(entry.sequence, entry.payload)
@@ -126,7 +151,9 @@ class JitterBuffer(
         hasStartedPlayback = false
         target = initialTargetPackets
         consecutiveUnderruns = 0
+        consecutivePlayed = 0
         startupStallTicks = 0
+        reorderWaitTicks = 0
         stats = JitterStats(targetPackets = initialTargetPackets)
     }
 
@@ -134,5 +161,7 @@ class JitterBuffer(
 
     private companion object {
         const val STARTUP_STALL_TICKS = 3
+        const val REORDER_WAIT_TICKS = 1
+        const val MAX_REORDER_GAP = 2
     }
 }

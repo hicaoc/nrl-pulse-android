@@ -27,6 +27,8 @@ class PttAudioEngine(
     val isTransmitting: Boolean get() = engine.isTransmitting
     val canTransmit: Boolean get() = engine.isRunning && !engine.sessionState.isPlaybackOnly
     fun outputLevel(source: AudioSource): Float = engine.mixer.level(source)
+    fun bufferedMs(source: AudioSource): Int = engine.mixer.bufferedMs(source)
+    fun checkAdaptiveDowngrade(nowMs: Long = System.currentTimeMillis()) = engine.mixer.checkAdaptiveDowngrade(nowMs)
 
     init {
         engine.setCaptureSampleRate(8000)
@@ -105,7 +107,12 @@ class PttAudioEngine(
         }
     }
 
-    fun playTone(samples: ShortArray, sampleRate: Int = 16_000, onFinished: () -> Unit = {}) {
+    fun playNrl(samples: ShortArray, sampleRate: Int) {
+        requestAudioFocusIfNeeded()
+        engine.play(samples, sampleRate, AudioSource.NRL, onFinish = null)
+    }
+
+    fun playTone(samples: ShortArray, sampleRate: Int = 16_000, onFinished: (() -> Unit)? = null) {
         requestAudioFocusIfNeeded()
         engine.play(samples, sampleRate, AudioSource.NRL, onFinished)
     }

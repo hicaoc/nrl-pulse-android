@@ -260,11 +260,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             WearAudioBus.playback?.invoke(samples)
             idleRelease?.cancel()
             val current = _state.value
-            val speaker = current.activeSpeaker
+            val speaker = synchronized(nrlRxLock) { receiveSpeaker.ifEmpty { current.activeSpeaker.orEmpty() } }.ifEmpty { null }
+            val generation = synchronized(nrlRxLock) { receiveGeneration }
+            val nowMs = System.currentTimeMillis()
             if (current.currentGroup?.isConference == true && speaker != null) {
-                conferenceAudio.onAudio(speaker, samples, System.currentTimeMillis())
+                conferenceAudio.onAudio(speaker, samples, nowMs)
             }
-            if (speaker == null || current.speakerLevels.none { it.id == speaker && it.muted }) audio.playTone(samples, rate)
+            if (speaker == null || current.speakerLevels.none { it.id == speaker && it.muted }) {
+                audio.playNrl(samples, rate)
+            }
+            if (speaker != null && current.speechRecognition) {
+                feedTranscription(samples, speaker, generation, rate)
+            }
+            if (nowMs - lastRxLevelUpdateMs >= 60L) {
+                lastRxLevelUpdateMs = nowMs
+                val level = pcmLevel(samples)
+                update {
+                    if (it.activeSpeaker == speaker && !it.isTransmitting) it.copy(audioLevel = level)
+                    else it
+                }
+            }
         },
         onError = { error -> showError(error.message ?: "音频解码失败") },
     )
@@ -279,7 +294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var isAppInBackground = false
     private val backgroundCoordinator = NrlBackgroundCoordinator(viewModelScope, onTimeout = { stopAllConnections() })
     private val conferenceAudio = ConferenceAudioState()
-    private val sfuMixer = MultipartyMixer(output = { samples, rate, _ -> runCatching { audio.playTone(samples, rate) } })
+    private val sfuMixer = MultipartyMixer(output = { samples, rate, _ -> runCatching { audio.playNrl(samples, rate) } })
     private val sfuReceiver = SfuAudioReceiver(sink = { speaker, samples -> sfuMixer.write(speaker, samples) })
     private val sfuRecords = SfuRecordTracker()
     private val g711 = G711Codec()
@@ -312,6 +327,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         softwarePttEnabled = pttKeyStore.isSoftwarePttEnabled(),
     ))
     val state = _state.asStateFlow()
+    private val nrlRxLock = Any()
+    @Volatile private var lastRxLevelUpdateMs = 0L
+    @Volatile private var nrlPacerActive = true
     private var speakerTimeout: Job? = null
     private var receiveStartedAt: Long? = null
     private var receiveSpeaker = ""
@@ -323,9 +341,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var transmitAudio = ByteArrayOutputStream()
     private val transcriptionMutex = Mutex()
     private var liveTranscription: LiveTranscriptionSession? = null
-    private var transcriptionOpusDecoder: NativeOpusCodec? = null
     private var receiveRecordId = ""
     private var receiveGeneration = 0L
+    private val nrlPacerThread = Thread({
+        runCatching {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
+        }
+        val frameNs = 20_000_000L
+        var nextTickNs = System.nanoTime()
+        var lastDowngradeCheckMs = System.currentTimeMillis()
+        while (nrlPacerActive && !isShutdown) {
+            val nowNs = System.nanoTime()
+            val waitNs = nextTickNs - nowNs
+            if (waitNs > 1_000_000L) {
+                java.util.concurrent.locks.LockSupport.parkNanos(waitNs)
+                continue
+            }
+            if (nowNs - nextTickNs > 120_000_000L) {
+                nextTickNs = nowNs + frameNs
+            } else {
+                nextTickNs += frameNs
+            }
+            val isSfu = _state.value.currentGroup?.isSfu == true
+            runCatching {
+                if (isSfu) {
+                    sfuReceiver.tick(System.currentTimeMillis())
+                    finishSfuRecords()
+                } else {
+                    val bufferedBefore = audio.bufferedMs(com.nrlptt.pttapp.audio.AudioSource.NRL)
+                    if (bufferedBefore <= 220) {
+                        val produced = receiver.tick()
+                        if (produced != null) {
+                            var extraPulls = 0
+                            while (
+                                extraPulls < 2 &&
+                                audio.bufferedMs(com.nrlptt.pttapp.audio.AudioSource.NRL) < 35 &&
+                                receiver.bufferedPackets() > 0
+                            ) {
+                                if (receiver.tick() == null) break
+                                extraPulls++
+                            }
+                        }
+                    }
+                }
+            }.onFailure { android.util.Log.e("NRL", "Audio receiver tick failed", it) }
+
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastDowngradeCheckMs >= 1_000L) {
+                lastDowngradeCheckMs = nowMs
+                audio.checkAdaptiveDowngrade(nowMs)
+            }
+            if (!isSfu && _state.value.activeSpeaker == null && receiver.bufferedPackets() == 0) {
+                java.util.concurrent.locks.LockSupport.parkNanos(40_000_000L)
+                nextTickNs = System.nanoTime()
+            }
+        }
+    }, "nrl-audio-pacer").apply {
+        isDaemon = true
+        priority = Thread.MAX_PRIORITY
+    }
     @Volatile private var pttToken: NrlTxToken? = null
     @Volatile private var suppressMonitorAudioUntilMs = 0L
     private var pttRequestGeneration = 0L
@@ -468,7 +542,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             udp.packets.collect { packet ->
                 runCatching { handlePacket(packet) }
                     .onFailure { android.util.Log.e("NRL", "handlePacket failed", it) }
@@ -497,17 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            while (isActive) {
-                runCatching {
-                    if (_state.value.currentGroup?.isSfu == true) {
-                        sfuReceiver.tick(System.currentTimeMillis())
-                        finishSfuRecords()
-                    } else receiver.tick()
-                }.onFailure { android.util.Log.e("NRL", "Audio receiver tick failed", it) }
-                delay(20)
-            }
-        }
+        nrlPacerThread.start()
         // Hydrate Room, Keystore secrets, audio routing, OkHttp monitors, and FMO identity off the main thread
         // so the first Compose UI frame renders immediately without a blank white screen.
         viewModelScope.launch(Dispatchers.IO) {
@@ -595,7 +659,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                     }
                     if (selfSpeakingInMonitor) return@collect
-                    runCatching { audio.playTone(samples, 8000) }
+                    runCatching { audio.playNrl(samples, 8000) }
                 }
             }
             viewModelScope.launch {
@@ -2621,8 +2685,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         audio.stopTransmission()
         audio.stopPlayback()
         audio.resetOpusDecoder()
-        transcriptionOpusDecoder?.close()
-        transcriptionOpusDecoder = null
         cancelLiveTranscription()
         if (_state.value.showYaesu) {
             closeYaesu()
@@ -3653,47 +3715,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return
                 }
                 val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
-                if (receiveSpeaker != speaker) {
+                val speakerChanged = synchronized(nrlRxLock) { receiveSpeaker.isNotEmpty() && receiveSpeaker != speaker }
+                if (speakerChanged) {
                     finishReceiving()
                     audio.resetOpusDecoder()
-                    transcriptionOpusDecoder?.close()
-                    transcriptionOpusDecoder = null
                 }
-                if (receiveStartedAt == null) {
-                    android.util.Log.i(
-                        "NRL",
-                        "RX start: speaker=$speaker type=${packet.type} seq=${packet.sequence} payloadBytes=${packet.payload.size}",
-                    )
-                    receiveStartedAt = System.currentTimeMillis()
-                    receiveSpeaker = speaker
-                    receiveCodec = if (packet.type == NrlPacketType.OPUS) "Opus" else "G.711"
-                    receiveRecordId = UUID.randomUUID().toString()
-                    receiveGeneration++
-                    receiveTranscriptFinal = ""
-                    update { it.copy(liveTranscript = "") }
-                    receiveAudio = ByteArrayOutputStream()
+                val isNewTransmission = synchronized(nrlRxLock) {
+                    val starting = receiveStartedAt == null
+                    if (starting) {
+                        android.util.Log.i(
+                            "NRL",
+                            "RX start: speaker=$speaker type=${packet.type} seq=${packet.sequence} payloadBytes=${packet.payload.size}",
+                        )
+                        receiveStartedAt = System.currentTimeMillis()
+                        receiveSpeaker = speaker
+                        receiveCodec = if (packet.type == NrlPacketType.OPUS) "Opus" else "G.711"
+                        receiveRecordId = UUID.randomUUID().toString()
+                        receiveGeneration++
+                        receiveTranscriptFinal = ""
+                        receiveAudio = ByteArrayOutputStream()
+                    }
+                    receivePacket = packet
+                    if (packet.type != NrlPacketType.OPUS) {
+                        receiveAudio.write(packet.payload)
+                    } else {
+                        OpusRecording.appendFrame(receiveAudio, packet.payload)
+                    }
+                    starting
                 }
                 receiver.accept(packet)
-                receivePacket = packet
-                var level = 0.2f
-                if (packet.type != NrlPacketType.OPUS) {
-                    val decoded = g711.decode(packet.payload)
-                    level = pcmLevel(decoded)
-                    feedTranscription(decoded, speaker, receiveGeneration)
-                    receiveAudio.write(packet.payload)
-                } else {
-                    OpusRecording.appendFrame(receiveAudio, packet.payload)
-                    runCatching {
-                        val decoder = transcriptionOpusDecoder ?: NativeOpusCodec(decoderOnly = true).also { transcriptionOpusDecoder = it }
-                        decoder.decode(packet.payload)
-                    }.getOrNull()?.let {
-                        level = pcmLevel(it)
-                        feedTranscription(it, speaker, receiveGeneration, 16_000)
+                java.util.concurrent.locks.LockSupport.unpark(nrlPacerThread)
+                if (isNewTransmission || current.activeSpeaker != speaker || current.connectionStatus != ConnectionStatus.CONNECTED) {
+                    update {
+                        it.copy(
+                            activeSpeaker = speaker,
+                            connectionStatus = ConnectionStatus.CONNECTED,
+                            liveTranscript = if (isNewTransmission) "" else it.liveTranscript,
+                        )
                     }
                 }
-                update { it.copy(activeSpeaker = speaker, audioLevel = level, connectionStatus = ConnectionStatus.CONNECTED) }
                 speakerTimeout?.cancel()
-                speakerTimeout = viewModelScope.launch {
+                speakerTimeout = viewModelScope.launch(Dispatchers.IO) {
                     delay(700)
                     finishReceiving()
                 }
@@ -3739,10 +3801,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
         sfuReceiver.accept(packet, now)
         sfuRecords.accept(packet, now)
-        val level = audio.outputLevel(com.nrlptt.pttapp.audio.AudioSource.NRL).coerceIn(0.15f, 1f)
-        update { it.copy(activeSpeaker = speaker, audioLevel = level, connectionStatus = ConnectionStatus.CONNECTED) }
+        java.util.concurrent.locks.LockSupport.unpark(nrlPacerThread)
+        val current = _state.value
+        val shouldUpdateLevel = now - lastRxLevelUpdateMs >= 60L
+        if (shouldUpdateLevel || current.activeSpeaker != speaker || current.connectionStatus != ConnectionStatus.CONNECTED) {
+            if (shouldUpdateLevel) lastRxLevelUpdateMs = now
+            val level = audio.outputLevel(com.nrlptt.pttapp.audio.AudioSource.NRL).coerceIn(0.15f, 1f)
+            update { it.copy(activeSpeaker = speaker, audioLevel = level, connectionStatus = ConnectionStatus.CONNECTED) }
+        }
         speakerTimeout?.cancel()
-        speakerTimeout = viewModelScope.launch {
+        speakerTimeout = viewModelScope.launch(Dispatchers.IO) {
             delay(700)
             update { state ->
                 if (state.activeSpeaker == speaker) state.copy(activeSpeaker = null, audioLevel = 0f) else state
@@ -3850,35 +3918,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finishReceiving() {
-        val started = receiveStartedAt ?: return
+        val snapshot = synchronized(nrlRxLock) {
+            val started = receiveStartedAt ?: return
+            val data = receiveAudio.toByteArray()
+            val result = arrayOf<Any?>(
+                started,
+                receivePacket,
+                receiveRecordId,
+                receiveSpeaker,
+                receiveCodec,
+                data,
+                receiveGeneration,
+                liveTranscription,
+            )
+            liveTranscription = null
+            receiveStartedAt = null
+            receivePacket = null
+            receiveSpeaker = ""
+            receiveTranscriptFinal = ""
+            receiveAudio.reset()
+            result
+        }
+        val started = snapshot[0] as Long
+        val packet = snapshot[1] as NrlPacket?
+        val recordId = snapshot[2] as String
+        val speaker = snapshot[3] as String
+        val codec = snapshot[4] as String
+        val rawAudio = snapshot[5] as ByteArray
+        val generation = snapshot[6] as Long
+        val transcription = snapshot[7] as LiveTranscriptionSession?
+
         val current = _state.value
-        val packet = receivePacket
         val record = if (packet == null) CallRecord(
-            id = receiveRecordId,
-            callsign = receiveSpeaker.substringBeforeLast("-"), ssid = receiveSpeaker.substringAfterLast("-").toIntOrNull() ?: 1,
+            id = recordId,
+            callsign = speaker.substringBeforeLast("-"), ssid = speaker.substringAfterLast("-").toIntOrNull() ?: 1,
             startedAt = started, durationSeconds = (System.currentTimeMillis() - started) / 1000.0,
-            codec = receiveCodec, network = NetworkMode.NRL, server = current.selectedServer.udpHost,
+            codec = codec, network = NetworkMode.NRL, server = current.selectedServer.udpHost,
             groupId = current.currentGroup?.id ?: 0,
         ) else NrlRecordService.fromPacket(
-            packet, receiveRecordId, started, (System.currentTimeMillis() - started) / 1000.0,
+            packet, recordId, started, (System.currentTimeMillis() - started) / 1000.0,
             NetworkMode.NRL, current.selectedServer.udpHost, current.currentGroup?.id ?: 0, current.devices,
         )
-        val audioPath = receiveAudio.toByteArray().takeIf { it.isNotEmpty() }?.let { repositories.history.saveAudio(record.id, it) }
-        val generation = receiveGeneration
+        val audioPath = rawAudio.takeIf { it.isNotEmpty() }?.let { repositories.history.saveAudio(record.id, it) }
         val stats = receiver.jitterStats()
         android.util.Log.i(
             "NRL",
-            "RX finish: speaker=$receiveSpeaker recv=${stats.receivedPackets} played=${stats.playedPackets} lost=${stats.lostPackets} dup=${stats.duplicatePackets} late=${stats.latePackets} drop=${stats.droppedPackets}",
+            "RX finish: speaker=$speaker recv=${stats.receivedPackets} played=${stats.playedPackets} lost=${stats.lostPackets} dup=${stats.duplicatePackets} late=${stats.latePackets} drop=${stats.droppedPackets}",
         )
         receiver.reset()
-        conferenceAudio.finish(receiveSpeaker, System.currentTimeMillis())
-        val transcription = liveTranscription
-        liveTranscription = null
-        receiveStartedAt = null
-        receivePacket = null
-        receiveSpeaker = ""
-        receiveTranscriptFinal = ""
-        receiveAudio.reset()
+        conferenceAudio.finish(speaker, System.currentTimeMillis())
         update { it.copy(activeSpeaker = null, audioLevel = 0f, records = it.records + record.copy(audioFile = audioPath)) }
         if (transcription != null) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -4425,6 +4513,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sfuReceiver.close()
         sfuMixer.close()
         sfuRecords.reset()
+        nrlPacerActive = false
+        java.util.concurrent.locks.LockSupport.unpark(nrlPacerThread)
         receiver.close()
         yaesu.close()
         nrlSession.close()
@@ -4433,7 +4523,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sessionNetworkMonitor?.close()
         homebrewNetworkMonitor.close()
         homebrew.close()
-        transcriptionOpusDecoder?.close()
         cancelLiveTranscription()
         persistHistory()
         _state.update {
