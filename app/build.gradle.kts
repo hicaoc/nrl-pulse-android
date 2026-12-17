@@ -37,8 +37,8 @@ android {
         applicationId = "com.nrlptt.pttapp"
         minSdk = 24
         targetSdk = 35
-        versionCode = 261204027
-        versionName = "3.3.42"
+        versionCode = 261204028
+        versionName = "3.3.43"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

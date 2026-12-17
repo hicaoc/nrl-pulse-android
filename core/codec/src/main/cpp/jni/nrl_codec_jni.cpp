@@ -180,7 +180,7 @@ Java_com_nrlptt_pttapp_codec_NativeAmbePlusCodec_nativeDecode(JNIEnv* env, jobje
     int16_t pcm[160];
     int result = cdmr_vocoder_decode(vocoder, reinterpret_cast<const uint8_t*>(ambe), pcm);
     env->ReleaseByteArrayElements(input, ambe, JNI_ABORT);
-    if (result != 0) {
+    if (result < 0) {
         throwJava(env, "java/lang/IllegalArgumentException", "AMBE decoding failed");
         return nullptr;
     }

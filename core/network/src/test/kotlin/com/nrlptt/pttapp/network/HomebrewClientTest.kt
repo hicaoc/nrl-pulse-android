@@ -425,6 +425,22 @@ class HomebrewClientTest {
         assertEquals(2, factory.transports.size)
     }
 
+    @Test fun unknownPacketWhileConnectedDoesNotDisconnectSession() {
+        val factory = FakeFactory()
+        val client = client(factory, reconnectMs = 20)
+        val received = CopyOnWriteArrayList<ByteArray>()
+        client.subscribeForTest(received)
+        val transport = connect(client, factory)
+
+        transport.receive("RPTSBKN".toByteArray() + byteArrayOf(1, 2, 3, 4))
+        val frame = "DMRD".toByteArray() + ByteArray(51) { 0x44 }
+        transport.receive(frame)
+
+        await { received.size == 1 }
+        assertEquals(HomebrewConnectionState.CONNECTED, client.state.value)
+        assertEquals(1, factory.transports.size)
+    }
+
     private fun HomebrewClient.subscribeForTest(target: MutableList<ByteArray>) {
         callbackScope.launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             frames.collect { target += it }

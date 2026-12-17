@@ -33,11 +33,12 @@ class HomebrewProtocolTest {
             HomebrewConfiguration(essid = 4600552, callsign = "BH4RPN", latitude = -12.3456, longitude = -123.4567),
         )
         assertEquals(302, packet.size)
-        assertEquals("438800000438800000", String(packet.copyOfRange(16, 34)))
+        assertEquals("433800000438800000", String(packet.copyOfRange(16, 34)))
         assertEquals("-12.3456-123.4567", String(packet.copyOfRange(38, 55)))
+        assertEquals("3", String(packet.copyOfRange(97, 98)))
         assertEquals("www.qrz.com", String(packet.copyOfRange(98, 222)).trim())
-        assertEquals("20250101", String(packet.copyOfRange(222, 262)).trim())
-        assertEquals("MMDVM_MMDVM_HS_Hat", String(packet.copyOfRange(262, 302)).trim())
+        assertEquals("20250101_Pi-Star", String(packet.copyOfRange(222, 262)).trim())
+        assertEquals("MMDVM_MMDVM_HS_Dual_Hat", String(packet.copyOfRange(262, 302)).trim())
     }
 
     @Test fun essidMappingAndOverflowMatchReference() {
@@ -56,6 +57,8 @@ class HomebrewProtocolTest {
         assertEquals(HomebrewPacket.MasterClosed, HomebrewProtocol.parse("MSTCL".toByteArray() + hex("01020304")))
         val voice = "DMRD".toByteArray() + ByteArray(51) { 0x5a }
         assertEquals(HomebrewPacket.Dmrd(voice), HomebrewProtocol.parse(voice))
+        val legacyVoice = "DMRD".toByteArray() + ByteArray(49) { 0x5a }
+        assertEquals(HomebrewPacket.Dmrd(legacyVoice + byteArrayOf(0, 0)), HomebrewProtocol.parse(legacyVoice))
         val malformed = listOf(ByteArray(0), "RPTAC".toByteArray(), "MSTPONG".toByteArray() + hex("010203"), "MSTPONG".toByteArray() + hex("0102030405"), "MSTNAK".toByteArray(), "MSTNAK".toByteArray() + hex("0102030405"), "MSTCL".toByteArray(), "MSTCL".toByteArray() + hex("0102030405"), "DMRD".toByteArray(), "DMRD".toByteArray() + ByteArray(50), "DMRD".toByteArray() + ByteArray(52), "UNKNOWN".toByteArray())
         malformed.forEach { assertTrue("Accepted malformed ${it.size}", runCatching { HomebrewProtocol.parse(it) }.isFailure) }
         assertTrue(runCatching { HomebrewProtocol.rptk(1, byteArrayOf(1, 2, 3), "x") }.isFailure)

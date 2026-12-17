@@ -6,7 +6,7 @@ import java.util.Locale
 data class HomebrewConfiguration(
     val essid: Long,
     val callsign: String,
-    val rxFrequency: Long = 438_800_000L,
+    val rxFrequency: Long = 433_800_000L,
     val txFrequency: Long = 438_800_000L,
     val txPower: Int = 1,
     val colorCode: Int = 1,
@@ -15,10 +15,10 @@ data class HomebrewConfiguration(
     val height: Int = 0,
     val location: String = "China",
     val description: String = "MMDVM",
-    val slots: String = "4",
+    val slots: String = "3",
     val url: String = "www.qrz.com",
-    val softwareId: String = "20250101",
-    val packageId: String = "MMDVM_MMDVM_HS_Hat",
+    val softwareId: String = "20250101_Pi-Star",
+    val packageId: String = "MMDVM_MMDVM_HS_Dual_Hat",
 )
 
 sealed interface HomebrewPacket {
@@ -87,6 +87,7 @@ object HomebrewProtocol {
         data.size == 10 && data.text(6) == "MSTNAK" -> HomebrewPacket.NegativeAcknowledgement
         data.size == 9 && data.text(5) == "MSTCL" -> HomebrewPacket.MasterClosed
         data.size == 55 && data.text(4) == "DMRD" -> HomebrewPacket.Dmrd(data)
+        data.size == 53 && data.text(4) == "DMRD" -> HomebrewPacket.Dmrd(data + byteArrayOf(0, 0))
         else -> throw IllegalArgumentException("Malformed Homebrew packet")
     }
 

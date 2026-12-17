@@ -436,7 +436,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 (if (slot == 1) dmrSlot1RxRecords else dmrSlot2RxRecords).append(samples)
                 val level = pcmLevel(samples)
                 if (level > 0f) update { it.copy(audioLevel = level) }
-            }
+            }.onFailure { android.util.Log.w("NRL", "DMR onSlotPcm failed", it) }
         }
         dmrSession.onRxStart = { source, slot, talkgroup ->
             runCatching {
@@ -452,7 +452,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     speaker
                 }
                 update { it.copy(activeSpeaker = label, audioLevel = 0.2f) }
-            }
+            }.onFailure { android.util.Log.w("NRL", "DMR onRxStart failed", it) }
         }
         dmrSession.onSlotRxEnd = { slot ->
             runCatching {

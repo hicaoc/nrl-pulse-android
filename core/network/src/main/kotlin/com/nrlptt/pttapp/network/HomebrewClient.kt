@@ -141,7 +141,9 @@ class HomebrewClient(
             is HomebrewTransportEvent.Received -> try {
                 process(HomebrewProtocol.parse(event.data), owner)
             } catch (error: Throwable) {
-                reconnect(error.message ?: "Malformed master packet")
+                if (mutableState.value != HomebrewConnectionState.CONNECTED) {
+                    reconnect(error.message ?: "Malformed master packet")
+                }
             }
             HomebrewTransportEvent.Closed -> reconnect("Master closed UDP transport")
             is HomebrewTransportEvent.Failed -> reconnect(event.reason)
