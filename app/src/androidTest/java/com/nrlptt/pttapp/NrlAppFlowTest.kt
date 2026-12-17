@@ -271,7 +271,7 @@ class NrlAppFlowTest {
         composeRule.onNodeWithText("导入 CSV").assertIsDisplayed()
         composeRule.onNodeWithText("保存并重新连接").performClick()
         assertEquals(com.nrlptt.pttapp.model.DmrNetworkType.BRANDMEISTER, state.value.dmr.networkType)
-        assertEquals("4601.master.brandmeister.network", state.value.dmr.server)
+        assertEquals("4602.master.brandmeister.network", state.value.dmr.server)
     }
 
     private fun setLocalizedContent(state: androidx.compose.runtime.MutableState<AppUiState>, language: String = "chinese") {

@@ -159,7 +159,7 @@ enum class DmrNetworkType(
     val hint: String,
 ) {
     NRL_DMR("nrl-dmr", "NRL-DMR", "dmr.nrlptt.com", 62031, "NRL DMR 爱好者网络"),
-    BRANDMEISTER("brandmeister", "BrandMeister", "4601.master.brandmeister.network", 62031, "全球最大 DMR 网络（需在 selfcare.brandmeister.network 注册）"),
+    BRANDMEISTER("brandmeister", "BrandMeister", "4602.master.brandmeister.network", 62031, "全球最大 DMR 网络（需在 selfcare.brandmeister.network 注册）"),
     FREEDMR("freedmr", "FreeDMR", "freedmr.cn", 62031, "BrandMeister 中国镜像，协议兼容"),
     TGIF("tgif", "TGIF", "tgif.network", 62031, "TGIF 北美爱好者网络"),
     HBLINK("hblink", "HBLink (自建)", "", 62031, "自建 HBLink 服务器，端口/密码自行约定"),
