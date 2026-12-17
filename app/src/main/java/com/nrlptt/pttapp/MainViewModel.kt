@@ -2581,8 +2581,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 essid = mappedEssid,
                 callsign = safeCallsign,
                 colorCode = safeColorCode,
-                location = "Android",
-                description = "NRL Android",
             ),
         )
     }

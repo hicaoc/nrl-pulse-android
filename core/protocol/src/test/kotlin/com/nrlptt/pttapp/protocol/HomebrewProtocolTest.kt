@@ -19,7 +19,7 @@ class HomebrewProtocolTest {
         assertEquals(302, packet.size)
         assertEquals("N0CALL  ", String(packet.copyOfRange(8, 16)))
         assertEquals("4460000004460000000101", String(packet.copyOfRange(16, 38)))
-        assertEquals("0.0000000.000000 000", String(packet.copyOfRange(38, 58)))
+        assertEquals("0.00000000.000000000", String(packet.copyOfRange(38, 58)))
         assertEquals("Testville           ", String(packet.copyOfRange(58, 78)))
         assertEquals("Test description   ", String(packet.copyOfRange(78, 97)))
         val truncated = HomebrewProtocol.rptc(configuration().copy(callsign = "ABCDEFGHIJK", location = "L".repeat(30), description = "D".repeat(30)))
@@ -33,11 +33,11 @@ class HomebrewProtocolTest {
             HomebrewConfiguration(essid = 4600552, callsign = "BH4RPN", latitude = -12.3456, longitude = -123.4567),
         )
         assertEquals(302, packet.size)
-        assertEquals("430000000430000000", String(packet.copyOfRange(16, 34)))
+        assertEquals("438800000438800000", String(packet.copyOfRange(16, 34)))
         assertEquals("-12.3456-123.4567", String(packet.copyOfRange(38, 55)))
-        assertTrue(String(packet.copyOfRange(98, 222)).trim().startsWith("https://"))
-        assertEquals("20250101_MMDVM", String(packet.copyOfRange(222, 262)).trim())
-        assertEquals("MMDVM_HS_Hat", String(packet.copyOfRange(262, 302)).trim())
+        assertEquals("www.qrz.com", String(packet.copyOfRange(98, 222)).trim())
+        assertEquals("20250101", String(packet.copyOfRange(222, 262)).trim())
+        assertEquals("MMDVM_MMDVM_HS_Hat", String(packet.copyOfRange(262, 302)).trim())
     }
 
     @Test fun essidMappingAndOverflowMatchReference() {

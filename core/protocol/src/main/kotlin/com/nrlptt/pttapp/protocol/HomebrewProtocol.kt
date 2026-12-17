@@ -6,19 +6,19 @@ import java.util.Locale
 data class HomebrewConfiguration(
     val essid: Long,
     val callsign: String,
-    val rxFrequency: Long = 430_000_000L,
-    val txFrequency: Long = 430_000_000L,
+    val rxFrequency: Long = 438_800_000L,
+    val txFrequency: Long = 438_800_000L,
     val txPower: Int = 1,
     val colorCode: Int = 1,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     val height: Int = 0,
-    val location: String = "Mobile",
-    val description: String = "NRL DMR",
+    val location: String = "China",
+    val description: String = "MMDVM",
     val slots: String = "4",
-    val url: String = "https://www.nrlptt.com",
-    val softwareId: String = "20250101_MMDVM",
-    val packageId: String = "MMDVM_HS_Hat",
+    val url: String = "www.qrz.com",
+    val softwareId: String = "20250101",
+    val packageId: String = "MMDVM_MMDVM_HS_Hat",
 )
 
 sealed interface HomebrewPacket {
@@ -104,8 +104,6 @@ object HomebrewProtocol {
         return source.copyOf(count).also { if (source.size < count) it.fill(0x20, source.size, count) }
     }
 
-    private fun decimal(value: Double, width: Int): String {
-        val formatted = String.format(Locale.US, "%f", value)
-        return formatted.take(width).padEnd(width, ' ')
-    }
+    private fun decimal(value: Double, width: Int): String =
+        String.format(Locale.US, "%0${width}f", value).take(width)
 }
