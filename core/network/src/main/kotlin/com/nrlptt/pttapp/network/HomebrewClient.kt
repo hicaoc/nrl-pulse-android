@@ -170,7 +170,14 @@ class HomebrewClient(
                 else -> Unit
             }
             HomebrewPacket.Pong -> Unit
-            HomebrewPacket.NegativeAcknowledgement -> reconnect(AUTHENTICATION_REJECTED_MESSAGE, reportError = true)
+            HomebrewPacket.NegativeAcknowledgement -> {
+                val message = if (mutableState.value == HomebrewConnectionState.CONFIGURING) {
+                    CONFIGURATION_REJECTED_MESSAGE
+                } else {
+                    AUTHENTICATION_REJECTED_MESSAGE
+                }
+                reconnect(message, reportError = true)
+            }
             HomebrewPacket.MasterClosed -> reconnect("Master closed connection")
             is HomebrewPacket.Dmrd -> if (mutableState.value == HomebrewConnectionState.CONNECTED && isCurrent(owner)) {
                 receivedFrames.tryEmit(OwnedFrame(packet.data.copyOf(), owner))
@@ -316,6 +323,7 @@ class HomebrewClient(
         const val DEFAULT_HANDSHAKE_TIMEOUT_MS = 10_000L
         const val HANDSHAKE_TIMEOUT_MESSAGE = "连接 DMR 服务器超时，请检查服务器地址或网络"
         const val AUTHENTICATION_REJECTED_MESSAGE = "服务器拒绝连接，请检查 DMR ID、ESSID 或热点密码"
+        const val CONFIGURATION_REJECTED_MESSAGE = "服务器拒绝配置参数（RPTC），请检查呼号、DMR ID 或频率配置"
     }
 }
 

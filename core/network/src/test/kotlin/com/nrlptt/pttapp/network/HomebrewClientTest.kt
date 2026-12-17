@@ -377,6 +377,24 @@ class HomebrewClientTest {
         assertTrue(transport.cancelled)
     }
 
+    @Test fun nakDuringConfiguringReportsConfigurationError() {
+        val factory = FakeFactory()
+        val client = client(factory, reconnectMs = 100, timeoutMs = 1000)
+        client.connect(config())
+        await { factory.transports.size == 1 }
+        val transport = factory.transports.single()
+        transport.emit(HomebrewTransportEvent.Ready)
+        await { transport.sent.size == 1 }
+        transport.receive("RPTACK".toByteArray() + byteArrayOf(1, 2, 3, 4))
+        await { transport.sent.size == 2 }
+        transport.receive("RPTACK".toByteArray())
+        await { client.state.value == HomebrewConnectionState.CONFIGURING && transport.sent.size == 3 }
+        transport.receive("MSTNAK".toByteArray() + byteArrayOf(1, 2, 3, 4))
+        await { client.state.value == HomebrewConnectionState.ERROR }
+        assertEquals(HomebrewClient.CONFIGURATION_REJECTED_MESSAGE, client.lastError.value)
+        assertTrue(transport.cancelled)
+    }
+
     @Test fun emptyHostFailsWithoutCreatingTransport() {
         val factory = FakeFactory()
         val client = client(factory)

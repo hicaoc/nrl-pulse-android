@@ -2573,12 +2573,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val mappedEssid = runCatching { HomebrewProtocol.essid(safeId, safeEssid) }.getOrDefault(safeId)
         val safePort = if (port in 1..65535) port else networkType.defaultPort
         val safeColorCode = colorCode.coerceIn(0, 15)
+        val safeCallsign = callsign.trim().uppercase()
         return HomebrewServerConfiguration(
-            host = server.trim(), port = safePort, essid = mappedEssid, password = password, callsign = callsign,
+            host = server.trim(), port = safePort, essid = mappedEssid, password = password, callsign = safeCallsign,
             colorCode = safeColorCode, options = bmOptions,
             protocol = HomebrewConfiguration(
-                essid = mappedEssid, callsign = callsign, colorCode = safeColorCode,
-                location = "Android", description = "NRL Android",
+                essid = mappedEssid,
+                callsign = safeCallsign,
+                colorCode = safeColorCode,
+                location = "Android",
+                description = "NRL Android",
             ),
         )
     }
