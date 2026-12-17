@@ -3,6 +3,7 @@ package com.nrlptt.pttapp.network
 import com.nrlptt.pttapp.protocol.NrlPacket
 import com.nrlptt.pttapp.protocol.NrlPacketType
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -64,19 +65,12 @@ class NrlSession(
             ++generation
         }
         mutableState.value = NrlSessionState(connection = NrlConnectionState.CONNECTING)
-        try {
-            udp.connect(normalizedHost, port, normalizedCallsign, ssid)
-        } catch (error: Throwable) {
-            if (synchronized(lock) { generation == current }) {
-                synchronized(lock) { activeEndpoint = null }
-                mutableState.value = NrlSessionState(connection = NrlConnectionState.ERROR)
-            }
-            throw error
-        }
         connectedJob?.cancel()
         packetsJob?.cancel()
         statsJob?.cancel()
-        connectedJob = scope.launch {
+        // Subscribe to SharedFlow/StateFlow synchronously before opening the UDP socket so early
+        // incoming packets cannot be dropped before packetsJob begins collecting.
+        connectedJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             udp.connected.collect { connected ->
                 if (synchronized(lock) { generation == current }) mutableState.value = mutableState.value.copy(
                     connection = if (connected) NrlConnectionState.CONNECTED
@@ -86,7 +80,7 @@ class NrlSession(
                 )
             }
         }
-        packetsJob = scope.launch {
+        packetsJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             udp.packets.collect { packet ->
                 if (synchronized(lock) { generation != current }) return@collect
                 mutableEvents.tryEmit(packet)
@@ -97,6 +91,17 @@ class NrlSession(
                 )
                 if (packet.type in voiceTypes) scheduleSpeakerTimeout(current, "${packet.displayCallsign}-${packet.displaySsid}")
             }
+        }
+        try {
+            udp.connect(normalizedHost, port, normalizedCallsign, ssid)
+        } catch (error: Throwable) {
+            connectedJob?.cancel()
+            packetsJob?.cancel()
+            if (synchronized(lock) { generation == current }) {
+                synchronized(lock) { activeEndpoint = null }
+                mutableState.value = NrlSessionState(connection = NrlConnectionState.ERROR)
+            }
+            throw error
         }
         statsJob = scope.launch {
             while (synchronized(lock) { generation == current }) {

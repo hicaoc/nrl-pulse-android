@@ -33,7 +33,10 @@ class CallsMonitorClientTest {
         val client = CallsMonitorClient(reconnectDelayMs = 20, pingIntervalMs = 30)
         try {
             client.connect(server.url("/").toString(), "token value")
-            awaitCondition(client, server) { client.state.value.connection == CallsMonitorConnection.CONNECTED }
+            awaitCondition(client, server) {
+                client.state.value.connection == CallsMonitorConnection.CONNECTED &&
+                    "public:1" in client.state.value.rooms
+            }
             assertEquals("/ws/calls?token=token%20value", server.takeRequest().path)
             assertEquals("N0CALL-2", client.state.value.rooms.getValue("public:1").speakerText)
             assertEquals(setOf("public:1"), client.state.value.subscriptions)
