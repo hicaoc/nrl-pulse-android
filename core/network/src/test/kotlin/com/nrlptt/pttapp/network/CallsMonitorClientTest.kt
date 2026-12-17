@@ -92,6 +92,53 @@ class CallsMonitorClientTest {
         }
     }
 
+    @Test fun unsubscribingLastRoomClearsSubscriptionsEvenWhenServerReturnsNullOrOmitted() = runTest {
+        val server = MockWebServer()
+        var socket: WebSocket? = null
+        val received = CopyOnWriteArrayList<String>()
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+                socket = webSocket
+                webSocket.send("{\"type\":\"snapshot\",\"rooms\":[{\"room_key\":\"public:1\",\"room_id\":1,\"room_name\":\"Public\",\"active\":false}],\"subscriptions\":[\"public:1\"]}")
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                received += text
+                val req = JSONObject(text)
+                if (req.optString("action") == "unsubscribe") {
+                    // Go backend serializes nil []string slice as null
+                    webSocket.send("{\"type\":\"subscriptions\",\"subscriptions\":null}")
+                }
+            }
+        }))
+        server.start()
+        val client = CallsMonitorClient(reconnectDelayMs = 20, pingIntervalMs = 10000)
+        try {
+            client.connect(server.url("/").toString(), null)
+            awaitCondition(client, server) {
+                client.state.value.connection == CallsMonitorConnection.CONNECTED &&
+                    client.state.value.subscriptions == setOf("public:1")
+            }
+            client.unsubscribe(listOf("public:1"))
+            awaitCondition(client, server) {
+                received.any { JSONObject(it).optString("action") == "unsubscribe" } &&
+                    client.state.value.subscriptions.isEmpty()
+            }
+            // Also verify omitted subscriptions field (omitempty) clears non-empty state
+            socket!!.send("{\"type\":\"subscriptions\",\"subscriptions\":[\"public:1\"]}")
+            awaitCondition(client, server) { client.state.value.subscriptions == setOf("public:1") }
+            socket!!.send("{\"type\":\"subscriptions\"}")
+            awaitCondition(client, server) { client.state.value.subscriptions.isEmpty() }
+            // And snapshot with null subscriptions
+            socket!!.send("{\"type\":\"subscriptions\",\"subscriptions\":[\"public:1\"]}")
+            awaitCondition(client, server) { client.state.value.subscriptions == setOf("public:1") }
+            socket!!.send("{\"type\":\"snapshot\",\"rooms\":[],\"subscriptions\":null}")
+            awaitCondition(client, server) { client.state.value.subscriptions.isEmpty() }
+        } finally {
+            client.close()
+            server.shutdown()
+        }
+    }
+
     private fun awaitCondition(client: CallsMonitorClient, server: MockWebServer, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 4000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(10)

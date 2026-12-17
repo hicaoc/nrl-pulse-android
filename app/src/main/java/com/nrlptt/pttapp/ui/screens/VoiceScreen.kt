@@ -592,6 +592,7 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                     state.currentRecords,
                     { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
                     playingRecordId = state.playingRecordId,
+                    dmrTalkgroups = state.dmr.favoriteTalkgroups,
                 )
                 Spacer(Modifier.height(8.dp))
             }

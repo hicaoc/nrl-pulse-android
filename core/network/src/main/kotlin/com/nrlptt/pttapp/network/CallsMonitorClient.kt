@@ -106,11 +106,16 @@ class CallsMonitorClient(
         sendAction("subscribe", roomKeys)
     }
     fun unsubscribe(roomKeys: List<String>) {
+        val removed = roomKeys.toSet()
         synchronized(lock) { roomKeys.forEach(desiredSubscriptions::remove) }
+        if (removed.isNotEmpty()) {
+            mutableState.update { it.copy(subscriptions = it.subscriptions - removed) }
+        }
         sendAction("unsubscribe", roomKeys)
     }
     fun setSubscriptions(roomKeys: List<String>) {
         synchronized(lock) { desiredSubscriptions.clear(); desiredSubscriptions += roomKeys }
+        mutableState.update { it.copy(subscriptions = roomKeys.toSet()) }
         sendAction("set_subscriptions", roomKeys)
     }
 
@@ -173,13 +178,17 @@ class CallsMonitorClient(
             when (json.optString("type")) {
                 "snapshot" -> {
                     parseRooms(json)?.let { rooms -> mutableState.update { it.copy(rooms = rooms) } }
-                    parseSubscriptions(json)?.let { subscriptions -> mutableState.update { it.copy(subscriptions = subscriptions) } }
+                    val subscriptions = parseSubscriptions(json, defaultEmpty = true) ?: emptySet()
+                    mutableState.update { it.copy(subscriptions = subscriptions) }
                 }
                 "rooms" -> parseRooms(json)?.let { rooms -> mutableState.update { it.copy(rooms = rooms) } }
                 "room_state" -> json.optJSONObject("room")?.let(::parseRoom)?.let { room ->
                     mutableState.update { it.copy(rooms = it.rooms + (room.roomKey to room)) }
                 }
-                "subscriptions" -> parseSubscriptions(json)?.let { subscriptions -> mutableState.update { it.copy(subscriptions = subscriptions) } }
+                "subscriptions" -> {
+                    val subscriptions = parseSubscriptions(json, defaultEmpty = true) ?: emptySet()
+                    mutableState.update { it.copy(subscriptions = subscriptions) }
+                }
                 "error" -> mutableErrors.tryEmit(json.optString("message", "Unknown monitor error"))
             }
         }
@@ -221,13 +230,17 @@ class CallsMonitorClient(
         scope.cancel()
     }
 
-    private fun parseSubscriptions(json: JSONObject): Set<String>? = json.optJSONArray("subscriptions")?.let { array ->
-        buildSet {
-            for (index in 0 until array.length()) {
-                val value = array.optString(index)
-                if (value.isNotEmpty()) add(value)
+    private fun parseSubscriptions(json: JSONObject, defaultEmpty: Boolean = false): Set<String>? {
+        val array = json.optJSONArray("subscriptions")
+        if (array != null) {
+            return buildSet {
+                for (index in 0 until array.length()) {
+                    val value = array.optString(index)
+                    if (value.isNotEmpty()) add(value)
+                }
             }
         }
+        return if (defaultEmpty || json.isNull("subscriptions")) emptySet() else null
     }
 
     private fun parseRooms(json: JSONObject): Map<String, CallsMonitorRoom>? = json.optJSONArray("rooms")?.let { array ->

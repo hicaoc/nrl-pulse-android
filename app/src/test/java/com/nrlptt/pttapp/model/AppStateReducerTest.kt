@@ -27,4 +27,18 @@ class AppStateReducerTest {
         assertEquals("CQ", result.messages.single().text)
         assertEquals(true, result.messages.single().isSelf)
     }
+
+    @Test
+    fun switchingNetworkOrDisconnectingClearsStaleStatusMessage() {
+        val connecting = AppStateReducer.reduce(AppUiState(selectedNetwork = NetworkMode.NRL), AppAction.Connect)
+        assertEquals("连接中", connecting.statusMessage)
+
+        val switched = AppStateReducer.selectNetwork(connecting, NetworkMode.DMR)
+        assertEquals("", switched.statusMessage)
+        assertEquals(ConnectionStatus.DISCONNECTED, switched.connectionStatus)
+
+        val disconnected = AppStateReducer.reduce(connecting, AppAction.Disconnect)
+        assertEquals("", disconnected.statusMessage)
+        assertEquals(ConnectionStatus.DISCONNECTED, disconnected.connectionStatus)
+    }
 }

@@ -93,6 +93,7 @@ import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.CallRecord
 import com.nrlptt.pttapp.model.ConnectionStatus
+import com.nrlptt.pttapp.model.DmrTalkgroup
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.VoiceStyle
 import com.nrlptt.pttapp.model.displayName
@@ -180,7 +181,11 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
         state.activeSpeaker != null -> "${state.activeSpeaker} 正在讲话..."
         else -> idleIdentity
     }
-    val connLabel = state.statusMessage.ifBlank { connectionText(state.connectionStatus) }
+    val connLabel = if (state.connectionStatus == ConnectionStatus.CONNECTED) {
+        connectionText(state.connectionStatus)
+    } else {
+        state.statusMessage.ifBlank { connectionText(state.connectionStatus) }
+    }
     val connDotColor = when {
         isActive -> Color.White
         state.connectionStatus == ConnectionStatus.CONNECTED -> NrlGreen
@@ -734,6 +739,7 @@ fun MiniHistoryCard(
     onPlay: (CallRecord) -> Unit,
     modifier: Modifier = Modifier,
     playingRecordId: String? = null,
+    dmrTalkgroups: List<DmrTalkgroup> = emptyList(),
 ) {
     NrlCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -749,12 +755,51 @@ fun MiniHistoryCard(
             } else {
                 Column(Modifier.fillMaxWidth()) {
                     records.sortedByDescending { it.startedAt }.take(20).forEach { record ->
-                        HistoryRow(record, onPlay, isPlaying = playingRecordId == record.id)
+                        HistoryRow(
+                            record = record,
+                            onPlay = onPlay,
+                            isPlaying = playingRecordId == record.id,
+                            dmrTalkgroups = dmrTalkgroups,
+                        )
                     }
                 }
             }
         }
     }
+}
+
+internal data class HistoryRecordPresentation(
+    val title: String,
+    val slotBadge: String?,
+    val talkgroupBadge: String?,
+    val secondaryDevice: String?,
+)
+
+internal fun formatHistoryRecord(
+    record: CallRecord,
+    dmrTalkgroups: List<DmrTalkgroup> = emptyList(),
+): HistoryRecordPresentation {
+    if (record.network == NetworkMode.DMR) {
+        val slotBadge = record.ssid.takeIf { it in 1..2 }?.let { "TS$it" }
+        val talkgroupBadge = record.groupId.takeIf { it > 0 }?.let { tgId ->
+            val matchedName = dmrTalkgroups.firstOrNull { it.id == tgId }?.name?.trim().orEmpty()
+            if (matchedName.isNotEmpty()) "TG$tgId $matchedName" else "TG$tgId"
+        }
+        val secondaryDevice = record.deviceName.trim()
+            .takeIf { it.isNotEmpty() && !it.equals(record.callsign.trim(), ignoreCase = true) }
+        return HistoryRecordPresentation(
+            title = record.callsign.ifBlank { record.dmrId.takeIf { it.isNotBlank() }?.let { "DMR $it" } ?: "DMR" },
+            slotBadge = slotBadge,
+            talkgroupBadge = talkgroupBadge,
+            secondaryDevice = secondaryDevice,
+        )
+    }
+    return HistoryRecordPresentation(
+        title = "${record.callsign}-${record.ssid}",
+        slotBadge = null,
+        talkgroupBadge = null,
+        secondaryDevice = record.deviceName.takeIf { it.isNotBlank() },
+    )
 }
 
 @Composable
@@ -766,7 +811,9 @@ fun HistoryRow(
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
+    dmrTalkgroups: List<DmrTalkgroup> = emptyList(),
 ) {
+    val display = formatHistoryRecord(record, dmrTalkgroups)
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         if (selectionMode) Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect?.invoke() })
         Box(Modifier.size(23.dp).clip(CircleShape).background(if (record.isSelf) NrlOrange else NrlGreen), contentAlignment = Alignment.Center) {
@@ -774,14 +821,56 @@ fun HistoryRow(
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${record.callsign}-${record.ssid}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                if (record.deviceName.isNotBlank()) {
-                    Text("  ${record.deviceName}", fontSize = 9.sp, color = NrlSecondary, modifier = Modifier.background(NrlElevated, RoundedCornerShape(4.dp)))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(display.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                display.slotBadge?.let { slot ->
+                    Text(
+                        slot,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = NrlTeal,
+                        modifier = Modifier
+                            .background(NrlTeal.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                display.talkgroupBadge?.let { tg ->
+                    Text(
+                        tg,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        color = NrlBlue,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .background(NrlBlue.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                if (record.network != NetworkMode.DMR) {
+                    display.secondaryDevice?.let { device ->
+                        Text(
+                            device,
+                            fontSize = 9.sp,
+                            color = NrlSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .background(NrlElevated, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
             Text("${record.codec} · ${formatDuration(record.durationSeconds)} · ${formatDate(record.startedAt)}", fontSize = 10.sp, color = NrlSecondary, fontFamily = FontFamily.Monospace)
-            if (record.qth.isNotBlank()) Text(record.qth, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val detailLine = if (record.network == NetworkMode.DMR) {
+                listOfNotNull(display.secondaryDevice, record.qth.takeIf { it.isNotBlank() }).joinToString(" · ")
+            } else {
+                record.qth
+            }
+            if (detailLine.isNotBlank()) Text(detailLine, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             record.transcript?.takeIf(String::isNotBlank)?.let { Text(it, fontSize = 12.sp, color = NrlSecondary) }
         }
         if (onTranscribe != null) TextButton(onClick = { onTranscribe(record) }) { Text(stringResource(R.string.s_ef70d93c3ee7fa69)) }

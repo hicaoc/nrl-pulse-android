@@ -451,7 +451,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     speaker
                 }
-                update { it.copy(activeSpeaker = label, audioLevel = 0.2f) }
+                update {
+                    val syncedConnected = it.selectedNetwork == NetworkMode.DMR &&
+                        homebrew.state.value == HomebrewConnectionState.CONNECTED
+                    it.copy(
+                        activeSpeaker = label,
+                        audioLevel = 0.2f,
+                        connectionStatus = if (syncedConnected) ConnectionStatus.CONNECTED else it.connectionStatus,
+                        statusMessage = if (syncedConnected || it.connectionStatus == ConnectionStatus.CONNECTED) "" else it.statusMessage,
+                    )
+                }
             }.onFailure { android.util.Log.w("NRL", "DMR onRxStart failed", it) }
         }
         dmrSession.onSlotRxEnd = { slot ->
@@ -533,9 +542,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         saveDmrRecord(dmrRecords.finish())
                         update { it.copy(isTransmitting = false, audioLevel = 0f) }
                     }
+                    val statusText = when (status) {
+                        HomebrewConnectionState.RECONNECTING -> "重连中"
+                        else -> ""
+                    }
                     update {
                         it.copy(
                             connectionStatus = mapped,
+                            statusMessage = statusText,
                             errorMessage = if (status == HomebrewConnectionState.ERROR) homebrew.lastError.value else it.errorMessage,
                         )
                     }
@@ -2601,7 +2615,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             startSessionForegroundService()
         } catch (error: Throwable) {
             android.util.Log.e("NRL", "DMR connect failed", error)
-            update { it.copy(connectionStatus = ConnectionStatus.ERROR) }
+            update { it.copy(connectionStatus = ConnectionStatus.ERROR, statusMessage = "") }
             showError("DMR 连接失败：${error.message ?: error.javaClass.simpleName}")
         }
     }
@@ -2654,7 +2668,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             NetworkMode.DMR -> {
                 if (current.dmr.isConfigured) connectDmr(current.dmr)
-                else update { it.copy(connectionStatus = ConnectionStatus.DISCONNECTED) }
+                else update { it.copy(connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
             }
             NetworkMode.FMO -> connectFmo()
         }
@@ -2702,7 +2716,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrSession.disconnect()
         closeFmoRuntime()
         runCatching { getApplication<Application>().stopService(Intent(getApplication(), PttSessionService::class.java)) }
-        update { it.copy(isTransmitting = false, activeSpeaker = null, audioLevel = 0f, connectionStatus = ConnectionStatus.DISCONNECTED, roomJoinedAt = null, speakerLevels = emptyList()) }
+        update { it.copy(isTransmitting = false, activeSpeaker = null, audioLevel = 0f, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", roomJoinedAt = null, speakerLevels = emptyList()) }
     }
 
     private fun aprsStateLabel(state: AprsConnectionState): String = when (state) {
@@ -3195,6 +3209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         update {
                             it.copy(
                                 connectionStatus = mapped,
+                                statusMessage = "",
                                 fmoMqttState = mqttLabel,
                                 fmoMqttDetail = detail,
                             )
@@ -3264,6 +3279,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             update {
                 it.copy(
                     connectionStatus = if (it.selectedNetwork == NetworkMode.FMO) ConnectionStatus.ERROR else it.connectionStatus,
+                    statusMessage = if (it.selectedNetwork == NetworkMode.FMO) "" else it.statusMessage,
                     fmoMqttState = "连接失败",
                     fmoMqttDetail = error.message ?: "FMO 配置无效",
                 )

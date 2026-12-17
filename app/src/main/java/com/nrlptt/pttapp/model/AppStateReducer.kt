@@ -149,6 +149,7 @@ object AppStateReducer {
             fmoActiveSpeakerUid = null,
             fmoActiveSpeakerCodec = "",
             connectionStatus = ConnectionStatus.DISCONNECTED,
+            statusMessage = "",
             roomJoinedAt = null,
             speakerLevels = emptyList(),
         )
@@ -192,7 +193,7 @@ object AppStateReducer {
         is AppAction.TranscribeRecord, is AppAction.ReportRecord -> state
         is AppAction.SetSpeakerVolume -> state.copy(speakerVolume = action.value.coerceIn(0f, 1f))
         is AppAction.SetMicrophoneVolume -> state.copy(microphoneVolume = action.value.coerceIn(0f, 1f))
-        is AppAction.SelectServer -> state.copy(selectedServer = action.server, currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED, isTransmitting = false, activeSpeaker = null, playingRecordId = null)
+        is AppAction.SelectServer -> state.copy(selectedServer = action.server, currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", isTransmitting = false, activeSpeaker = null, playingRecordId = null)
         is AppAction.AddServer -> state.copy(servers = (state.servers.filterNot { it.id == action.server.id } + action.server).sortedBy { it.name })
         is AppAction.UpdateServer -> {
             val selected = state.selectedServer.id == action.originalId
@@ -249,16 +250,16 @@ object AppStateReducer {
         is AppAction.AdminMutate, is AppAction.ChangeProfilePassword -> state
         is AppAction.UpdateProfile -> state.copy(callsign = action.callsign.uppercase(), ssid = action.ssid.coerceIn(1, 255), dmrIdentity = action.dmrId, mdcIdentity = action.mdcId)
         is AppAction.GuestLogin -> state.copy(callsign = action.callsign.uppercase(), ssid = action.ssid.coerceIn(1, 255), isGuestMode = true, isLoggedIn = false, isAdmin = false)
-        AppAction.Logout -> state.copy(isLoggedIn = false, isAdmin = false, isGuestMode = false, username = "", currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED, selectedTab = AppTab.VOICE)
+        AppAction.Logout -> state.copy(isLoggedIn = false, isAdmin = false, isGuestMode = false, username = "", currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", selectedTab = AppTab.VOICE)
         is AppAction.LogoutServer -> if (state.selectedServer.id == action.server.id) {
-            state.copy(isLoggedIn = false, isAdmin = false, isGuestMode = false, username = "", currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED)
+            state.copy(isLoggedIn = false, isAdmin = false, isGuestMode = false, username = "", currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "")
         } else state
         AppAction.Connect -> state.copy(connectionStatus = ConnectionStatus.CONNECTING, statusMessage = "连接中")
         AppAction.RefreshServers -> state.copy(isLoadingServers = true)
         AppAction.RefreshGroups -> state.copy(isLoadingGroups = true)
         AppAction.ToggleGroupSort -> state.copy(groupSortMode = if (state.groupSortMode == GroupSortMode.BY_ID) GroupSortMode.RECENT_ACTIVE else GroupSortMode.BY_ID)
         is AppAction.LoadGroupDetail, is AppAction.ToggleMonitorRoom, is AppAction.JoinDeviceToGroup -> state
-        AppAction.Disconnect -> state.copy(connectionStatus = ConnectionStatus.DISCONNECTED, isTransmitting = false, activeSpeaker = null)
+        AppAction.Disconnect -> state.copy(connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", isTransmitting = false, activeSpeaker = null)
         is AppAction.SetDmrConfiguration -> state.copy(dmr = action.configuration)
         is AppAction.SetDmrSlot -> state.copy(dmr = state.dmr.withSlot(action.slot))
         AppAction.ToggleDmrDualSlot -> state.copy(dmr = state.dmr.copy(dualSlotMonitor = !state.dmr.dualSlotMonitor))
