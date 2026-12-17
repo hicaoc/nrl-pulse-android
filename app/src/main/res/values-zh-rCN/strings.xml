@@ -1489,6 +1489,8 @@ NRL21 协议 © BH4RPN</string>
     <string name="permission_local_network_rationale">发现和控制您的 ESP32/NRL 设备。</string>
     <string name="permission_phone">电话状态</string>
     <string name="permission_phone_rationale">来电时停止 PTT，不读取电话号码。</string>
+    <string name="permission_battery">后台无限制运行（电池优化）</string>
+    <string name="permission_battery_rationale">允许应用忽略系统电池优化，防止息屏待机后断网或后台无声。</string>
     <string name="permission_granted">已授权</string>
     <string name="permission_allow">去授权</string>
     <string name="permission_open_settings">打开设置</string>

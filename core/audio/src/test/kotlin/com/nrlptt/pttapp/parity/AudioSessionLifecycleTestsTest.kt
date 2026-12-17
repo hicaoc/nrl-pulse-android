@@ -117,4 +117,50 @@ class DMRAudioLifecycleTestsTest {
     @Test fun inactiveDmrDoesNotRestartAudio() {
         assertEquals(DmrForegroundAudioAction.NONE, DmrAudioLifecycleState().foregroundAction(false))
     }
+
+    @Test fun managedAudioEngineReportsHealthRecoversAndInjectsInaudibleKeepAliveDither() {
+        var healthy = true
+        var recoverCalls = 0
+        val written = java.util.concurrent.CopyOnWriteArrayList<ShortArray>()
+        val latch = java.util.concurrent.CountDownLatch(2)
+        val fakePlayer = object : com.nrlptt.pttapp.audio.PcmPlayer {
+            override val isHealthy: Boolean get() = healthy
+            override fun start() {}
+            override fun write(samples: ShortArray) {
+                written += samples.copyOf()
+                latch.countDown()
+                Thread.sleep(5)
+            }
+            override fun recover() {
+                recoverCalls++
+                healthy = true
+            }
+            override fun stop() {}
+            override fun close() {}
+        }
+        val fakeRecorder = object : com.nrlptt.pttapp.audio.PcmRecorder {
+            override val audioSessionId: Int = 0
+            override fun start() {}
+            override fun read(output: ShortArray): Int = 0
+            override fun stop() {}
+            override fun close() {}
+        }
+        val engine = com.nrlptt.pttapp.audio.ManagedAudioEngine(
+            recorderFactory = { fakeRecorder },
+            playerFactory = { fakePlayer },
+        )
+        engine.silentKeepAliveDither = true
+        engine.start()
+        assertTrue(latch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(engine.isPlaybackHealthy())
+        // First two silent frames alternate +1 / -1 LSB (zero DC offset) to prevent HAL auto-suspend
+        assertEquals(1.toShort(), written[0][0])
+        assertEquals((-1).toShort(), written[1][0])
+        healthy = false
+        assertFalse(engine.isPlaybackHealthy())
+        engine.recoverPlayback()
+        assertEquals(1, recoverCalls)
+        assertTrue(engine.isPlaybackHealthy())
+        engine.close()
+    }
 }

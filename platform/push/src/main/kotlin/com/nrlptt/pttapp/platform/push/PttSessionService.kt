@@ -1,5 +1,6 @@
 package com.nrlptt.pttapp.platform.push
 
+import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,8 +14,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
@@ -27,6 +30,9 @@ class PttSessionService : Service() {
     private var focusRequest: android.media.AudioFocusRequest? = null
     private var hasFocus = false
     private var isForeground = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var keepAliveRequested = true
     private var telephony: TelephonyManager? = null
     private var phoneListener: PhoneStateListener? = null
     private val incomingCalls = IncomingCallController(onStop = { dispatchSystemPtt(this, false) })
@@ -80,6 +86,7 @@ class PttSessionService : Service() {
             ACTION_STOP -> {
                 dispatchSystemPtt(this, false)
                 abandonAudioFocus()
+                releaseKeepAliveLocks()
                 if (isForeground) {
                     runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                     isForeground = false
@@ -92,12 +99,18 @@ class PttSessionService : Service() {
             ACTION_MEDIA_BUTTON -> mediaGate.onKey(intent.getBooleanExtra(EXTRA_KEY_DOWN, false),
                 intent.getLongExtra(EXTRA_EVENT_TIME, Long.MIN_VALUE), intent.getIntExtra(EXTRA_REPEAT_COUNT, 0))
         }
+        if (intent != null && intent.hasExtra(EXTRA_KEEP_ALIVE)) {
+            keepAliveRequested = intent.getBooleanExtra(EXTRA_KEEP_ALIVE, true)
+        }
         if (!showNotification()) {
+            releaseKeepAliveLocks()
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        if (keepAliveRequested) acquireKeepAliveLocks() else releaseKeepAliveLocks()
         if (intent == null) SessionRestoreBus.requests.tryEmit(null)
-        return if (SnapshotStore(this).load().connection.name == "CONNECTED") START_STICKY else START_NOT_STICKY
+        val connectionName = SnapshotStore(this).load().connection.name
+        return if (connectionName == "CONNECTED" || connectionName == "CONNECTING") START_STICKY else START_NOT_STICKY
     }
 
     private fun showNotification(): Boolean {
@@ -194,9 +207,53 @@ class PttSessionService : Service() {
         hasFocus = false
     }
 
+    @SuppressLint("WakelockTimeout")
+    private fun acquireKeepAliveLocks() {
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(PowerManager::class.java)
+                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nrlptt:ptt-session")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire()
+            }
+        }
+        runCatching {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(mode, "nrlptt:wifi-session")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        }
+    }
+
+    private fun releaseKeepAliveLocks() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        }
+        wifiLock = null
+    }
+
     override fun onDestroy() {
         mediaGate.cancel()
         abandonAudioFocus()
+        releaseKeepAliveLocks()
         @Suppress("DEPRECATION") phoneListener?.let { telephony?.listen(it, PhoneStateListener.LISTEN_NONE) }
         runCatching { unregisterReceiver(disconnectReceiver) }
         super.onDestroy()
@@ -213,6 +270,7 @@ class PttSessionService : Service() {
         const val EXTRA_KEY_DOWN = "keyDown"
         const val EXTRA_EVENT_TIME = "eventTime"
         const val EXTRA_REPEAT_COUNT = "repeatCount"
+        const val EXTRA_KEEP_ALIVE = "keepAlive"
     }
 }
 

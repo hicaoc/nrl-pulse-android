@@ -139,8 +139,49 @@ private class AndroidPcmPlayer(
     private var closed = false
     private var playing = false
     private var inWrite = false
+    private var writeStartedAtMs = 0L
+    private var lastWriteCompletedAtMs = 0L
+    private var lastHeadPosition = 0
+    private var lastHeadAdvanceAtMs = 0L
     private var currentTarget: OutputRoutingTarget = initialTarget
     private var track: AudioTrack = createTrack(initialTarget)
+
+    override val isHealthy: Boolean
+        get() = synchronized(lock) {
+            if (closed || !playing) return@synchronized true
+            if (track.state != AudioTrack.STATE_INITIALIZED || track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                return@synchronized false
+            }
+            val now = System.currentTimeMillis()
+            if (inWrite && writeStartedAtMs > 0L && now - writeStartedAtMs > STALL_TIMEOUT_MS) {
+                return@synchronized false
+            }
+            val head = runCatching { track.playbackHeadPosition }.getOrDefault(lastHeadPosition)
+            if (head != lastHeadPosition) {
+                lastHeadPosition = head
+                lastHeadAdvanceAtMs = now
+                return@synchronized true
+            }
+            if (lastWriteCompletedAtMs > 0L &&
+                now - lastWriteCompletedAtMs < 2_000L &&
+                lastHeadAdvanceAtMs > 0L &&
+                now - lastHeadAdvanceAtMs > STALL_TIMEOUT_MS
+            ) {
+                return@synchronized false
+            }
+            true
+        }
+
+    override fun recover() {
+        synchronized(lock) {
+            if (closed || !playing) return
+            val now = System.currentTimeMillis()
+            lastHeadPosition = 0
+            lastHeadAdvanceAtMs = now
+            writeStartedAtMs = 0L
+            swapTrackLocked(currentTarget)
+        }
+    }
 
     private fun createTrack(target: OutputRoutingTarget): AudioTrack {
         val minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -219,6 +260,10 @@ private class AndroidPcmPlayer(
         synchronized(lock) {
             if (closed) return
             playing = true
+            val now = System.currentTimeMillis()
+            lastHeadPosition = 0
+            lastHeadAdvanceAtMs = now
+            writeStartedAtMs = 0L
             if (track.state != AudioTrack.STATE_INITIALIZED) {
                 swapTrackLocked(currentTarget)
             }
@@ -240,6 +285,7 @@ private class AndroidPcmPlayer(
                     runCatching { track.play() }
                 }
                 inWrite = true
+                writeStartedAtMs = System.currentTimeMillis()
                 track
             }
             val count = try {
@@ -247,7 +293,19 @@ private class AndroidPcmPlayer(
                     current.write(samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING)
                 }.getOrDefault(AudioTrack.ERROR_DEAD_OBJECT)
             } finally {
-                synchronized(lock) { inWrite = false }
+                val finishedAt = System.currentTimeMillis()
+                synchronized(lock) {
+                    inWrite = false
+                    writeStartedAtMs = 0L
+                    if (isTrackActiveLocked(current)) {
+                        lastWriteCompletedAtMs = finishedAt
+                        val head = runCatching { current.playbackHeadPosition }.getOrDefault(lastHeadPosition)
+                        if (head != lastHeadPosition || lastHeadAdvanceAtMs == 0L) {
+                            lastHeadPosition = head
+                            lastHeadAdvanceAtMs = finishedAt
+                        }
+                    }
+                }
             }
             // Safe point: playback thread is no longer inside any retired track's write().
             drainRetiredTracks()
@@ -321,5 +379,12 @@ private class AndroidPcmPlayer(
             }
         }
         toRelease.forEach { runCatching { it.release() } }
+    }
+
+    private fun isTrackActiveLocked(current: AudioTrack): Boolean =
+        !closed && track === current && current.state == AudioTrack.STATE_INITIALIZED
+
+    companion object {
+        private const val STALL_TIMEOUT_MS = 3_500L
     }
 }

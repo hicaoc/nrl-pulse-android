@@ -1,11 +1,13 @@
 package com.nrlptt.pttapp.ui.screens
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,5 +88,56 @@ fun PermissionSettingsScreen() {
                     }
                 })
         }
+        val ignoringBatteryOptimizations = remember(revision) {
+            runCatching {
+                context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+            }.getOrDefault(false)
+        }
+        SettingsRow(
+            icon = Icons.Rounded.Security,
+            color = com.nrlptt.pttapp.ui.theme.NrlGreen,
+            title = stringResource(R.string.permission_battery),
+            subtitle = stringResource(R.string.permission_battery_rationale),
+            trailing = {
+                Text(
+                    stringResource(
+                        if (ignoringBatteryOptimizations) R.string.permission_granted else R.string.permission_allow,
+                    ),
+                )
+            },
+            onClick = if (ignoringBatteryOptimizations) null else {
+                { requestIgnoreBatteryOptimizations(context) }
+            },
+        )
+    }
+}
+
+@SuppressLint("BatteryLife")
+private fun requestIgnoreBatteryOptimizations(context: android.content.Context) {
+    val openedDirect = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+        true
+    }.getOrDefault(false)
+    if (openedDirect) return
+    val openedList = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+        true
+    }.getOrDefault(false)
+    if (openedList) return
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
     }
 }

@@ -2596,6 +2596,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dmrSession.configureSlots(
                 configuration.slot, configuration.slot1Talkgroup.toLong(), configuration.slot2Talkgroup.toLong(), configuration.dualSlotMonitor,
             )
+            startSessionForegroundService()
         } catch (error: Throwable) {
             android.util.Log.e("NRL", "DMR connect failed", error)
             update { it.copy(connectionStatus = ConnectionStatus.ERROR) }
@@ -2638,9 +2639,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             monitor.connect(current.selectedServer.apiUrl, if (current.isGuestMode) null else api.token)
                             monitor.setSubscriptions(emptyList())
                             if (current.currentGroup?.isSfu == true) sfuMixer.start()
-                            runCatching {
-                                ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java))
-                            }
+                            startSessionForegroundService()
                         } catch (error: kotlinx.coroutines.CancellationException) {
                             if (!reuseSocket) nrlSession.disconnect()
                             throw error
@@ -2669,8 +2668,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stopRecordPlayback()
         idleRelease?.close()
         idleRelease = null
-        backgroundKeepAlive?.stop()
+        backgroundKeepAlive?.close()
         backgroundKeepAlive = null
+        runCatching { (getApplication<Application>() as NrlApplication).audioEngine.silentKeepAliveDither = false }
         pttRequestGeneration++
         wearTxJob?.cancel()
         wearBridge.sendStop()
@@ -3188,6 +3188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             fmoServerDirectory.snapshot().firstOrNull { it.id == server.id }?.let {
                                 fmoProbeCoordinator.markConnectable(it)
                             }
+                            startSessionForegroundService()
                         }
                         update {
                             it.copy(
@@ -4316,6 +4317,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scheduleBackgroundIdleRelease()
     }
 
+    private fun startSessionForegroundService(action: String? = null) {
+        val app = getApplication<Application>() as NrlApplication
+        val intent = Intent(app, PttSessionService::class.java).apply {
+            if (action != null) this.action = action
+            putExtra(PttSessionService.EXTRA_KEEP_ALIVE, app.audioSettings.isKeepAliveEnabled())
+        }
+        runCatching { ContextCompat.startForegroundService(app, intent) }
+    }
+
     fun onAppBackground() {
         if (isShutdown) return
         isAppInBackground = true
@@ -4324,16 +4334,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrLifecycle.enterBackground()
         if (current.selectedNetwork == NetworkMode.DMR && current.isTransmitting) finishDmrTransmission()
         if (current.selectedNetwork == NetworkMode.FMO && current.isTransmitting) finishFmoTransmission()
-        if (current.selectedNetwork != NetworkMode.NRL || current.connectionStatus == ConnectionStatus.DISCONNECTED) {
+        val app = getApplication<Application>() as NrlApplication
+        if (current.connectionStatus == ConnectionStatus.DISCONNECTED) {
             backgroundCoordinator.foreground()
+            app.audioEngine.silentKeepAliveDither = false
+            backgroundKeepAlive?.close()
+            backgroundKeepAlive = null
             return
         }
-        backgroundCoordinator.background()
-        val app = getApplication<Application>() as NrlApplication
         if (app.audioSettings.isKeepAliveEnabled()) {
-            backgroundKeepAlive?.stop()
-            backgroundKeepAlive = BackgroundKeepAlive(app.audioEngine).also { it.start() }
-        } else scheduleBackgroundIdleRelease()
+            // Keep-alive explicitly opted in: do not force-disconnect after 6h of quiet standby.
+            backgroundCoordinator.foreground()
+            app.audioEngine.silentKeepAliveDither = true
+            backgroundKeepAlive?.close()
+            backgroundKeepAlive = BackgroundKeepAlive(
+                engine = app.audioEngine,
+                isPlaybackHealthy = { app.audioEngine.isPlaybackHealthy() },
+                onEngineStalled = {
+                    android.util.Log.w("NRL", "Background audio playback stalled; recovering AudioTrack and route")
+                    runCatching { app.audioRoutes.ensureApplied() }
+                    runCatching { app.audioEngine.recoverPlayback() }
+                },
+            ).also { it.start() }
+        } else {
+            app.audioEngine.silentKeepAliveDither = false
+            if (current.selectedNetwork == NetworkMode.NRL) backgroundCoordinator.background()
+            scheduleBackgroundIdleRelease()
+        }
     }
 
     fun onAppForeground() {
@@ -4342,15 +4369,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         hyteraPdc.setAppForeground(true)
         backgroundCoordinator.foreground()
         idleRelease?.cancel()
-        backgroundKeepAlive?.stop()
+        backgroundKeepAlive?.close()
         backgroundKeepAlive = null
         val current = _state.value
         val app = getApplication<Application>() as NrlApplication
+        app.audioEngine.silentKeepAliveDither = false
+        runCatching { app.audioRoutes.ensureApplied() }
         val dmrForegroundAction = dmrLifecycle.foregroundAction(app.audioEngine.isRunning)
-        val nrlNeedsRestart = current.selectedNetwork == NetworkMode.NRL && current.connectionStatus != ConnectionStatus.DISCONNECTED
-        if ((nrlNeedsRestart || dmrForegroundAction == DmrForegroundAction.RESTART_PLAYBACK) && !app.audioEngine.isRunning) {
-            runCatching { app.audioEngine.start() }
-                .onFailure { android.util.Log.w("NRL", "AudioEngine restart on foreground failed", it) }
+        val isActiveNetwork = current.connectionStatus != ConnectionStatus.DISCONNECTED
+        if ((isActiveNetwork || dmrForegroundAction == DmrForegroundAction.RESTART_PLAYBACK)) {
+            if (!app.audioEngine.isRunning) {
+                runCatching { app.audioEngine.start() }
+                    .onFailure { android.util.Log.w("NRL", "AudioEngine restart on foreground failed", it) }
+            } else if (!app.audioEngine.isPlaybackHealthy()) {
+                runCatching { app.audioEngine.recoverPlayback() }
+            }
+            startSessionForegroundService(PttSessionService.ACTION_REFRESH)
         }
         if (current.isLoggedIn && !current.isGuestMode) refreshGroups()
         if (current.selectedNetwork == NetworkMode.NRL && (current.isLoggedIn || current.isGuestMode)) {
@@ -4472,8 +4506,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { NrlWidgetReceiver.refresh(getApplication()) }
             runCatching { wearBridge.publish(snapshot) }
             if (state.connectionStatus == ConnectionStatus.CONNECTED) {
+                val app = getApplication<Application>() as NrlApplication
                 runCatching {
-                    getApplication<Application>().startService(Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH))
+                    app.startService(
+                        Intent(app, PttSessionService::class.java)
+                            .setAction(PttSessionService.ACTION_REFRESH)
+                            .putExtra(PttSessionService.EXTRA_KEEP_ALIVE, app.audioSettings.isKeepAliveEnabled()),
+                    )
                 }
             }
         }
@@ -4495,7 +4534,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         backgroundCoordinator.close()
         stopRecordPlayback()
         idleRelease?.close()
-        backgroundKeepAlive?.stop()
+        backgroundKeepAlive?.close()
+        backgroundKeepAlive = null
+        runCatching { (getApplication<Application>() as NrlApplication).audioEngine.silentKeepAliveDither = false }
         saveDmrRecord(dmrRecords.finish())
         saveDmrRecord(dmrSlot1RxRecords.finish())
         saveDmrRecord(dmrSlot2RxRecords.finish())

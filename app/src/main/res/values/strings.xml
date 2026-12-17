@@ -1489,6 +1489,8 @@ Longitude %2$.5f</string>
     <string name="permission_local_network_rationale">Discovers and controls your ESP32/NRL devices.</string>
     <string name="permission_phone">Phone state</string>
     <string name="permission_phone_rationale">Stops PTT for calls; phone numbers are not read.</string>
+    <string name="permission_battery">Unrestricted background (Battery)</string>
+    <string name="permission_battery_rationale">Ignore battery optimizations to prevent standby disconnects and silent audio.</string>
     <string name="permission_granted">Granted</string>
     <string name="permission_allow">Allow</string>
     <string name="permission_open_settings">Open settings</string>

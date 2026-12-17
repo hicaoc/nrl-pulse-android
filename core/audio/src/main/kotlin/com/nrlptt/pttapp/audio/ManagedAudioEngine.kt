@@ -15,8 +15,10 @@ interface PcmRecorder : AutoCloseable {
 }
 
 interface PcmPlayer : AutoCloseable {
+    val isHealthy: Boolean get() = true
     fun start()
     fun write(samples: ShortArray)
+    fun recover() {}
     fun stop()
     override fun close()
 }
@@ -41,10 +43,24 @@ open class ManagedAudioEngine(
     private var captureLevel: ((Float) -> Unit)? = null
     private var softwareAgc: AudioAgc? = null
     @Volatile private var closed = false
+    @Volatile var silentKeepAliveDither = false
     @Volatile final override var isTransmitting = false
         private set
     val captureRate: Int get() = captureSampleRate
     override val isRunning: Boolean get() = sessionState.isRunning
+
+    fun isPlaybackHealthy(): Boolean = synchronized(lock) {
+        sessionState.isRunning && !closed && (player?.isHealthy == true)
+    }
+
+    fun recoverPlayback() {
+        val active = synchronized(lock) { if (closed) null else player }
+        if (active != null) {
+            runCatching { active.recover() }
+        } else if (!closed) {
+            runCatching { start() }
+        }
+    }
 
     fun setCaptureSampleRate(rate: Int) {
         require(rate in listOf(8000, 16000, 48000))
@@ -86,12 +102,22 @@ open class ManagedAudioEngine(
                 elevateAudioThreadPriority()
                 val samples = FloatArray(960)
                 val pcm = ShortArray(960)
+                var ditherToggle = false
                 while (sessionState.isRunning && !closed && synchronized(lock) { player === activePlayer }) {
                     mixer.mixInto(samples)
+                    var hasSignal = false
                     for (index in samples.indices) {
                         val value = samples[index]
                         val clamped = if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
-                        pcm[index] = (clamped * 32767f).roundToInt().toShort()
+                        val converted = (clamped * 32767f).roundToInt().toShort()
+                        if (converted != 0.toShort()) hasSignal = true
+                        pcm[index] = converted
+                    }
+                    if (!hasSignal && silentKeepAliveDither) {
+                        // Inaudible +/-1 LSB zero-DC dither (-90.3 dBFS) prevents Android AudioFlinger
+                        // from auto-suspending a pure-zero AudioTrack during background keep-alive.
+                        ditherToggle = !ditherToggle
+                        pcm[0] = if (ditherToggle) 1 else -1
                     }
                     runCatching { activePlayer.write(pcm) }.onFailure {
                         if (sessionState.isRunning && synchronized(lock) { player === activePlayer }) onError(it)
