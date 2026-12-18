@@ -1478,7 +1478,7 @@ Longitude %2$.5f</string>
     <string name="admin_registration_image">Registration attachment</string>
     <string name="admin_image_error">Image could not be loaded</string>
     <string name="permission_microphone">Microphone</string>
-    <string name="permission_microphone_rationale">Required for PTT voice and headset transmission.</string>
+    <string name="permission_microphone_rationale">Required for PTT voice and headset transmission; allow background/always microphone access in system settings for screen-off PTT.</string>
     <string name="permission_location">Location</string>
     <string name="permission_location_rationale">Used only for sharing, tracks and APRS beacons.</string>
     <string name="permission_notifications">Notifications</string>

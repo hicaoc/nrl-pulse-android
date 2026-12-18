@@ -67,47 +67,90 @@ class AndroidAudioEngine private constructor(
 }
 
 @SuppressLint("MissingPermission")
-private class AndroidPcmRecorder(context: Context, sampleRate: Int) : PcmRecorder {
+private class AndroidPcmRecorder(
+    private val context: Context,
+    private val targetSampleRate: Int,
+) : PcmRecorder {
+    private data class CaptureCandidate(val audioSource: Int, val sampleRate: Int)
+
     private val effects = mutableListOf<AudioEffect>()
-    private val record: AudioRecord
-    override val audioSessionId: Int
-    override val needsSoftwareAgc: Boolean
+    private val candidates: List<CaptureCandidate>
+    private var activeIndex = -1
+    private var captureRate = targetSampleRate
+    private var record: AudioRecord
+    private var rawScratch = ShortArray(0)
+    override var audioSessionId: Int
+        private set
+    override var needsSoftwareAgc: Boolean
+        private set
 
     init {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("RECORD_AUDIO permission is required")
         }
+        val rates = listOf(targetSampleRate, 16_000, 48_000, 44_100).distinct()
+        val sources = listOf(
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.DEFAULT,
+        )
+        candidates = buildList {
+            for (rate in rates) {
+                for (source in sources) {
+                    add(CaptureCandidate(source, rate))
+                }
+            }
+        }
+        val (index, created) = openFirstInitialized(fromIndex = 0)
+            ?: throw IllegalStateException("AudioRecord could not be initialized")
+        activeIndex = index
+        captureRate = candidates[index].sampleRate
+        record = created
+        audioSessionId = record.audioSessionId
+        needsSoftwareAgc = configureEffects(audioSessionId)
+    }
+
+    private fun openFirstInitialized(fromIndex: Int): Pair<Int, AudioRecord>? {
+        for (i in fromIndex until candidates.size) {
+            val candidate = candidates[i]
+            val created = buildRecord(candidate.audioSource, candidate.sampleRate)
+            if (created != null) return i to created
+        }
+        return null
+    }
+
+    private fun buildRecord(audioSource: Int, sampleRate: Int): AudioRecord? {
         val minimum = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (minimum <= 0) throw IllegalArgumentException("Unsupported capture rate: $sampleRate")
+        if (minimum <= 0) return null
         val bufferBytes = maxOf(minimum, sampleRate / 50 * 2 * 4)
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(sampleRate)
             .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
             .build()
-        val voiceComm = runCatching {
+        val candidate = runCatching {
             AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioSource(audioSource)
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferBytes)
                 .build()
-        }.getOrNull()
-        record = if (voiceComm != null && voiceComm.state == AudioRecord.STATE_INITIALIZED) {
-            voiceComm
-        } else {
-            runCatching { voiceComm?.release() }
-            AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.MIC)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(bufferBytes)
-                .build()
-        }
-        check(record.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord could not be initialized" }
-        audioSessionId = record.audioSessionId
-        enable(AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler.create(audioSessionId) }
-        enable(NoiseSuppressor.isAvailable()) { NoiseSuppressor.create(audioSessionId) }
-        val hardwareAgc = enable(AutomaticGainControl.isAvailable()) { AutomaticGainControl.create(audioSessionId) }
-        needsSoftwareAgc = !hardwareAgc
+        }.getOrNull() ?: return null
+        if (candidate.state == AudioRecord.STATE_INITIALIZED) return candidate
+        runCatching { candidate.release() }
+        return null
+    }
+
+    private fun configureEffects(sessionId: Int): Boolean {
+        clearEffects()
+        enable(AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler.create(sessionId) }
+        enable(NoiseSuppressor.isAvailable()) { NoiseSuppressor.create(sessionId) }
+        val hardwareAgc = enable(AutomaticGainControl.isAvailable()) { AutomaticGainControl.create(sessionId) }
+        return !hardwareAgc
+    }
+
+    private fun clearEffects() {
+        effects.forEach { runCatching { it.release() } }
+        effects.clear()
     }
 
     private fun enable(available: Boolean, factory: () -> AudioEffect?): Boolean {
@@ -118,13 +161,65 @@ private class AndroidPcmRecorder(context: Context, sampleRate: Int) : PcmRecorde
         return enabled
     }
 
-    override fun start() = record.startRecording()
-    override fun read(output: ShortArray): Int = record.read(output, 0, output.size, AudioRecord.READ_BLOCKING)
+    override fun start() {
+        var lastError: Throwable? = null
+        while (true) {
+            if (record.state == AudioRecord.STATE_INITIALIZED) {
+                val err = runCatching { record.startRecording() }.exceptionOrNull()
+                if (err == null) return
+                lastError = err
+            } else {
+                lastError = IllegalStateException("AudioRecord could not be initialized")
+            }
+            // Try remaining (audioSource, sampleRate) fallbacks before failing.
+            clearEffects()
+            runCatching { record.release() }
+            val next = openFirstInitialized(fromIndex = activeIndex + 1)
+                ?: throw (lastError ?: IllegalStateException("AudioRecord could not be initialized"))
+            activeIndex = next.first
+            captureRate = candidates[activeIndex].sampleRate
+            record = next.second
+            audioSessionId = record.audioSessionId
+            needsSoftwareAgc = configureEffects(audioSessionId)
+        }
+    }
+
+    override fun read(output: ShortArray): Int {
+        if (captureRate == targetSampleRate) {
+            return record.read(output, 0, output.size, AudioRecord.READ_BLOCKING)
+        }
+        val needed = maxOf(1, (output.size.toLong() * captureRate / targetSampleRate).toInt())
+        if (rawScratch.size < needed) rawScratch = ShortArray(needed)
+        val readCount = record.read(rawScratch, 0, needed, AudioRecord.READ_BLOCKING)
+        if (readCount <= 0) return readCount
+        val outCount = minOf(output.size, maxOf(1, (readCount.toLong() * targetSampleRate / captureRate).toInt()))
+        if (captureRate % targetSampleRate == 0) {
+            val ratio = captureRate / targetSampleRate
+            for (i in 0 until outCount) {
+                val base = i * ratio
+                var sum = 0
+                val end = minOf(readCount, base + ratio)
+                for (j in base until end) sum += rawScratch[j].toInt()
+                output[i] = (sum / maxOf(1, end - base)).toShort()
+            }
+        } else {
+            val step = readCount.toDouble() / outCount.toDouble()
+            for (i in 0 until outCount) {
+                val pos = i * step
+                val i0 = pos.toInt().coerceIn(0, readCount - 1)
+                val i1 = (i0 + 1).coerceAtMost(readCount - 1)
+                val frac = pos - i0
+                val sample = rawScratch[i0] * (1.0 - frac) + rawScratch[i1] * frac
+                output[i] = sample.toInt().coerceIn(-32768, 32767).toShort()
+            }
+        }
+        return outCount
+    }
+
     override fun stop() = record.stop()
     override fun close() {
-        effects.forEach { runCatching { it.release() } }
-        effects.clear()
-        record.release()
+        clearEffects()
+        runCatching { record.release() }
     }
 }
 

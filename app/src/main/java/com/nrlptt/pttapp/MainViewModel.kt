@@ -3421,7 +3421,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         if (ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             update { it.copy(isTransmitting = false, audioLevel = 0f) }
-            showError("需要麦克风权限才能发射语音")
+            val networkLabel = when (current.selectedNetwork) {
+                NetworkMode.DMR -> "DMR"
+                NetworkMode.FMO -> "FMO"
+                NetworkMode.NRL -> null
+            }
+            showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = networkLabel, hasRecordPermission = false))
             return
         }
         if (current.selectedNetwork == NetworkMode.DMR) {
@@ -3498,7 +3503,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pttToken = null
                 suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
-                showError("无法启动麦克风：${error.message}")
+                val hasMic = ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(error = error, hasRecordPermission = hasMic))
             }
         }
     }
@@ -3552,7 +3558,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dmrSession.stopPtt()
                 saveDmrRecord(dmrRecords.finish())
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
-                showError("无法启动 DMR 麦克风：${error.message}")
+                val hasMic = ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = "DMR", error = error, hasRecordPermission = hasMic))
             }
         }
     }
@@ -3632,7 +3639,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 voice.stopPtt()
                 saveFmoRecord(fmoRecords.finish(), current.fmoCallsign)
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
-                showError(error.message ?: "无法启动 FMO 发射")
+                val hasMic = ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = "FMO", error = error, hasRecordPermission = hasMic))
             }
         }
     }
@@ -4476,6 +4484,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             update { it.copy(isLoggedIn = false, isAdmin = false, groups = emptyList(), currentGroup = null) }
         }
         showError(error.message ?: "网络请求失败")
+    }
+
+    fun onMicrophonePermissionGranted() {
+        if (_state.value.connectionStatus != ConnectionStatus.DISCONNECTED) {
+            startSessionForegroundService()
+        }
+    }
+
+    fun onMicrophonePermissionDenied() {
+        val networkLabel = when (_state.value.selectedNetwork) {
+            NetworkMode.DMR -> "DMR"
+            NetworkMode.FMO -> "FMO"
+            NetworkMode.NRL -> null
+        }
+        update { it.copy(isTransmitting = false, audioLevel = 0f) }
+        showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = networkLabel, hasRecordPermission = false))
     }
 
     private fun showError(message: String) = update { it.copy(errorMessage = message, isLoggingIn = false, connectionStatus = if (it.connectionStatus == ConnectionStatus.CONNECTING) ConnectionStatus.ERROR else it.connectionStatus) }

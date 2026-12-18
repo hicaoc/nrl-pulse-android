@@ -62,7 +62,13 @@ class MainActivity : ComponentActivity() {
     private var foldPosture by mutableStateOf(FoldPosture())
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result[Manifest.permission.RECORD_AUDIO] == true && pendingPtt) viewModel.dispatch(AppAction.PttDown)
+        val micGranted = result[Manifest.permission.RECORD_AUDIO]
+        if (micGranted == true) {
+            viewModel.onMicrophonePermissionGranted()
+            if (pendingPtt) viewModel.dispatch(AppAction.PttDown)
+        } else if (micGranted == false && pendingPtt) {
+            viewModel.onMicrophonePermissionDenied()
+        }
         pendingPtt = false
         if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
             startLocationUpdates()
@@ -146,7 +152,12 @@ class MainActivity : ComponentActivity() {
                 ) { action ->
                     if (action == AppAction.PttDown && ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                         pendingPtt = true
-                        permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                        val permissions = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                            arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            arrayOf(Manifest.permission.RECORD_AUDIO)
+                        }
+                        permissionLauncher.launch(permissions)
                     } else {
                         viewModel.dispatch(action)
                     }

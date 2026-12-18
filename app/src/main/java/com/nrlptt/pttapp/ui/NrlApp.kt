@@ -308,9 +308,31 @@ fun NrlApp(
     }
     if (!showLogin) {
         state.errorMessage?.let { message ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val showPermissionSettings = com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.isMicrophonePermissionRelated(message)
             AlertDialog(
                 onDismissRequest = { onAction(AppAction.DismissError) },
-                title = { Text(stringResource(R.string.s_f9465c118f1cb537)) }, text = { Text(message) },
+                title = { Text(stringResource(R.string.s_f9465c118f1cb537)) },
+                text = { Text(message) },
+                dismissButton = if (showPermissionSettings) {
+                    {
+                        TextButton(onClick = {
+                            onAction(AppAction.DismissError)
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:${context.packageName}"),
+                                    ),
+                                )
+                            }
+                        }) {
+                            Text("去设置开启权限")
+                        }
+                    }
+                } else {
+                    null
+                },
                 confirmButton = { TextButton(onClick = { onAction(AppAction.DismissError) }) { Text(stringResource(R.string.s_f867f34178594f89)) } },
             )
         }

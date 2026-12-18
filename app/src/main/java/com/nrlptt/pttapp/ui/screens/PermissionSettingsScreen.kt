@@ -35,7 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.nrlptt.pttapp.R
 
-private data class PermissionEntry(val label: Int, val rationale: Int, val permissions: List<String>, val minSdk: Int = 26)
+private data class PermissionEntry(val label: Int, val rationale: Int, val permissions: List<String>, val minSdk: Int = 23)
 
 @Composable
 fun PermissionSettingsScreen() {
@@ -69,15 +69,17 @@ fun PermissionSettingsScreen() {
             val permanentlyDenied = !granted && requested && activity != null && entry.permissions.none {
                 ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
             }
+            val isMicrophone = Manifest.permission.RECORD_AUDIO in entry.permissions
             val action = when {
+                granted && isMicrophone -> "${stringResource(R.string.permission_granted)} · ${stringResource(R.string.permission_open_settings)}"
                 granted -> stringResource(R.string.permission_granted)
                 permanentlyDenied -> stringResource(R.string.permission_open_settings)
                 else -> stringResource(R.string.permission_allow)
             }
             SettingsRow(Icons.Rounded.Security, com.nrlptt.pttapp.ui.theme.NrlPurple,
-                stringResource(entry.label), stringResource(entry.rationale), trailing = { Text(action) }, onClick = if (granted) null else {
+                stringResource(entry.label), stringResource(entry.rationale), trailing = { Text(action) }, onClick = if (granted && !isMicrophone) null else {
                     {
-                        if (permanentlyDenied || !supported) {
+                        if (granted || permanentlyDenied || !supported) {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
                             }
