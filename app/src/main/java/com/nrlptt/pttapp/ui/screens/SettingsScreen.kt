@@ -1,6 +1,5 @@
 package com.nrlptt.pttapp.ui.screens
 
-import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
@@ -13,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,7 +96,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalConfiguration
 import com.nrlptt.pttapp.R
 import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppThemeMode
@@ -164,6 +165,30 @@ fun SettingsScreen(
         }
         SettingsSection(stringResource(R.string.s_9bb882c6229ac143)) {
             SettingsRow(Icons.Rounded.Description, NrlBlue, stringResource(R.string.s_58a32667af6daf41), stringResource(R.string.s_6051d6ef7e5bb489, state.records.size + state.messages.size), onClick = null)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Mic, null, tint = NrlRed, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("通话录音", fontSize = 15.sp, color = NrlText)
+                        Text("开启后保存本地语音录音；关闭后仅保留文字通联记录", color = NrlSecondary, fontSize = 11.sp)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NetworkMode.entries.forEach { mode ->
+                        val enabled = state.isRecordingEnabled(mode)
+                        FilterChip(
+                            selected = enabled,
+                            onClick = { dispatch(AppAction.SetNetworkRecording(mode, !enabled)) },
+                            label = { Text("${mode.label} ${if (enabled) "开" else "关"}", fontSize = 12.sp) },
+                            modifier = Modifier.testTag("record-toggle-${mode.name}"),
+                        )
+                    }
+                }
+            }
             SettingsRow(Icons.Rounded.Delete, NrlRed, stringResource(R.string.s_52948c76002d847d), stringResource(R.string.s_7b5b16a4a8293d00)) { clearHistory = true }
             SettingsRow(Icons.Rounded.PersonOff, NrlOrange, stringResource(R.string.s_34ee7f42354ead76), if (state.blockedCallsigns.isEmpty()) stringResource(R.string.s_a2b3b12edb751469) else stringResource(R.string.s_2351f9da3179ce30, state.blockedCallsigns.size), selected = selectedRoute == "blocked") { onOpen("blocked") }
         }
@@ -273,9 +298,30 @@ fun SettingsScreen(
                 },
                 onClick = { dispatch(AppAction.SetAutoCheckUpdates(!state.appUpdate.autoCheckEnabled)) },
             )
-            SettingsRow(Icons.Rounded.Info, NrlBlue, stringResource(R.string.s_0e8e4f3783481483), stringResource(R.string.s_0f50878e665429f5), selected = selectedRoute == "about") { onOpen("about") }
-            SettingsRow(Icons.Rounded.PrivacyTip, NrlPurple, stringResource(R.string.s_e464b41fd5c45ba5), selected = selectedRoute == "privacy") { onOpen("privacy") }
-            SettingsRow(Icons.Rounded.Description, NrlTeal, stringResource(R.string.s_4fe66feee9c7718e), selected = selectedRoute == "eula") { onOpen("eula") }
+            SettingsRow(
+                icon = Icons.Rounded.Info,
+                color = NrlBlue,
+                title = stringResource(R.string.s_0e8e4f3783481483),
+                subtitle = stringResource(R.string.s_0f50878e665429f5),
+                selected = selectedRoute == "about",
+                onClick = { onOpen("about") },
+            )
+            SettingsRow(
+                icon = Icons.Rounded.PrivacyTip,
+                color = NrlPurple,
+                title = stringResource(R.string.s_e464b41fd5c45ba5),
+                selected = selectedRoute == "privacy",
+                modifier = Modifier.testTag("settings-privacy-row"),
+                onClick = { onOpen("privacy") },
+            )
+            SettingsRow(
+                icon = Icons.Rounded.Description,
+                color = NrlTeal,
+                title = stringResource(R.string.s_4fe66feee9c7718e),
+                selected = selectedRoute == "eula",
+                modifier = Modifier.testTag("settings-eula-row"),
+                onClick = { onOpen("eula") },
+            )
         }
         OutlinedButton(
             onClick = { confirmExit = true },
@@ -373,6 +419,7 @@ fun SettingsDetailScreen(
     state: AppUiState,
     dispatch: (AppAction) -> Unit,
     onOpen: (String) -> Unit = {},
+    topBarWindowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     onBack: () -> Unit,
 ) {
     val title = when (route) {
@@ -390,9 +437,14 @@ fun SettingsDetailScreen(
     }
     Column(Modifier.fillMaxSize().background(NrlBackground)) {
         CenterAlignedTopAppBar(
-            title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.s_df53bb702b615c68)) } },
-            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = NrlBackground),
+            title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = NrlText) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.s_df53bb702b615c68), tint = NrlText) } },
+            windowInsets = topBarWindowInsets,
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                containerColor = NrlBackground,
+                titleContentColor = NrlText,
+                navigationIconContentColor = NrlText,
+            ),
         )
         when (route) {
             "audio" -> AudioSettings(state, dispatch)
@@ -531,6 +583,19 @@ private fun NrlSettings(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen
                 }, onClick = if (codecLocked) null else {
                     { dispatch(AppAction.SetCodec(if (state.txCodec == AudioCodec.OPUS) AudioCodec.G711 else AudioCodec.OPUS)) }
                 })
+                SettingsRow(
+                    Icons.Rounded.Mic,
+                    if (state.isRecordingEnabled(NetworkMode.NRL)) NrlRed else NrlSecondary,
+                    "NRL 通话录音",
+                    if (state.isRecordingEnabled(NetworkMode.NRL)) "已开启：保存本地语音录音，可点击回放" else "已关闭：仅记录文字通联信息，不保存音频",
+                    trailing = {
+                        Switch(
+                            checked = state.isRecordingEnabled(NetworkMode.NRL),
+                            onCheckedChange = { dispatch(AppAction.SetNetworkRecording(NetworkMode.NRL, it)) },
+                        )
+                    },
+                    onClick = { dispatch(AppAction.SetNetworkRecording(NetworkMode.NRL, !state.isRecordingEnabled(NetworkMode.NRL))) },
+                )
                 SettingsRow(
                     Icons.Rounded.Description,
                     if (state.speechRecognition) NrlBlue else NrlSecondary,
@@ -720,6 +785,20 @@ private fun DmrSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         SettingsSection(stringResource(R.string.s_2e319f4c7af1270b)) {
+            SettingsRow(
+                Icons.Rounded.Mic,
+                if (state.isRecordingEnabled(NetworkMode.DMR)) NrlRed else NrlSecondary,
+                "DMR 通话录音",
+                if (state.isRecordingEnabled(NetworkMode.DMR)) "已开启：保存本地语音录音，可点击回放" else "已关闭：仅保留文字通联记录，不保存音频",
+                trailing = {
+                    Switch(
+                        checked = state.isRecordingEnabled(NetworkMode.DMR),
+                        onCheckedChange = { dispatch(AppAction.SetNetworkRecording(NetworkMode.DMR, it)) },
+                    )
+                },
+                onClick = { dispatch(AppAction.SetNetworkRecording(NetworkMode.DMR, !state.isRecordingEnabled(NetworkMode.DMR))) },
+            )
+            HorizontalDivider(color = NrlBorder, modifier = Modifier.padding(horizontal = 14.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.dmr_dual_slot), fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -1151,7 +1230,20 @@ private fun FmoSettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
             Button(onClick = { dispatch(AppAction.SendFmoBeacon(beacon)) }, modifier = Modifier.fillMaxWidth().padding(14.dp)) { Text(stringResource(R.string.fmo_beacon_send)) }
         }
         Spacer(Modifier.height(16.dp))
-        SettingsSection("APRS") {
+        SettingsSection("通话与位置") {
+            SettingsRow(
+                Icons.Rounded.Mic,
+                if (state.isRecordingEnabled(NetworkMode.FMO)) NrlRed else NrlSecondary,
+                "FMO 通话录音",
+                if (state.isRecordingEnabled(NetworkMode.FMO)) "已开启：保存本地语音录音，可点击回放" else "已关闭：仅保留文字通联记录，不保存音频",
+                trailing = {
+                    Switch(
+                        checked = state.isRecordingEnabled(NetworkMode.FMO),
+                        onCheckedChange = { dispatch(AppAction.SetNetworkRecording(NetworkMode.FMO, it)) },
+                    )
+                },
+                onClick = { dispatch(AppAction.SetNetworkRecording(NetworkMode.FMO, !state.isRecordingEnabled(NetworkMode.FMO))) },
+            )
             SettingsRow(Icons.Rounded.Radio, NrlTeal, stringResource(R.string.s_f7cf42ea0a0aeeeb), if (state.locationSharing) stringResource(R.string.s_8690043482770e57) else stringResource(R.string.s_6744b4c6a9aa0038), trailing = {
                 Switch(checked = state.locationSharing, onCheckedChange = { dispatch(AppAction.SetLocationSharing(it)) })
             }) { dispatch(AppAction.SetLocationSharing(!state.locationSharing)) }
@@ -1336,71 +1428,116 @@ private fun AboutSectionCard(icon: ImageVector, title: String, color: Color, con
 
 @Composable
 internal fun PrivacyPolicyScreen() {
-    LegalDocumentScreen(
-        title = "隐私政策",
-        updatedAt = "2026年1月28日",
-        introduction = "欢迎使用 PTT 互联（以下简称“本应用”）。我们非常重视您的隐私保护。本隐私政策旨在向您说明我们如何收集、使用、存储和保护您的个人信息。",
-        sections = listOf(
-            "一、信息收集" to "为了提供对讲服务，本应用可能收集以下信息：\n\n• 账号信息：用户名、呼号（Callsign）、DMR ID、MDC ID 等用于身份识别的信息。\n• 语音数据：您通过 PTT 功能发送的语音内容，仅在通话期间实时传输。\n• 位置信息：在您授权的情况下，获取地理位置以便与群组成员共享位置或用于 APRS 信标。\n• 设备信息：设备型号、操作系统版本，用于提供技术支持和优化服务。",
-            "二、信息使用" to "我们收集的信息仅用于以下目的：\n\n• 提供 NRL、DMR、FMO 对讲通信服务。\n• 在群组中显示呼号、在线状态和通联信息。\n• 实现位置共享及个人信标功能（需您授权并主动开启）。\n• 改进应用性能和用户体验。\n• 提供技术支持服务。\n\n您的语音数据不会由本应用主动存储到服务器，仅在通话期间实时传输给同群组的其他用户。通话历史记录保存在您的设备本地，您可以在设置中清除。",
-            "三、信息存储" to "• 本地存储：通话记录、文本消息和配置存储在您的设备本地，您可以随时清除。\n• 服务器存储：仅存储账号信息、群组信息等提供服务所需的数据。\n• 密码和证书私钥：使用 Android Keystore 加密存储，敏感认证信息采用加密传输。\n• FMO 证书：证书校验结果按证书内容指纹缓存在本地，证书内容发生变化时才重新校验。",
-            "四、信息共享" to "我们不会将您的个人信息出售、出租或以其他方式提供给第三方，除非：\n\n• 获得您的明确同意。\n• 根据法律法规的要求。\n• 为保护本应用及其用户的合法权益。\n\n您主动加入 NRL、DMR、FMO 网络或开启 APRS 个人信标时，呼号、设备信息及您选择广播的位置和状态信息会按相应协议传输给网络服务提供方及其他用户。",
-            "五、权限说明" to "本应用可能需要以下权限：\n\n• 麦克风：用于 PTT 语音通信（必需）。\n• 位置：用于位置共享和 APRS 信标（可选，可在系统设置中关闭）。\n• 蓝牙连接：用于蓝牙音频路由与耳机按键控制（可选）。\n• 通知与前台服务：用于锁屏与后台保持语音通联状态。\n• 本地网络：用于与 PTT 服务器及局域网 NRL 设备建立连接。",
-            "六、数据安全" to "我们采取以下措施保护您的数据安全：\n\n• 网络通信按服务配置使用 HTTPS、TLS 或协议加密机制。\n• 密码、令牌和证书私钥使用 Android Keystore 安全存储。\n• 位置广播默认关闭，只有您主动配置并启用后才发送。",
-            "七、您的权利" to "您有权：\n\n• 查看和修改账号及协议身份信息。\n• 删除本地存储的通话记录和消息。\n• 随时关闭位置共享和个人信标。\n• 分别退出各 NRL 服务器或 FMO 账号。\n• 注销您的账号。",
-            "八、未成年人保护" to "本应用主要面向业余无线电爱好者。如果您是未成年人，请在监护人的指导下使用本应用。",
-            "九、政策更新" to "我们可能会不时更新本隐私政策。更新后的政策将内置在新版本应用中，重大变更时会通过应用内通知告知您。",
-            "十、联系我们" to "如果您对本隐私政策有任何疑问，请联系：\n\n邮箱：cnlghui@outlook.com",
-        ),
-    )
+    val isEnglish = LocalConfiguration.current.locales.get(0)?.language?.equals("en", ignoreCase = true) == true
+    if (isEnglish) {
+        LegalDocumentScreen(
+            title = "Privacy Policy",
+            updatedLabel = "Last updated: December 18, 2026",
+            introduction = "Welcome to NRL Link (\"the App\"). We value your privacy. This embedded policy explains how the App collects, uses, stores, and protects your information without requiring any network page load.",
+            sections = listOf(
+                "1. Information We Process" to "To provide voice communication and amateur radio features, the App may process:\n\n• Account & Radio Identity: username, callsign, SSID, DMR ID, MDC ID, server and group settings.\n• Voice & Text: real-time voice audio and text messages during QSOs, plus optional local recordings only when recording is enabled.\n• Location: optional GPS coordinates when you enable location sharing, track logging, or APRS beacons.\n• Device Diagnostics: device model and OS version for audio routing and troubleshooting.",
+                "2. How Information Is Used" to "We use this information solely to:\n\n• Provide NRL, DMR, and FMO voice communication.\n• Display callsign, online status, and QSO metadata in rooms/talkgroups.\n• Support optional location sharing and APRS beacons.\n• Improve reliability and audio compatibility.\n\nVoice audio is transmitted in real time to your selected server and peers. Call history and optional recordings are stored locally on your device and can be cleared anytime in Settings.",
+                "3. Local Storage & Security" to "• Local Storage: call history, text messages, and settings are stored locally on your device.\n• Credentials & Keys: passwords, tokens, and FMO certificate private keys are protected using Android Keystore encryption.\n• FMO Certificates: verification results are cached locally by certificate fingerprint.",
+                "4. Information Sharing" to "We do not sell or rent your personal information. When you actively connect to NRL, DMR, FMO, or APRS networks, your callsign, audio, device info, and any location/status you choose to broadcast are transmitted according to those protocols.",
+                "5. Android Permissions" to "• Microphone: required for PTT voice transmission.\n• Location: optional, for map location and APRS beacons.\n• Bluetooth: optional, for Bluetooth audio routing and headset PTT.\n• Notifications & Foreground Service: keeps voice communication active while locked or in background.\n• Network & Local Network: connects to PTT servers and local LAN NRL devices.",
+                "6. Your Rights" to "You may view or edit your profile, disable call recording, clear local call history, turn off location/APRS beacons, revoke permissions in Android Settings, or sign out at any time.",
+                "7. Minors" to "This App is designed for amateur radio enthusiasts. Minors should use the App under guardian supervision and in compliance with local radio regulations.",
+                "8. Updates & Contact" to "Updates to this Privacy Policy are bundled directly in App releases. For questions, contact:\n\nEmail: cnlghui@outlook.com",
+            ),
+        )
+    } else {
+        LegalDocumentScreen(
+            title = "隐私政策",
+            updatedLabel = "更新日期：2026年12月18日",
+            introduction = "欢迎使用 NRL 互联（以下简称“本应用”）。我们非常重视您的隐私保护。本隐私政策完全内置在应用中，无需联网即可随时查看，旨在说明我们如何收集、使用、存储和保护您的个人信息。",
+            sections = listOf(
+                "一、信息收集" to "为了提供对讲服务，本应用可能处理以下信息：\n\n• 账号与电台身份：用户名、呼号（Callsign）、SSID、DMR ID、MDC ID 等身份识别信息。\n• 语音与文字数据：您通过 PTT 发送的实时语音和文本消息；仅当您开启录音开关时，才会在本机保存通话录音。\n• 位置信息：仅在您授权并主动开启时获取地理位置，用于位置共享、轨迹记录或 APRS 信标。\n• 设备信息：设备型号、操作系统版本，用于音频路由适配与故障排查。",
+                "二、信息使用" to "我们收集的信息仅用于以下目的：\n\n• 提供 NRL、DMR、FMO 对讲通信服务。\n• 在群组中显示呼号、在线状态和通联信息。\n• 实现位置共享及个人信标功能（需您授权并主动开启）。\n• 改进应用性能和音频兼容性。\n\n您的语音数据不会由本应用主动归档到服务器，仅在通话期间实时传输给所选服务器与同群组用户。通话历史记录与可选录音保存在您的设备本地，您可在设置中随时清除或关闭录音。",
+                "三、信息存储" to "• 本地存储：通话记录、文本消息、可选录音和配置存储在您的设备本地，您可以随时清除。\n• 服务器存储：仅向您所选服务器提交账号、群组等提供通联服务所需的数据。\n• 密码和证书私钥：使用 Android Keystore 加密存储，敏感认证信息采用加密传输。\n• FMO 证书：证书校验结果按证书内容指纹缓存在本地，证书内容发生变化时才重新校验。",
+                "四、信息共享" to "我们不会将您的个人信息出售、出租或以其他方式提供给第三方，除非：\n\n• 获得您的明确同意。\n• 根据法律法规的要求。\n• 为保护本应用及其用户的合法权益。\n\n您主动加入 NRL、DMR、FMO 网络或开启 APRS 个人信标时，呼号、设备信息及您选择广播的位置和状态信息会按相应协议传输给网络服务提供方及其他用户。",
+                "五、权限说明" to "本应用可能需要以下权限：\n\n• 麦克风：用于 PTT 语音通信（必需）。\n• 位置：用于位置共享和 APRS 信标（可选，可在系统设置中关闭）。\n• 蓝牙连接：用于蓝牙音频路由与耳机按键控制（可选）。\n• 通知与前台服务：用于锁屏与后台保持语音通联状态。\n• 本地网络：用于与 PTT 服务器及局域网 NRL 设备建立连接。",
+                "六、数据安全" to "我们采取以下措施保护您的数据安全：\n\n• 网络通信按服务配置使用 HTTPS、TLS 或协议加密机制。\n• 密码、令牌和证书私钥使用 Android Keystore 安全存储。\n• 位置广播默认关闭，只有您主动配置并启用后才发送。",
+                "七、您的权利" to "您有权：\n\n• 查看和修改账号及协议身份信息。\n• 随时在设置中开启或关闭 NRL、DMR、FMO 的本地录音。\n• 删除本地存储的通话记录、录音和消息。\n• 随时关闭位置共享和个人信标。\n• 分别退出各 NRL 服务器或 FMO 账号。",
+                "八、未成年人保护" to "本应用主要面向业余无线电爱好者。如果您是未成年人，请在监护人的指导下使用本应用，并遵守当地无线电管理规定。",
+                "九、政策更新" to "我们可能会不时更新本隐私政策。更新后的政策将直接内置在新版本应用中，重大变更时会通过应用内通知告知您。",
+                "十、联系我们" to "如果您对本隐私政策有任何疑问，请联系：\n\n邮箱：cnlghui@outlook.com",
+            ),
+        )
+    }
 }
 
 @Composable
 internal fun EulaScreen() {
-    LegalDocumentScreen(
-        title = "用户协议",
-        updatedAt = "2026年11月15日",
-        introduction = "欢迎使用 PTT 互联。请在使用本应用前仔细阅读本用户协议。下载、安装、启动或使用本应用，即表示您已理解并同意遵守本协议。",
-        sections = listOf(
-            "一、服务内容" to "本应用为业余无线电爱好者提供 NRL、DMR、FMO 网络通联、群组监听、位置共享、系统 PTT 及相关辅助功能。具体可用功能取决于您选择的服务器、网络、账号权限和设备能力。",
-            "二、账号与身份" to "您应确保提供的呼号、DMR ID、证书及其他身份信息真实、合法且归您本人所有，不得冒用他人呼号或证书。各 NRL 服务器的登录状态相互独立，FMO 使用独立的账号和证书体系。您应妥善保管密码、令牌和证书私钥。",
-            "三、合法使用" to "您承诺遵守适用的法律法规、无线电管理规定及各网络服务规则：\n\n• 不发送违法、有害、骚扰、辱骂或侵犯他人权益的内容。\n• 不干扰正常通信，不恶意占用信道或频繁发射。\n• 不利用本应用从事未经授权的访问、攻击、窃听或数据篡改。\n• 不使用伪造身份、证书或设备信息。\n• 对您的账号、设备和发射行为承担相应责任。",
-            "四、通信与广播" to "加入 NRL、DMR、FMO 网络后，您的呼号、在线状态、语音和通联信息会按相应协议传输。开启位置共享或 APRS 个人信标后，您选择的位置、设备型号、天线、频率、高度和状态文本也会被广播。请谨慎选择公开的信息，并对手动广播的内容负责。",
-            "五、第三方服务" to "本应用可连接 NRL 服务器、BrandMeister 等 DMR 网络、FMO/APRS 服务及 RF-LINK 等第三方证书体系。第三方服务的可用性、数据处理和规则由其运营方负责。使用第三方服务前，您应阅读并遵守其服务条款和隐私政策。",
-            "六、本地数据与隐私" to "通话记录和配置主要保存在您的设备本地，您可以在设置中清除。密码、令牌和证书私钥使用 Android Keystore 加密保存。个人信息的收集和使用详见本应用内置的《隐私政策》。",
-            "七、知识产权" to "本应用及其界面、代码、文档和相关标识的权利归相应权利人所有。未经权利人许可，您不得进行超出法律允许或许可协议范围的复制、修改、反向工程、出租、出售或再分发。随应用提供的第三方组件遵循其各自许可证。",
-            "八、服务变更与免责" to "我们可能因维护、升级、网络故障或第三方服务变化而暂停或调整部分功能。对于因网络服务中断、服务器配置错误、第三方证书失效、设备限制或不可抗力造成的影响，我们会在法律允许的范围内尽合理努力协助处理，但不保证服务始终不中断或无错误。",
-            "九、协议变更与终止" to "我们可根据功能调整和法律要求更新本协议，更新内容内置在新版本应用中。若您违反本协议，我们有权限制或终止向您提供部分或全部服务。您也可以随时停止使用并删除本应用。",
-            "十、联系我们" to "如果您对本协议有任何疑问，请联系：\n\n邮箱：cnlghui@outlook.com",
-        ),
-    )
+    val isEnglish = LocalConfiguration.current.locales.get(0)?.language?.equals("en", ignoreCase = true) == true
+    if (isEnglish) {
+        LegalDocumentScreen(
+            title = "Terms of Service",
+            updatedLabel = "Last updated: December 18, 2026",
+            introduction = "Welcome to NRL Link. Please read these Terms of Service carefully before using the App. This agreement is bundled locally in the App and requires no network access.",
+            sections = listOf(
+                "1. Scope of Service" to "The App provides amateur radio enthusiasts with NRL, DMR, and FMO voice communication, room monitoring, location/APRS features, and related utilities. Available features depend on your selected servers, permissions, and device capabilities.",
+                "2. Accounts & Radio Identity" to "You must ensure that your callsign, DMR ID, certificates, and credentials are accurate, lawful, and belong to you. Do not impersonate another operator. Keep your passwords, tokens, and private keys secure.",
+                "3. Lawful Use" to "You agree to comply with applicable laws, amateur radio regulations, and network rules:\n\n• Do not transmit unlawful, abusive, or harmful content.\n• Do not maliciously occupy channels or disrupt normal communication.\n• Do not attempt unauthorized access, attacks, or data tampering.\n• You are responsible for all transmissions made with your identity and device.",
+                "4. Communication & Broadcasts" to "When connecting to NRL, DMR, or FMO networks, your callsign, status, voice, and metadata are transmitted per protocol. When APRS or location sharing is enabled, the location, rig, antenna, frequency, and status text you configure will be broadcast.",
+                "5. Third-Party Services" to "The App can connect to NRL servers, DMR networks such as BrandMeister, FMO/APRS services, and third-party certificate authorities. Those services are operated independently under their own terms and privacy policies.",
+                "6. Local Data & Privacy" to "Call history, optional audio recordings, and configuration are stored locally on your device and can be cleared in Settings. Sensitive credentials are encrypted with Android Keystore. See the built-in Privacy Policy for details.",
+                "7. Intellectual Property" to "All rights in the App, its interface, code, and trademarks belong to their respective owners. Third-party open-source components follow their respective licenses.",
+                "8. Disclaimer" to "The App is provided \"as is\" without warranty of uninterrupted or error-free operation. We are not liable for disruptions caused by third-party servers, network outages, certificates, or device restrictions.",
+                "9. Changes & Termination" to "Updated terms are bundled in new App releases. You may stop using and uninstall the App at any time.",
+                "10. Contact" to "For questions regarding these Terms, contact:\n\nEmail: cnlghui@outlook.com",
+            ),
+        )
+    } else {
+        LegalDocumentScreen(
+            title = "用户协议",
+            updatedLabel = "更新日期：2026年12月18日",
+            introduction = "欢迎使用 NRL 互联。请在使用本应用前仔细阅读本用户协议。本协议完全内置在应用中，无需联网即可查看。下载、安装、启动或使用本应用，即表示您已理解并同意遵守本协议。",
+            sections = listOf(
+                "一、服务内容" to "本应用为业余无线电爱好者提供 NRL、DMR、FMO 网络通联、群组监听、位置共享、系统 PTT 及相关辅助功能。具体可用功能取决于您选择的服务器、网络、账号权限和设备能力。",
+                "二、账号与身份" to "您应确保提供的呼号、DMR ID、证书及其他身份信息真实、合法且归您本人所有，不得冒用他人呼号或证书。各 NRL 服务器的登录状态相互独立，FMO 使用独立的账号和证书体系。您应妥善保管密码、令牌和证书私钥。",
+                "三、合法使用" to "您承诺遵守适用的法律法规、无线电管理规定及各网络服务规则：\n\n• 不发送违法、有害、骚扰、辱骂或侵犯他人权益的内容。\n• 不干扰正常通信，不恶意占用信道或频繁发射。\n• 不利用本应用从事未经授权的访问、攻击、窃听或数据篡改。\n• 不使用伪造身份、证书或设备信息。\n• 对您的账号、设备和发射行为承担相应责任。",
+                "四、通信与广播" to "加入 NRL、DMR、FMO 网络后，您的呼号、在线状态、语音和通联信息会按相应协议传输。开启位置共享或 APRS 个人信标后，您选择的位置、设备型号、天线、频率、高度和状态文本也会被广播。请谨慎选择公开的信息，并对手动广播的内容负责。",
+                "五、第三方服务" to "本应用可连接 NRL 服务器、BrandMeister 等 DMR 网络、FMO/APRS 服务及 RF-LINK 等第三方证书体系。第三方服务的可用性、数据处理和规则由其运营方负责。使用第三方服务前，您应阅读并遵守其服务条款和隐私政策。",
+                "六、本地数据与隐私" to "通话记录、可选录音和配置主要保存在您的设备本地，您可以在设置中随时开关录音或清除记录。密码、令牌和证书私钥使用 Android Keystore 加密保存。个人信息的收集和使用详见本应用内置的《隐私政策》。",
+                "七、知识产权" to "本应用及其界面、代码、文档和相关标识的权利归相应权利人所有。未经权利人许可，您不得进行超出法律允许或许可协议范围的复制、修改、反向工程、出租、出售或再分发。随应用提供的第三方组件遵循其各自许可证。",
+                "八、服务变更与免责" to "我们可能因维护、升级、网络故障或第三方服务变化而暂停或调整部分功能。对于因网络服务中断、服务器配置错误、第三方证书失效、设备限制或不可抗力造成的影响，我们会在法律允许的范围内尽合理努力协助处理，但不保证服务始终不中断或无错误。",
+                "九、协议变更与终止" to "我们可根据功能调整和法律要求更新本协议，更新内容直接内置在新版本应用中。若您违反本协议，我们有权限制或终止向您提供部分或全部服务。您也可以随时停止使用并删除本应用。",
+                "十、联系我们" to "如果您对本协议有任何疑问，请联系：\n\n邮箱：cnlghui@outlook.com",
+            ),
+        )
+    }
 }
 
 @Composable
 private fun LegalDocumentScreen(
     title: String,
-    updatedAt: String,
+    updatedLabel: String,
     introduction: String,
     sections: List<Pair<String, String>>,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(20.dp)
+            .testTag("legal-document-screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("更新日期：$updatedAt", fontSize = 12.sp, color = NrlSecondary)
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = NrlText)
+            Text(updatedLabel, fontSize = 12.sp, color = NrlSecondary)
         }
-        Text(introduction, fontSize = 14.sp, lineHeight = 22.sp)
+        Text(introduction, fontSize = 14.sp, lineHeight = 22.sp, color = NrlText)
         sections.forEach { (heading, body) ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(heading, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(heading, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = NrlText)
                 Text(body, fontSize = 13.sp, lineHeight = 21.sp, color = NrlSecondary)
             }
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("PTT 互联 © 2024-2026 刘光辉 (BG4QG)", fontSize = 12.sp, color = NrlSecondary)
+            Text("NRL 互联 © 2024-2027 BH4RPN", fontSize = 12.sp, color = NrlSecondary)
             Text("NRL21 协议 © BH4RPN", fontSize = 12.sp, color = NrlSecondary)
         }
         Spacer(Modifier.height(16.dp))
@@ -1409,8 +1546,8 @@ private fun LegalDocumentScreen(
 
 @Composable
 private fun LegalText(title: String, body: String) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp)) {
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NrlText)
         Spacer(Modifier.height(16.dp))
         Text(body, lineHeight = 23.sp, color = NrlSecondary)
     }

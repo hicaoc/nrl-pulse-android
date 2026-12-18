@@ -97,7 +97,9 @@ import com.nrlptt.pttapp.ui.components.formatDate
 import com.nrlptt.pttapp.ui.components.formatDuration
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlBorder
 import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlElevated
 import com.nrlptt.pttapp.ui.theme.NrlGreen
 import com.nrlptt.pttapp.ui.theme.NrlOrange
 import com.nrlptt.pttapp.ui.theme.NrlPurple
@@ -482,6 +484,83 @@ private fun ClassicVoiceBubble(
     onToggleSelect: () -> Unit,
     onLongPress: () -> Unit = onToggleSelect,
 ) {
+    if (!record.hasAudio) {
+        val accentColor = if (record.isSelf) NrlOrange else NrlGreen
+        val cardBg = when {
+            isSelected -> NrlBlue.copy(alpha = 0.14f)
+            record.isSelf -> NrlBlue.copy(alpha = 0.08f)
+            else -> NrlCard
+        }
+        val borderColor = if (isSelected) NrlBlue else NrlBorder
+        val directionLabel = if (record.isSelf) "发射" else "接收"
+        val deviceInfo = record.deviceName.takeIf { it.isNotBlank() } ?: record.deviceModel.takeIf { it.isNotBlank() }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (record.isSelf) Alignment.End else Alignment.Start) {
+            Column(
+                Modifier
+                    .widthIn(max = 320.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .testTag("record-bubble-${record.id}")
+                    .background(cardBg)
+                    .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = { if (selectionMode) onToggleSelect() },
+                        onLongClick = onLongPress,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        directionLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                    Text(
+                        if (record.isSelf) "${stringResource(R.string.s_b70bb4acc0484cf0)} (${record.callsign}-${record.ssid})" else "${record.callsign}-${record.ssid}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NrlText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    deviceInfo?.let { dev ->
+                        Text(
+                            dev,
+                            fontSize = 10.sp,
+                            color = NrlSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(NrlElevated)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                Text(
+                    "${formatDuration(record.durationSeconds)} · ${record.codec} · ${formatDate(record.startedAt)}",
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = NrlSecondary,
+                )
+                if (record.qth.isNotBlank()) {
+                    Text(record.qth, fontSize = 11.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                record.transcript?.takeIf(String::isNotBlank)?.let {
+                    Text(it, fontSize = 12.sp, color = NrlText, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (record.isSelf) Alignment.End else Alignment.Start) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!record.isSelf) {
@@ -527,10 +606,12 @@ private fun RecordContextMenuDialog(
         title = { Text("${record.callsign}-${record.ssid}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(
-                    onClick = { dispatch(AppAction.TranscribeRecord(record)); onDismiss() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.s_ef70d93c3ee7fa69), modifier = Modifier.fillMaxWidth()) }
+                if (record.hasAudio) {
+                    TextButton(
+                        onClick = { dispatch(AppAction.TranscribeRecord(record)); onDismiss() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.s_ef70d93c3ee7fa69), modifier = Modifier.fillMaxWidth()) }
+                }
                 TextButton(
                     onClick = onMultiSelect,
                     modifier = Modifier.fillMaxWidth(),

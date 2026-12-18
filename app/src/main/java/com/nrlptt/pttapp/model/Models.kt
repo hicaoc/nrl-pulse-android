@@ -119,7 +119,9 @@ data class CallRecord(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val isServerInterconnect: Boolean = false,
-)
+) {
+    val hasAudio: Boolean get() = !audioFile.isNullOrBlank()
+}
 
 data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -474,6 +476,7 @@ data class AppUiState(
     val speakerVolume: Float = 0.8f,
     val microphoneVolume: Float = 1f,
     val speechRecognition: Boolean = false,
+    val recordAudioByNetwork: Map<NetworkMode, Boolean> = NetworkMode.entries.associateWith { true },
     val appLanguage: String = "system",
     val speechLanguage: String = "zh-CN",
     val liveTranscript: String = "",
@@ -530,6 +533,7 @@ data class AppUiState(
     val softwarePttEnabled: Boolean = true,
     val appUpdate: AppUpdateState = AppUpdateState(),
 ) {
+    fun isRecordingEnabled(network: NetworkMode): Boolean = recordAudioByNetwork[network] ?: true
     val currentRecords: List<CallRecord> get() = records.filter {
         val activeServer = when (selectedNetwork) {
             NetworkMode.NRL -> selectedServer.udpHost

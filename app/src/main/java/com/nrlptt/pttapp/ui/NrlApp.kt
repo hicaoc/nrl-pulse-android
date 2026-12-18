@@ -257,6 +257,7 @@ fun NrlApp(
                                             state = state,
                                             onAction = onAction,
                                             onOpen = { settingsStack = settingsStack + it },
+                                            topBarWindowInsets = WindowInsets(0, 0, 0, 0),
                                             onBack = {
                                                 if (settingsStack.size > 1) settingsStack = settingsStack.dropLast(1)
                                             },
@@ -566,12 +567,14 @@ private fun MainTopBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsSubRouteContent(
     route: String,
     state: AppUiState,
     onAction: (AppAction) -> Unit,
     onOpen: (String) -> Unit,
+    topBarWindowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     onBack: () -> Unit,
 ) {
     when (route) {
@@ -612,6 +615,7 @@ private fun SettingsSubRouteContent(
             state = state,
             dispatch = onAction,
             onOpen = onOpen,
+            topBarWindowInsets = topBarWindowInsets,
             onBack = onBack,
         )
     }

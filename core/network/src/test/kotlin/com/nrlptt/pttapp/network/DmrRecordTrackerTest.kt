@@ -48,5 +48,19 @@ class DmrRecordTrackerTest {
         assertTrue(history.none { it.sourceId == 0L })
     }
 
+    @Test fun disabledRecordingPreservesMetadataWithoutPcmBytes() {
+        var now = 2000L
+        val tracker = DmrRecordTracker(now = { now })
+        tracker.start(4601234, 1, 46001, isSelf = false, recordAudio = false)
+        tracker.append(shortArrayOf(100, -100, 200, -200))
+        now += 2500
+        val record = tracker.finish()!!
+        assertEquals(4601234L, record.sourceId)
+        assertEquals(1, record.slot)
+        assertEquals(46001L, record.talkgroup)
+        assertEquals(2.5, record.durationSeconds, 0.0)
+        assertTrue(record.pcm.isEmpty())
+    }
+
     private fun assertFalse(value: Boolean) = org.junit.Assert.assertFalse(value)
 }

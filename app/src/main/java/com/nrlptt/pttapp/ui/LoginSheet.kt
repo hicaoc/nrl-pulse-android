@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -129,7 +131,15 @@ fun LoginSheet(state: AppUiState, dispatch: (AppAction) -> Unit, onDismiss: () -
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = NrlBackground,
         ) {
-            SettingsDetailScreen(legalRoute!!, state, dispatch) { legalRoute = null }
+            Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+                SettingsDetailScreen(
+                    route = legalRoute!!,
+                    state = state,
+                    dispatch = dispatch,
+                    topBarWindowInsets = WindowInsets(0, 0, 0, 0),
+                    onBack = { legalRoute = null },
+                )
+            }
         }
         return
     }

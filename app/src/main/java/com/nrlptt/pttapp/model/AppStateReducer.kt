@@ -23,6 +23,7 @@ sealed interface AppAction {
     data class SetSpectrumStyle(val style: SpectrumStyle) : AppAction
     data class SetCodec(val codec: AudioCodec) : AppAction
     data class SetSpeechRecognition(val enabled: Boolean) : AppAction
+    data class SetNetworkRecording(val network: NetworkMode, val enabled: Boolean) : AppAction
     data class SetAppLanguage(val language: String) : AppAction
     data class SetThemeMode(val mode: AppThemeMode) : AppAction
     data class SetSpeechLanguage(val language: String) : AppAction
@@ -187,6 +188,9 @@ object AppStateReducer {
         is AppAction.SetSpectrumStyle -> state.copy(spectrumStyle = action.style)
         is AppAction.SetCodec -> if (state.isTransmitting || state.currentGroup?.isConference == true || state.currentGroup?.isSfu == true) state else state.copy(txCodec = action.codec)
         is AppAction.SetSpeechRecognition -> state.copy(speechRecognition = action.enabled)
+        is AppAction.SetNetworkRecording -> state.copy(
+            recordAudioByNetwork = state.recordAudioByNetwork + (action.network to action.enabled),
+        )
         is AppAction.SetAppLanguage -> state.copy(appLanguage = action.language)
         is AppAction.SetThemeMode -> state.copy(appThemeMode = action.mode)
         is AppAction.SetSpeechLanguage -> state.copy(speechLanguage = action.language)

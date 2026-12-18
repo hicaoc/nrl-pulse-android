@@ -93,6 +93,9 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
                 enabled = preferences.getBoolean("tone_${it.name}_enabled", false),
             )
         }
+        val recordingByNetwork = NetworkMode.entries.associateWith {
+            preferences.getBoolean("record_audio_${it.name}", true)
+        }
         return defaults.copy(
             selectedNetwork = network,
             selectedTab = runCatching { AppTab.valueOf(preferences.getString("tab", "VOICE")!!) }.getOrDefault(AppTab.VOICE),
@@ -114,6 +117,7 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
             speakerVolume = preferences.getFloat("speaker_volume", 0.8f),
             microphoneVolume = preferences.getFloat("microphone_volume", 1f),
             speechRecognition = preferences.getBoolean("speech", false),
+            recordAudioByNetwork = recordingByNetwork,
             pttExpanded = preferences.getBoolean("ptt_expanded", false),
             appLanguage = preferences.getString("app_language", "system") ?: "system",
             appThemeMode = runCatching { com.nrlptt.pttapp.model.AppThemeMode.valueOf(preferences.getString("app_theme_mode", "SYSTEM")!!) }.getOrDefault(com.nrlptt.pttapp.model.AppThemeMode.SYSTEM),
@@ -184,6 +188,9 @@ class SettingsStore(context: Context, private val secrets: SecretStore = Keystor
                 state.tailToneSelections.forEach { (network, selection) ->
                     putString("tone_${network.name}_id", selection.selectedClipId)
                     putBoolean("tone_${network.name}_enabled", selection.enabled)
+                }
+                NetworkMode.entries.forEach { network ->
+                    putBoolean("record_audio_${network.name}", state.isRecordingEnabled(network))
                 }
             }
             .apply()

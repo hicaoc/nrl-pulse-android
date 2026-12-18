@@ -122,13 +122,15 @@ class SfuRecordTracker(
     private val tracks = mutableMapOf<String, Track>()
 
     @Synchronized
-    fun accept(packet: NrlPacket, nowMs: Long) {
+    fun accept(packet: NrlPacket, nowMs: Long, recordAudio: Boolean = true) {
         if (packet.type != NrlPacketType.OPUS) return
         val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
         val track = tracks.getOrPut(speaker) { Track(idFactory(), speaker, nowMs, packet) }
         track.packet = packet
         track.lastPacketAt = nowMs
-        OpusRecording.appendFrame(track.audio, packet.payload)
+        if (recordAudio) {
+            OpusRecording.appendFrame(track.audio, packet.payload)
+        }
     }
 
     @Synchronized

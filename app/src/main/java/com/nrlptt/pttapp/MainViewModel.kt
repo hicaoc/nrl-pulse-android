@@ -339,6 +339,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var transmitStartedAt = 0L
     private var transmitCodec = "G.711"
     private var transmitAudio = ByteArrayOutputStream()
+    private var transmitFrameCount = 0
     private val transcriptionMutex = Mutex()
     private var liveTranscription: LiveTranscriptionSession? = null
     private var receiveRecordId = ""
@@ -441,7 +442,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dmrSession.onRxStart = { source, slot, talkgroup ->
             runCatching {
                 val tracker = if (slot == 1) dmrSlot1RxRecords else dmrSlot2RxRecords
-                saveDmrRecord(tracker.start(source, slot, talkgroup, isSelf = false))
+                saveDmrRecord(
+                    tracker.start(
+                        source,
+                        slot,
+                        talkgroup,
+                        isSelf = false,
+                        recordAudio = _state.value.isRecordingEnabled(NetworkMode.DMR),
+                    ),
+                )
                 val radioId = (getApplication<Application>() as NrlApplication).radioIds.record(source.toInt())
                 val resolved = DmrIdentityResolver.resolve("", radioId).callsign
                 val speaker = if (resolved.isNotBlank()) "$resolved ($source)" else "DMR $source"
@@ -3223,7 +3232,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (stats.rxFrames > fmoRxFrames) {
                         if (fmoRecordSpeaker != stats.activeSpeaker) {
                             saveFmoRecord(fmoRecords.finish(), fmoRecordSpeaker)
-                            saveFmoRecord(fmoRecords.start(stats.activeUid.toLong(), 0, 0, false), stats.activeSpeaker)
+                            saveFmoRecord(
+                                fmoRecords.start(
+                                    stats.activeUid.toLong(),
+                                    0,
+                                    0,
+                                    false,
+                                    recordAudio = _state.value.isRecordingEnabled(NetworkMode.FMO),
+                                ),
+                                stats.activeSpeaker,
+                            )
                             fmoRecordSpeaker = stats.activeSpeaker
                         }
                         fmoRxFrames = stats.rxFrames
@@ -3304,7 +3322,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             network = NetworkMode.FMO, server = current.fmoServer.host, dmrId = recorded.sourceId.toString(),
             deviceName = deviceInfo, qth = peerQth, isSelf = recorded.isSelf,
         )
-        val path = repositories.history.savePcm(record.id, recorded.pcm)
+        val path = if (current.isRecordingEnabled(NetworkMode.FMO) && recorded.pcm.isNotEmpty()) {
+            repositories.history.savePcm(record.id, recorded.pcm)
+        } else null
         val saved = record.copy(audioFile = path)
         update { state ->
             val sameServer = { item: CallRecord -> item.network == NetworkMode.FMO && item.server == saved.server }
@@ -3349,6 +3369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pttToken = token
                     transmitStartedAt = System.currentTimeMillis()
                     transmitAudio = ByteArrayOutputStream()
+                    transmitFrameCount = 0
                     val opus = current.currentGroup?.isSfu == true
                     transmitCodec = if (opus) AudioCodec.OPUS.label else AudioCodec.G711.label
                     val encoder = if (opus) NativeOpusCodec() else null
@@ -3359,10 +3380,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 runCatching {
                                     if (opus) {
                                         val frame = encoder!!.encode(samples)
-                                        if (nrlSession.sendOpusFrame(token, frame)) OpusRecording.appendFrame(transmitAudio, frame)
+                                        if (nrlSession.sendOpusFrame(token, frame)) {
+                                            transmitFrameCount++
+                                            if (_state.value.isRecordingEnabled(NetworkMode.NRL)) OpusRecording.appendFrame(transmitAudio, frame)
+                                        }
                                     } else {
                                         val frame = g711.encode(TailToneEncoder.downsampleTo8k(samples))
-                                        if (nrlSession.sendVoiceFrame(token, frame)) transmitAudio.write(frame)
+                                        if (nrlSession.sendVoiceFrame(token, frame)) {
+                                            transmitFrameCount++
+                                            if (_state.value.isRecordingEnabled(NetworkMode.NRL)) transmitAudio.write(frame)
+                                        }
                                     }
                                 }
                             }
@@ -3377,7 +3404,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             NetworkMode.DMR -> {
                 if (!dmrSession.startPtt()) return
-                saveDmrRecord(dmrRecords.start(current.dmr.dmrId.toLong(), current.dmr.slot, current.dmr.currentTalkgroup.toLong(), true))
+                saveDmrRecord(
+                    dmrRecords.start(
+                        current.dmr.dmrId.toLong(),
+                        current.dmr.slot,
+                        current.dmr.currentTalkgroup.toLong(),
+                        true,
+                        recordAudio = current.isRecordingEnabled(NetworkMode.DMR),
+                    ),
+                )
                 update { it.copy(isTransmitting = true) }
                 wearTxJob = viewModelScope.launch(Dispatchers.IO) {
                     WearAudioBus.pcm.collect { samples ->
@@ -3481,18 +3516,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             suppressMonitorAudioUntilMs = Long.MAX_VALUE
             transmitStartedAt = System.currentTimeMillis()
             transmitAudio = ByteArrayOutputStream()
+            transmitFrameCount = 0
             runCatching {
                 (getApplication<Application>() as NrlApplication).audioRoutes.refresh()
                 if (effectiveCodec == AudioCodec.OPUS) {
                     audio.startOpusTransmission(
                         onFrame = { frame ->
-                            if (nrlSession.sendOpusFrame(token, frame)) OpusRecording.appendFrame(transmitAudio, frame)
+                            if (nrlSession.sendOpusFrame(token, frame)) {
+                                transmitFrameCount++
+                                if (_state.value.isRecordingEnabled(NetworkMode.NRL)) OpusRecording.appendFrame(transmitAudio, frame)
+                            }
                         },
                         onLevel = { level -> update { it.copy(audioLevel = level) } },
                     )
                 } else {
                     audio.startTransmission(
-                        onFrame = { frame -> if (nrlSession.sendVoiceFrame(token, frame)) transmitAudio.write(frame) },
+                        onFrame = { frame ->
+                            if (nrlSession.sendVoiceFrame(token, frame)) {
+                                transmitFrameCount++
+                                if (_state.value.isRecordingEnabled(NetworkMode.NRL)) transmitAudio.write(frame)
+                            }
+                        },
                         onLevel = { level -> update { it.copy(audioLevel = level) } },
                     )
                 }
@@ -3537,7 +3581,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 dmrSession.setTailToneFrames(tailFrames)
                 dmrLifecycle.startPtt()
-                saveDmrRecord(dmrRecords.start(current.dmr.dmrId.toLong(), current.dmr.slot, current.dmr.currentTalkgroup.toLong(), isSelf = true))
+                saveDmrRecord(
+                    dmrRecords.start(
+                        current.dmr.dmrId.toLong(),
+                        current.dmr.slot,
+                        current.dmr.currentTalkgroup.toLong(),
+                        isSelf = true,
+                        recordAudio = current.isRecordingEnabled(NetworkMode.DMR),
+                    ),
+                )
                 if (request != pttRequestGeneration) {
                     dmrSession.stopPtt()
                     saveDmrRecord(dmrRecords.finish())
@@ -3596,7 +3648,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dmrId = recorded.sourceId.toString(),
             isSelf = recorded.isSelf,
         )
-        val path = repositories.history.savePcm(record.id, recorded.pcm)
+        val path = if (current.isRecordingEnabled(NetworkMode.DMR) && recorded.pcm.isNotEmpty()) {
+            repositories.history.savePcm(record.id, recorded.pcm)
+        } else null
         val saved = record.copy(audioFile = path)
         update { state ->
             val sameServer = { item: CallRecord -> item.network == NetworkMode.DMR && item.server == saved.server }
@@ -3628,7 +3682,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 voice.startPtt(FmoVoiceMode.OPUS)
                 voice.setTailTonePackets(tail)
                 val identity = (getApplication<Application>() as NrlApplication).fmoCertificateStore.validateIdentity(System.currentTimeMillis() / 1000)
-                saveFmoRecord(fmoRecords.start(identity.uid.toLong(), 0, 0, true), identity.callsign)
+                saveFmoRecord(
+                    fmoRecords.start(
+                        identity.uid.toLong(),
+                        0,
+                        0,
+                        true,
+                        recordAudio = current.isRecordingEnabled(NetworkMode.FMO),
+                    ),
+                    identity.callsign,
+                )
                 audio.startPcmTransmission(
                     onPcm = { samples -> voice.feedPcm(samples); fmoRecords.append(samples) },
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
@@ -3675,7 +3738,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val codec = if (transmitCodec == AudioCodec.OPUS.label) AudioCodec.OPUS else AudioCodec.G711
         val duration = (System.currentTimeMillis() - transmitStartedAt) / 1000.0
         val bytes = transmitAudio.toByteArray()
-        if (transmitStartedAt > 0 && duration >= 0.1 && bytes.isNotEmpty()) {
+        if (transmitStartedAt > 0 && duration >= 0.1 && (bytes.isNotEmpty() || transmitFrameCount > 0)) {
             val current = _state.value
             val record = CallRecord(
                 callsign = current.callsign, ssid = current.ssid, startedAt = transmitStartedAt,
@@ -3683,11 +3746,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 server = current.selectedServer.udpHost, groupId = current.currentGroup?.id ?: 0,
                 deviceName = "Android", deviceModel = android.os.Build.MODEL, dmrId = current.dmrIdentity, isSelf = true,
             )
-            val path = repositories.history.saveAudio(record.id, bytes)
+            val path = if (current.isRecordingEnabled(NetworkMode.NRL) && bytes.isNotEmpty()) {
+                repositories.history.saveAudio(record.id, bytes)
+            } else null
             update { it.copy(records = it.records + record.copy(audioFile = path)) }
             persistHistory()
         }
         transmitStartedAt = 0
+        transmitFrameCount = 0
         transmitAudio.reset()
         tailJob = viewModelScope.launch {
             try {
@@ -3763,10 +3829,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         receiveAudio = ByteArrayOutputStream()
                     }
                     receivePacket = packet
-                    if (packet.type != NrlPacketType.OPUS) {
-                        receiveAudio.write(packet.payload)
-                    } else {
-                        OpusRecording.appendFrame(receiveAudio, packet.payload)
+                    if (current.isRecordingEnabled(NetworkMode.NRL)) {
+                        if (packet.type != NrlPacketType.OPUS) {
+                            receiveAudio.write(packet.payload)
+                        } else {
+                            OpusRecording.appendFrame(receiveAudio, packet.payload)
+                        }
                     }
                     starting
                 }
@@ -3827,7 +3895,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val now = System.currentTimeMillis()
         val speaker = "${packet.displayCallsign}-${packet.displaySsid}"
         sfuReceiver.accept(packet, now)
-        sfuRecords.accept(packet, now)
+        sfuRecords.accept(packet, now, recordAudio = _state.value.isRecordingEnabled(NetworkMode.NRL))
         java.util.concurrent.locks.LockSupport.unpark(nrlPacerThread)
         val current = _state.value
         val shouldUpdateLevel = now - lastRxLevelUpdateMs >= 60L
@@ -3854,7 +3922,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 transmission.packet, transmission.id, transmission.startedAt, transmission.durationSeconds,
                 NetworkMode.NRL, current.selectedServer.udpHost, current.currentGroup?.id ?: 0, current.devices,
             )
-            val path = repositories.history.saveAudio(record.id, transmission.audio)
+            val path = if (current.isRecordingEnabled(NetworkMode.NRL) && transmission.audio.isNotEmpty()) {
+                repositories.history.saveAudio(record.id, transmission.audio)
+            } else null
             update { it.copy(records = it.records + record.copy(audioFile = path)) }
         }
         persistHistory()
@@ -3986,7 +4056,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             packet, recordId, started, (System.currentTimeMillis() - started) / 1000.0,
             NetworkMode.NRL, current.selectedServer.udpHost, current.currentGroup?.id ?: 0, current.devices,
         )
-        val audioPath = rawAudio.takeIf { it.isNotEmpty() }?.let { repositories.history.saveAudio(record.id, it) }
+        val audioPath = if (current.isRecordingEnabled(NetworkMode.NRL) && rawAudio.isNotEmpty()) {
+            repositories.history.saveAudio(record.id, rawAudio)
+        } else null
         val stats = receiver.jitterStats()
         android.util.Log.i(
             "NRL",
@@ -4296,7 +4368,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         idleRelease?.cancel()
         stopRecordPlayback()
         val path = record.audioFile
-        if (path == null) return showError("这条记录没有本地音频")
+        if (path.isNullOrBlank()) return
         update { it.copy(playingRecordId = record.id) }
         recordPlayJob = viewModelScope.launch(Dispatchers.IO) {
             val bytes = repositories.history.readAudio(path)

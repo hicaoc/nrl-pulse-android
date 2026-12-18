@@ -73,12 +73,20 @@ class NrlAppFlowTest {
     }
 
     @Test fun classicRecordingSupportsPlayAndStopState() {
-        val record = com.nrlptt.pttapp.model.CallRecord(id = "ui-record", callsign = "N0CALL", startedAt = 1)
+        val record = com.nrlptt.pttapp.model.CallRecord(id = "ui-record", callsign = "N0CALL", startedAt = 1, audioFile = "ui-record.pcm")
         val state = mutableStateOf(AppUiState(voiceStyle = com.nrlptt.pttapp.model.VoiceStyle.CLASSIC, records = listOf(record)))
         setLocalizedContent(state)
         composeRule.onNodeWithContentDescription("播放录音").performClick()
         composeRule.onNodeWithContentDescription("停止播放录音").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("播放录音").assertIsDisplayed()
+    }
+
+    @Test fun classicTextOnlyRecordHidesPlaybackControls() {
+        val record = com.nrlptt.pttapp.model.CallRecord(id = "text-only-record", callsign = "BH4RPN", ssid = 115, startedAt = 1, durationSeconds = 3.2, audioFile = null)
+        val state = mutableStateOf(AppUiState(voiceStyle = com.nrlptt.pttapp.model.VoiceStyle.CLASSIC, records = listOf(record)))
+        setLocalizedContent(state)
+        composeRule.onNodeWithTag("record-bubble-text-only-record").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("播放录音").assertDoesNotExist()
     }
 
     @Test fun loginConsentOidcAndSavedCredentialsAreInteractive() {
@@ -239,7 +247,7 @@ class NrlAppFlowTest {
 
     @Test fun conferenceThemeDanmakuCaptionsAndRecordsWork() {
         val room = com.nrlptt.pttapp.model.PttGroup(7, "Conference", type = 7)
-        val record = com.nrlptt.pttapp.model.CallRecord(id = "conference-record", callsign = "N0CALL", startedAt = 1, groupId = 7)
+        val record = com.nrlptt.pttapp.model.CallRecord(id = "conference-record", callsign = "N0CALL", startedAt = 1, groupId = 7, audioFile = "conference-record.pcm")
         val state = mutableStateOf(AppUiState(
             currentGroup = room, roomJoinedAt = 1, groups = listOf(room), records = listOf(record),
             messages = listOf(com.nrlptt.pttapp.model.ChatMessage(id = "m", sender = "N0CALL-1", text = "Hello", timestamp = System.currentTimeMillis(), groupId = 7)),

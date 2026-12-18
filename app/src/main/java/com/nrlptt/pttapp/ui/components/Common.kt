@@ -817,7 +817,12 @@ fun HistoryRow(
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         if (selectionMode) Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect?.invoke() })
         Box(Modifier.size(23.dp).clip(CircleShape).background(if (record.isSelf) NrlOrange else NrlGreen), contentAlignment = Alignment.Center) {
-            Icon(if (record.isSelf) Icons.Rounded.Mic else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(13.dp))
+            Icon(
+                if (record.isSelf) Icons.Rounded.Mic else if (record.hasAudio) Icons.Rounded.PlayArrow else Icons.Rounded.GraphicEq,
+                null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp),
+            )
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
@@ -873,9 +878,11 @@ fun HistoryRow(
             if (detailLine.isNotBlank()) Text(detailLine, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             record.transcript?.takeIf(String::isNotBlank)?.let { Text(it, fontSize = 12.sp, color = NrlSecondary) }
         }
-        if (onTranscribe != null) TextButton(onClick = { onTranscribe(record) }) { Text(stringResource(R.string.s_ef70d93c3ee7fa69)) }
-        IconButton(onClick = { onPlay(record) }, modifier = Modifier.size(38.dp)) {
-            Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(if (isPlaying) R.string.s_4d1e465e4d8011d1 else R.string.s_065ffde11fca43b6), tint = NrlBlue, modifier = Modifier.size(25.dp).background(NrlBlue.copy(alpha = 0.1f), CircleShape))
+        if (onTranscribe != null && record.hasAudio) TextButton(onClick = { onTranscribe(record) }) { Text(stringResource(R.string.s_ef70d93c3ee7fa69)) }
+        if (record.hasAudio) {
+            IconButton(onClick = { onPlay(record) }, modifier = Modifier.size(38.dp)) {
+                Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(if (isPlaying) R.string.s_4d1e465e4d8011d1 else R.string.s_065ffde11fca43b6), tint = NrlBlue, modifier = Modifier.size(25.dp).background(NrlBlue.copy(alpha = 0.1f), CircleShape))
+            }
         }
     }
 }

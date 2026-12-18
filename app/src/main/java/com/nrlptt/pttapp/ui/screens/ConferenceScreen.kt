@@ -177,8 +177,10 @@ fun ConferenceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                                     Text("${record.callsign}-${record.ssid}", color = Color.White)
                                     Text("${record.codec} · ${formatDuration(record.durationSeconds)}", color = colors.secondary, fontSize = 10.sp)
                                 }
-                                IconButton(onClick = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) }) {
-                                    Icon(if (state.playingRecordId == record.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(R.string.s_065ffde11fca43b6), tint = colors.accent)
+                                if (record.hasAudio) {
+                                    IconButton(onClick = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) }) {
+                                        Icon(if (state.playingRecordId == record.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(R.string.s_065ffde11fca43b6), tint = colors.accent)
+                                    }
                                 }
                             }
                         }
