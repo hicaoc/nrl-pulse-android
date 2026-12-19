@@ -874,18 +874,50 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
         policy = policy,
         primaryContent = { contentModifier ->
             val serverCard: @Composable () -> Unit = {
-                NrlCard {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(stringResource(R.string.s_2388cbc6a486af9f), Icons.Rounded.Router) {
-                            StatusChip(if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED) stringResource(R.string.s_5be0323e8adcaeae) else if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTING) stringResource(R.string.s_a898478be1813b95) else stringResource(R.string.s_3d52574ce1500561), state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED)
+                val serverTitle = state.fmoServer.name.ifBlank { state.fmoServer.callsign }
+                val addressAndCallsign = buildString {
+                    append("${state.fmoServer.host}:${state.fmoServer.port}")
+                    if (state.fmoServer.callsign.isNotBlank()) {
+                        append(" · ")
+                        append(state.fmoServer.callsign)
+                    }
+                }
+                NrlCard(Modifier.clickable { showServers = true }) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Router, null, tint = NrlBlue, modifier = Modifier.size(18.dp))
+                            Text(
+                                serverTitle,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NrlText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatusChip(
+                                if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED) stringResource(R.string.s_5be0323e8adcaeae)
+                                else if (state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTING) stringResource(R.string.s_a898478be1813b95)
+                                else stringResource(R.string.s_3d52574ce1500561),
+                                state.connectionStatus == com.nrlptt.pttapp.model.ConnectionStatus.CONNECTED,
+                            )
                         }
-                        Column(Modifier.fillMaxWidth().clickable { showServers = true }) {
-                            Text(state.fmoServer.name, fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                            Text("${state.fmoServer.host}:${state.fmoServer.port}", color = NrlSecondary, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
-                            Row {
-                                Text(state.fmoServer.callsign, color = NrlSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                Text(stringResource(R.string.s_4c9ba40ec70bcb0a, state.fmoServer.online), color = NrlSecondary, fontSize = 11.sp)
-                            }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                addressAndCallsign,
+                                color = NrlSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                stringResource(R.string.s_4c9ba40ec70bcb0a, state.fmoServer.online),
+                                color = NrlSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
