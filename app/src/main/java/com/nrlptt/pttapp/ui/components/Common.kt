@@ -1023,7 +1023,37 @@ fun HistoryRow(
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
-                if (record.network != NetworkMode.DMR) {
+                if (record.network == NetworkMode.FMO) {
+                    record.dmrId.takeIf { it.isNotBlank() && it != "0" }?.let { uid ->
+                        Text(
+                            uid,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = NrlSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                    if (record.codec.isNotBlank()) {
+                        Text(
+                            record.codec,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.Monospace,
+                            color = NrlTeal,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(NrlTeal.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                    Text(
+                        formatDuration(record.durationSeconds),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = NrlSecondary,
+                        maxLines = 1,
+                    )
+                } else if (record.network != NetworkMode.DMR) {
                     display.secondaryDevice?.let { device ->
                         Text(
                             device,
@@ -1038,13 +1068,22 @@ fun HistoryRow(
                     }
                 }
             }
-            Text("${record.codec} · ${formatDuration(record.durationSeconds)} · ${formatDate(record.startedAt)}", fontSize = 10.sp, color = NrlSecondary, fontFamily = FontFamily.Monospace)
-            val detailLine = if (record.network == NetworkMode.DMR) {
-                listOfNotNull(display.secondaryDevice, record.qth.takeIf { it.isNotBlank() }).joinToString(" · ")
+            if (record.network == NetworkMode.FMO) {
+                val fmoLine2 = listOfNotNull(
+                    formatDate(record.startedAt),
+                    display.secondaryDevice,
+                    record.qth.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                Text(fmoLine2, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
-                record.qth
+                Text("${record.codec} · ${formatDuration(record.durationSeconds)} · ${formatDate(record.startedAt)}", fontSize = 10.sp, color = NrlSecondary, fontFamily = FontFamily.Monospace)
+                val detailLine = if (record.network == NetworkMode.DMR) {
+                    listOfNotNull(display.secondaryDevice, record.qth.takeIf { it.isNotBlank() }).joinToString(" · ")
+                } else {
+                    record.qth
+                }
+                if (detailLine.isNotBlank()) Text(detailLine, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (detailLine.isNotBlank()) Text(detailLine, fontSize = 10.sp, color = NrlSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             record.transcript?.takeIf(String::isNotBlank)?.let { Text(it, fontSize = 12.sp, color = NrlSecondary) }
         }
         if (onTranscribe != null && record.hasAudio) TextButton(onClick = { onTranscribe(record) }) { Text(stringResource(R.string.s_ef70d93c3ee7fa69)) }
