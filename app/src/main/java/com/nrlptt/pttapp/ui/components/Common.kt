@@ -1,13 +1,18 @@
 package com.nrlptt.pttapp.ui.components
 
 import com.nrlptt.pttapp.R
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,15 +67,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.remember
@@ -82,6 +86,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -89,8 +94,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import com.nrlptt.pttapp.model.AppAction
@@ -739,7 +747,6 @@ fun StatusChip(text: String, active: Boolean) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeToDeleteItem(
     itemKey: Any,
@@ -754,40 +761,45 @@ fun SwipeToDeleteItem(
         return
     }
     key(itemKey) {
-        val dismissState = rememberSwipeToDismissBoxState(
-            confirmValueChange = { value ->
-                if (value == SwipeToDismissBoxValue.EndToStart) {
-                    onDelete()
-                    true
-                } else {
-                    false
-                }
-            },
-        )
-        SwipeToDismissBox(
-            state = dismissState,
-            modifier = modifier.fillMaxWidth(),
-            enableDismissFromStartToEnd = false,
-            enableDismissFromEndToStart = true,
-            backgroundContent = {
+        val density = LocalDensity.current
+        val revealWidth = 76.dp
+        val revealWidthPx = with(density) { revealWidth.toPx() }
+        val offsetX = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(shape),
+        ) {
+            if (offsetX.value < -1f) {
                 Box(
                     Modifier
-                        .fillMaxSize()
-                        .clip(shape)
-                        .background(NrlRed)
-                        .padding(horizontal = 18.dp),
+                        .matchParentSize()
+                        .background(NrlRed),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     Row(
+                        Modifier
+                            .width(revealWidth)
+                            .fillMaxHeight()
+                            .clickable {
+                                scope.launch {
+                                    offsetX.snapTo(0f)
+                                    onDelete()
+                                }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             Icons.Rounded.Delete,
                             contentDescription = stringResource(R.string.s_2f9daa828907b93f),
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             stringResource(R.string.s_2f9daa828907b93f),
                             color = Color.White,
@@ -796,9 +808,43 @@ fun SwipeToDeleteItem(
                         )
                     }
                 }
-            },
-            content = { content() },
-        )
+            }
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                    .pointerInput(revealWidthPx) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                val target = if (offsetX.value <= -revealWidthPx * 0.4f) -revealWidthPx else 0f
+                                scope.launch {
+                                    offsetX.animateTo(
+                                        targetValue = target,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                    )
+                                }
+                            },
+                            onDragCancel = {
+                                val target = if (offsetX.value <= -revealWidthPx * 0.4f) -revealWidthPx else 0f
+                                scope.launch { offsetX.animateTo(target) }
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                val next = (offsetX.value + dragAmount).coerceIn(-revealWidthPx, 0f)
+                                if (next != offsetX.value) {
+                                    change.consume()
+                                    scope.launch { offsetX.snapTo(next) }
+                                }
+                            },
+                        )
+                    },
+            ) {
+                content()
+            }
+        }
     }
 }
 
