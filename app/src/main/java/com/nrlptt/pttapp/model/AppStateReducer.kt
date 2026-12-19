@@ -314,8 +314,16 @@ object AppStateReducer {
                     (action.groupId == null || it.groupId == action.groupId)
             },
         )
-        is AppAction.DeleteRecord -> state.copy(records = state.records.filterNot { it.id == action.id }, messages = state.messages.filterNot { it.id == action.id })
-        is AppAction.DeleteRecords -> state.copy(records = state.records.filterNot { it.id in action.ids }, messages = state.messages.filterNot { it.id in action.ids })
+        is AppAction.DeleteRecord -> state.copy(
+            records = state.records.filterNot { it.id == action.id },
+            messages = state.messages.filterNot { it.id == action.id },
+            playingRecordId = if (state.playingRecordId == action.id) null else state.playingRecordId,
+        )
+        is AppAction.DeleteRecords -> state.copy(
+            records = state.records.filterNot { it.id in action.ids },
+            messages = state.messages.filterNot { it.id in action.ids },
+            playingRecordId = if (state.playingRecordId in action.ids) null else state.playingRecordId,
+        )
         is AppAction.ToggleFavorite -> state.copy(peers = state.peers.map { if (it.id == action.peerId) it.copy(favorite = !it.favorite) else it })
         is AppAction.SetLocationSharing -> state.copy(locationSharing = action.enabled, locationSettings = state.locationSettings.copy(sharingEnabled = action.enabled))
         is AppAction.SetLocationSettings -> state.copy(locationSettings = action.settings, locationSharing = action.settings.sharingEnabled)

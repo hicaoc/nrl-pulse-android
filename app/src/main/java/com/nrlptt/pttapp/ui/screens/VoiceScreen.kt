@@ -93,6 +93,7 @@ import com.nrlptt.pttapp.ui.components.PttDock
 import com.nrlptt.pttapp.ui.components.PttEffect
 import com.nrlptt.pttapp.ui.components.SectionHeader
 import com.nrlptt.pttapp.ui.components.StatusChip
+import com.nrlptt.pttapp.ui.components.SwipeToDeleteItem
 import com.nrlptt.pttapp.ui.components.formatDate
 import com.nrlptt.pttapp.ui.components.formatDuration
 import com.nrlptt.pttapp.ui.theme.NrlBackground
@@ -378,24 +379,30 @@ private fun RadioHistory(
                 item.voice?.let { record ->
                     var showMenu by remember(record.id) { mutableStateOf(false) }
                     val cardModifier = if (record.id in selectedIds) Modifier.border(2.dp, NrlBlue, RoundedCornerShape(14.dp)) else Modifier
-                    NrlCard(cardModifier.combinedClickable(
-                        onClick = { if (selectedIds.isNotEmpty()) onToggleSelect(record.id) },
-                        onLongClick = {
-                            if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
-                            else showMenu = true
-                        },
-                    )) {
-                        HistoryRow(
-                            record,
-                            { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) },
-                            onTranscribe = null,
-                            isPlaying = state.playingRecordId == record.id,
-                            selectionMode = selectedIds.isNotEmpty(), isSelected = record.id in selectedIds,
-                            onToggleSelect = {
+                    SwipeToDeleteItem(
+                        itemKey = record.id,
+                        enabled = selectedIds.isEmpty(),
+                        onDelete = { dispatch(AppAction.DeleteRecord(record.id)) },
+                    ) {
+                        NrlCard(cardModifier.combinedClickable(
+                            onClick = { if (selectedIds.isNotEmpty()) onToggleSelect(record.id) },
+                            onLongClick = {
                                 if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
                                 else showMenu = true
                             },
-                        )
+                        )) {
+                            HistoryRow(
+                                record,
+                                { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) },
+                                onTranscribe = null,
+                                isPlaying = state.playingRecordId == record.id,
+                                selectionMode = selectedIds.isNotEmpty(), isSelected = record.id in selectedIds,
+                                onToggleSelect = {
+                                    if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
+                                    else showMenu = true
+                                },
+                            )
+                        }
                     }
                     if (showMenu) {
                         RecordContextMenuDialog(
@@ -410,13 +417,19 @@ private fun RadioHistory(
                 }
                 item.message?.let { message ->
                     val cardModifier = if (message.id in selectedIds) Modifier.border(2.dp, NrlBlue, RoundedCornerShape(14.dp)) else Modifier
-                    NrlCard(cardModifier.combinedClickable(
-                        onClick = { if (selectedIds.isNotEmpty()) onToggleSelect(message.id) },
-                        onLongClick = { onToggleSelect(message.id) },
-                    )) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(message.sender, fontSize = 11.sp, color = NrlSecondary)
-                            Text(message.text, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
+                    SwipeToDeleteItem(
+                        itemKey = message.id,
+                        enabled = selectedIds.isEmpty(),
+                        onDelete = { dispatch(AppAction.DeleteRecord(message.id)) },
+                    ) {
+                        NrlCard(cardModifier.combinedClickable(
+                            onClick = { if (selectedIds.isNotEmpty()) onToggleSelect(message.id) },
+                            onLongClick = { onToggleSelect(message.id) },
+                        )) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(message.sender, fontSize = 11.sp, color = NrlSecondary)
+                                Text(message.text, fontSize = 15.sp, modifier = Modifier.padding(top = 3.dp))
+                            }
                         }
                     }
                 }
@@ -444,17 +457,26 @@ private fun ClassicVoiceList(
             items(items, key = { it.id }) { item ->
                 item.voice?.let { record ->
                     var showMenu by remember(record.id) { mutableStateOf(false) }
-                    ClassicVoiceBubble(
-                        record = record,
-                        onPlay = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) },
-                        isPlaying = state.playingRecordId == record.id,
-                        selectionMode = selectedIds.isNotEmpty(), isSelected = record.id in selectedIds,
-                        onToggleSelect = { onToggleSelect(record.id) },
-                        onLongPress = {
-                            if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
-                            else showMenu = true
-                        },
-                    )
+                    SwipeToDeleteItem(
+                        itemKey = record.id,
+                        enabled = selectedIds.isEmpty(),
+                        onDelete = { dispatch(AppAction.DeleteRecord(record.id)) },
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Box(Modifier.fillMaxWidth().background(NrlBackground)) {
+                            ClassicVoiceBubble(
+                                record = record,
+                                onPlay = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) },
+                                isPlaying = state.playingRecordId == record.id,
+                                selectionMode = selectedIds.isNotEmpty(), isSelected = record.id in selectedIds,
+                                onToggleSelect = { onToggleSelect(record.id) },
+                                onLongPress = {
+                                    if (selectedIds.isNotEmpty()) onToggleSelect(record.id)
+                                    else showMenu = true
+                                },
+                            )
+                        }
+                    }
                     if (showMenu) {
                         RecordContextMenuDialog(
                             record = record,
@@ -467,7 +489,16 @@ private fun ClassicVoiceList(
                     }
                 }
                 item.message?.let { message ->
-                    ClassicTextBubble(message, selectedIds.isNotEmpty(), message.id in selectedIds) { onToggleSelect(message.id) }
+                    SwipeToDeleteItem(
+                        itemKey = message.id,
+                        enabled = selectedIds.isEmpty(),
+                        onDelete = { dispatch(AppAction.DeleteRecord(message.id)) },
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Box(Modifier.fillMaxWidth().background(NrlBackground)) {
+                            ClassicTextBubble(message, selectedIds.isNotEmpty(), message.id in selectedIds) { onToggleSelect(message.id) }
+                        }
+                    }
                 }
             }
         }
@@ -674,6 +705,7 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                     { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
                     playingRecordId = state.playingRecordId,
                     dmrTalkgroups = state.dmr.favoriteTalkgroups,
+                    onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -848,6 +880,7 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                     state.currentRecords,
                     { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
                     playingRecordId = state.playingRecordId,
+                    onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
                 )
                 Spacer(Modifier.height(12.dp))
                 NrlCard {

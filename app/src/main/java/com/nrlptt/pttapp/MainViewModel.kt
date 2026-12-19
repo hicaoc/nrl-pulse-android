@@ -1159,7 +1159,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.StartOidc -> startOidcLogin()
             is AppAction.CompleteOidcToken -> completeOidcToken(action.token)
             is AppAction.OidcError -> showError(action.message)
-            is AppAction.DeleteRecord, is AppAction.DeleteRecords, is AppAction.ClearHistory -> persistHistory()
+            is AppAction.DeleteRecord -> {
+                if (previous.playingRecordId == action.id) stopRecordPlayback()
+                persistHistory()
+            }
+            is AppAction.DeleteRecords -> {
+                if (previous.playingRecordId in action.ids) stopRecordPlayback()
+                persistHistory()
+            }
+            is AppAction.ClearHistory -> {
+                if (previous.playingRecordId != null) stopRecordPlayback()
+                persistHistory()
+            }
             is AppAction.ToggleFavorite -> _state.value.peers.firstOrNull { it.id == action.peerId }?.let { peer ->
                 viewModelScope.launch(Dispatchers.IO) { runCatching { repositories.location.savePeer(peer, fmoUserDirectory::resolve) } }
             }

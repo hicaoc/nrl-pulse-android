@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -59,10 +61,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -733,6 +739,69 @@ fun StatusChip(text: String, active: Boolean) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToDeleteItem(
+    itemKey: Any,
+    enabled: Boolean = true,
+    onDelete: () -> Unit,
+    shape: RoundedCornerShape = RoundedCornerShape(14.dp),
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        Box(modifier) { content() }
+        return
+    }
+    key(itemKey) {
+        val dismissState = rememberSwipeToDismissBoxState(
+            confirmValueChange = { value ->
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    onDelete()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+        SwipeToDismissBox(
+            state = dismissState,
+            modifier = modifier.fillMaxWidth(),
+            enableDismissFromStartToEnd = false,
+            enableDismissFromEndToStart = true,
+            backgroundContent = {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(NrlRed)
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = stringResource(R.string.s_2f9daa828907b93f),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            stringResource(R.string.s_2f9daa828907b93f),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            },
+            content = { content() },
+        )
+    }
+}
+
 @Composable
 fun MiniHistoryCard(
     records: List<CallRecord>,
@@ -740,6 +809,7 @@ fun MiniHistoryCard(
     modifier: Modifier = Modifier,
     playingRecordId: String? = null,
     dmrTalkgroups: List<DmrTalkgroup> = emptyList(),
+    onDelete: ((CallRecord) -> Unit)? = null,
 ) {
     NrlCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -755,12 +825,29 @@ fun MiniHistoryCard(
             } else {
                 Column(Modifier.fillMaxWidth()) {
                     records.sortedByDescending { it.startedAt }.take(20).forEach { record ->
-                        HistoryRow(
-                            record = record,
-                            onPlay = onPlay,
-                            isPlaying = playingRecordId == record.id,
-                            dmrTalkgroups = dmrTalkgroups,
-                        )
+                        if (onDelete != null) {
+                            SwipeToDeleteItem(
+                                itemKey = record.id,
+                                onDelete = { onDelete(record) },
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Box(Modifier.fillMaxWidth().background(NrlCard)) {
+                                    HistoryRow(
+                                        record = record,
+                                        onPlay = onPlay,
+                                        isPlaying = playingRecordId == record.id,
+                                        dmrTalkgroups = dmrTalkgroups,
+                                    )
+                                }
+                            }
+                        } else {
+                            HistoryRow(
+                                record = record,
+                                onPlay = onPlay,
+                                isPlaying = playingRecordId == record.id,
+                                dmrTalkgroups = dmrTalkgroups,
+                            )
+                        }
                     }
                 }
             }

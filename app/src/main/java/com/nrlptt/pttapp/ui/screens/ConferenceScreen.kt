@@ -64,6 +64,7 @@ import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.ConferenceTheme
 import com.nrlptt.pttapp.ui.components.MessageInput
 import com.nrlptt.pttapp.ui.components.PttDock
+import com.nrlptt.pttapp.ui.components.SwipeToDeleteItem
 import com.nrlptt.pttapp.ui.components.formatDuration
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -171,15 +172,21 @@ fun ConferenceScreen(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 3 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.currentRecords.isEmpty()) item { Text(stringResource(R.string.s_f9aed4d7aed1afbd), color = colors.secondary) }
                     items(state.currentRecords, key = { it.id }) { record ->
-                        Surface(color = colors.surface, shape = RoundedCornerShape(12.dp)) {
-                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${record.callsign}-${record.ssid}", color = Color.White)
-                                    Text("${record.codec} · ${formatDuration(record.durationSeconds)}", color = colors.secondary, fontSize = 10.sp)
-                                }
-                                if (record.hasAudio) {
-                                    IconButton(onClick = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) }) {
-                                        Icon(if (state.playingRecordId == record.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(R.string.s_065ffde11fca43b6), tint = colors.accent)
+                        SwipeToDeleteItem(
+                            itemKey = record.id,
+                            onDelete = { dispatch(AppAction.DeleteRecord(record.id)) },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Surface(color = colors.surface, shape = RoundedCornerShape(12.dp)) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${record.callsign}-${record.ssid}", color = Color.White)
+                                        Text("${record.codec} · ${formatDuration(record.durationSeconds)}", color = colors.secondary, fontSize = 10.sp)
+                                    }
+                                    if (record.hasAudio) {
+                                        IconButton(onClick = { dispatch(if (state.playingRecordId == record.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(record)) }) {
+                                            Icon(if (state.playingRecordId == record.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, stringResource(R.string.s_065ffde11fca43b6), tint = colors.accent)
+                                        }
                                     }
                                 }
                             }
