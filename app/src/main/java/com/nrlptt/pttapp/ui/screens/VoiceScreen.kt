@@ -695,7 +695,7 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
             if (policy.compactHeight) {
                 Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                     DmrConnectionCard(state, dispatch) { editingSlot = it }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     MiniHistoryCard(
                         state.currentRecords,
                         { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
@@ -709,7 +709,7 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
             } else {
                 Column(contentModifier.padding(horizontal = 12.dp)) {
                     DmrConnectionCard(state, dispatch) { editingSlot = it }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     MiniHistoryCard(
                         state.currentRecords,
                         { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
@@ -725,7 +725,7 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
         },
         consoleSummary = {
             Text(
-                "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName}",
+                state.dmrLiveConsoleSummary,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 15.sp,
@@ -757,27 +757,8 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
 @Composable
 private fun DmrConnectionCard(state: AppUiState, dispatch: (AppAction) -> Unit, onEditSlot: (Int) -> Unit) {
     NrlCard {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeader(stringResource(R.string.s_ca2357b406e0b5eb), Icons.Rounded.Public) {
-                StatusChip(if (state.connectionStatus.name == "CONNECTED") stringResource(R.string.s_5be0323e8adcaeae) else if (state.connectionStatus.name == "CONNECTING") stringResource(R.string.s_a898478be1813b95) else stringResource(R.string.s_3d52574ce1500561), state.connectionStatus.name == "CONNECTED")
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.s_773ace2256c9fa66), color = NrlSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                val monitorTint = if (state.dmr.dualSlotMonitor) NrlTeal else NrlSecondary
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(monitorTint.copy(alpha = 0.12f))
-                        .clickable { dispatch(AppAction.ToggleDmrDualSlot) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(Icons.Rounded.Hearing, null, tint = monitorTint, modifier = Modifier.size(14.dp))
-                    Text(if (state.dmr.dualSlotMonitor) stringResource(R.string.s_83f890f760a93301) else stringResource(R.string.s_0927e1ca19f14c53), color = monitorTint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SlotCard(state, 1, Modifier.weight(1f), { dispatch(AppAction.SetDmrSlot(1)) }) { onEditSlot(1) }
                 SlotCard(state, 2, Modifier.weight(1f), { dispatch(AppAction.SetDmrSlot(2)) }) { onEditSlot(2) }
             }
@@ -790,38 +771,42 @@ private fun DmrConnectionCard(state: AppUiState, dispatch: (AppAction) -> Unit, 
 private fun SlotCard(state: AppUiState, slot: Int, modifier: Modifier, onSelect: () -> Unit, onEdit: () -> Unit) {
     val selected = state.dmr.slot == slot
     val isTxHere = state.isTransmitting && selected
+    val isRxHere = !state.isTransmitting && state.dmrActiveCalls.containsKey(slot)
     val isMonitored = selected || state.dmr.dualSlotMonitor
     val tgInfo = state.dmr.talkgroupInfo(slot)
     val accent = when {
         isTxHere -> NrlRed
+        isRxHere -> NrlGreen
         selected -> NrlBlue
         isMonitored -> NrlTeal
         else -> NrlSecondary
     }
     val statusBadge = when {
         isTxHere -> "TX"
+        isRxHere -> "RX"
         selected -> stringResource(R.string.s_227979c080a51f82)
         isMonitored -> stringResource(R.string.s_9ebb02616cb06318)
         else -> "待机"
     }
+    val highlighted = selected || isTxHere || isRxHere
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected || isTxHere) accent.copy(alpha = 0.10f) else NrlBackground)
-            .border(if (selected || isTxHere) 1.5.dp else 0.dp, if (selected || isTxHere) accent.copy(alpha = 0.75f) else Color.Transparent, RoundedCornerShape(12.dp))
+            .background(if (highlighted) accent.copy(alpha = 0.10f) else NrlBackground)
+            .border(if (highlighted) 1.5.dp else 0.dp, if (highlighted) accent.copy(alpha = 0.75f) else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable(onClick = onSelect)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "TS$slot",
-                color = if (selected || isTxHere) Color.White else accent,
+                color = if (highlighted) Color.White else accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected || isTxHere) accent else accent.copy(alpha = 0.15f))
+                    .background(if (highlighted) accent else accent.copy(alpha = 0.15f))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             )
             Spacer(Modifier.width(5.dp))
@@ -829,22 +814,22 @@ private fun SlotCard(state: AppUiState, slot: Int, modifier: Modifier, onSelect:
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
-                    .size(28.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
                     .background(com.nrlptt.pttapp.ui.theme.NrlCard.copy(alpha = 0.9f))
                     .clickable(onClick = onEdit),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.SwapHoriz, stringResource(R.string.s_5327a1d452efc5ed), tint = NrlSecondary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.SwapHoriz, stringResource(R.string.s_5327a1d452efc5ed), tint = NrlSecondary, modifier = Modifier.size(15.dp))
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             tgInfo.displayName,
-            color = if (isMonitored) NrlText else NrlSecondary,
+            color = if (isMonitored || isRxHere) NrlText else NrlSecondary,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            fontSize = 17.sp,
+            fontSize = 16.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

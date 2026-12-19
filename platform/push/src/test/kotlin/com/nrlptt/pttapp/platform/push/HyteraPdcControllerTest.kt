@@ -80,6 +80,26 @@ class HyteraPdcControllerTest {
         assertTrue(HyteraPdcDisplayFormatter.contactName(fmoIdleSnapshot).startsWith("FMO "))
         assertTrue(HyteraPdcDisplayFormatter.contactName(fmoIdleSnapshot).length <= 24)
         assertEquals("", HyteraPdcDisplayFormatter.speakerName(fmoIdleSnapshot))
+
+        val dmrRxDifferentTg = CompanionSnapshot(
+            network = CompanionNetwork.DMR,
+            destination = "TS1 TG91",
+            speaker = "BG4XXX (4601234)",
+            connection = CompanionConnection.CONNECTED,
+            isReceiving = true,
+        )
+        assertEquals("DMR TS1 TG91", HyteraPdcDisplayFormatter.contactName(dmrRxDifferentTg))
+        assertEquals("BG4XXX (4601234)", HyteraPdcDisplayFormatter.speakerName(dmrRxDifferentTg))
+
+        val dmrDualSlotRx = CompanionSnapshot(
+            network = CompanionNetwork.DMR,
+            destination = "TS1 TG4601/TS2 TG91",
+            speaker = "TS1 A · TS2 B",
+            connection = CompanionConnection.CONNECTED,
+            isReceiving = true,
+        )
+        assertEquals("DMR TS1 TG4601/TS2 TG91", HyteraPdcDisplayFormatter.contactName(dmrDualSlotRx))
+        assertTrue(HyteraPdcDisplayFormatter.contactName(dmrDualSlotRx).length <= 24)
     }
 
     @Test fun pttInterceptedStatusRequiresBoundRegisteredAndZeroNbRssi() {

@@ -46,7 +46,8 @@ class NrlAppFlowTest {
         setLocalizedContent(state)
 
         composeRule.onNodeWithText("DMR").performClick()
-        composeRule.onNodeWithText("Homebrew 连接").assertIsDisplayed()
+        composeRule.onNodeWithText("TS1").assertIsDisplayed()
+        composeRule.onNodeWithText("TS2").assertIsDisplayed()
         composeRule.onNodeWithText("NRL").performClick()
         composeRule.onNode(hasSetTextAction()).performTextInput("CQ")
         composeRule.onNodeWithContentDescription("发送消息").performClick()

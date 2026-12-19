@@ -213,7 +213,7 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
             val onlineLabel = state.currentGroup?.let { " · ${stringResource(R.string.s_4c9ba40ec70bcb0a, it.onlineCount)}" }.orEmpty()
             "$roomLabel · ${state.txCodec.label}$onlineLabel"
         }
-        NetworkMode.DMR -> "TS${state.dmr.slot} · ${state.dmr.currentTalkgroupInfo.displayName} · CC ${state.dmr.colorCode}"
+        NetworkMode.DMR -> state.dmrLiveStatusPrimary
         NetworkMode.FMO -> if (state.activeSpeaker != null) {
             buildList {
                 (state.fmoActiveSpeakerUid?.takeIf { it > 0L } ?: state.fmoActiveSpeakerUser?.uid?.takeIf { it > 0L })?.let { add("UID $it") }
@@ -227,10 +227,7 @@ fun SpeakingStatusBar(state: AppUiState, modifier: Modifier = Modifier) {
     }
     val secondary = when {
         state.isTransmitting -> stringResource(R.string.s_68f9c8fd3a5a1925)
-        state.selectedNetwork == NetworkMode.DMR && state.dmr.dualSlotMonitor -> {
-            val otherSlot = if (state.dmr.slot == 1) 2 else 1
-            "双时隙守听：TS$otherSlot ${state.dmr.talkgroupInfo(otherSlot).displayName}"
-        }
+        state.selectedNetwork == NetworkMode.DMR -> state.dmrLiveStatusSecondary
         state.selectedNetwork == NetworkMode.FMO && state.activeSpeaker != null -> {
             val peer = state.fmoActiveSpeakerUser
             buildList {

@@ -146,6 +146,7 @@ object AppStateReducer {
             selectedNetwork = network,
             isTransmitting = false,
             activeSpeaker = null,
+            dmrActiveCalls = emptyMap(),
             fmoActiveSpeakerUser = null,
             fmoActiveSpeakerUid = null,
             fmoActiveSpeakerCodec = "",
@@ -263,7 +264,7 @@ object AppStateReducer {
         AppAction.RefreshGroups -> state.copy(isLoadingGroups = true)
         AppAction.ToggleGroupSort -> state.copy(groupSortMode = if (state.groupSortMode == GroupSortMode.BY_ID) GroupSortMode.RECENT_ACTIVE else GroupSortMode.BY_ID)
         is AppAction.LoadGroupDetail, is AppAction.ToggleMonitorRoom, is AppAction.JoinDeviceToGroup -> state
-        AppAction.Disconnect -> state.copy(connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", isTransmitting = false, activeSpeaker = null)
+        AppAction.Disconnect -> state.copy(connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", isTransmitting = false, activeSpeaker = null, dmrActiveCalls = emptyMap())
         is AppAction.SetDmrConfiguration -> state.copy(dmr = action.configuration)
         is AppAction.SetDmrSlot -> state.copy(dmr = state.dmr.withSlot(action.slot))
         AppAction.ToggleDmrDualSlot -> state.copy(dmr = state.dmr.copy(dualSlotMonitor = !state.dmr.dualSlotMonitor))

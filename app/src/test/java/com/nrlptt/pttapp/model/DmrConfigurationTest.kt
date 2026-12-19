@@ -188,4 +188,61 @@ class DmrConfigurationTest {
         assertEquals("江苏（TG46088）", state.dmr.talkgroupInfo(1).displayName)
         assertTrue(state.dmr.favoriteTalkgroups.any { it.id == 46088 && it.name == "江苏" })
     }
+
+    @Test fun liveDmrStatusAndCompanionDestinationFollowActualSpeakingTalkgroup() {
+        val dmr = DmrConfiguration(
+            slot = 2,
+            slot1Talkgroup = 4601,
+            slot2Talkgroup = 46001,
+            dualSlotMonitor = true,
+            networkName = "BrandMeister",
+            favoriteTalkgroups = listOf(
+                DmrTalkgroup(46001, "全国中文"),
+                DmrTalkgroup(4601, "中国"),
+                DmrTalkgroup(91, "全球"),
+            ),
+        )
+        val idle = AppUiState(selectedNetwork = NetworkMode.DMR, dmr = dmr)
+        assertEquals("TS2 · 全国中文（TG46001） · CC 1", idle.dmrLiveStatusPrimary)
+        assertEquals("双时隙守听：TS1 中国（TG4601）", idle.dmrLiveStatusSecondary)
+        assertEquals("全国中文（TG46001）", idle.dmrCompanionDestination)
+        assertEquals("BrandMeister · TS2", idle.dmrCompanionGroupLabel)
+
+        // Incoming voice on a different TG (TG91) on TS2 while standby is TS2 TG46001
+        val rxDifferentTg = idle.copy(
+            activeSpeaker = "BG4XXX (4601234)",
+            dmrActiveCalls = mapOf(2 to DmrActiveCall(slot = 2, talkgroupId = 91, speaker = "BG4XXX (4601234)")),
+        )
+        assertEquals("TS2 · 全球（TG91） · CC 1", rxDifferentTg.dmrLiveStatusPrimary)
+        assertEquals("守候：TS2 全国中文（TG46001）", rxDifferentTg.dmrLiveStatusSecondary)
+        assertEquals("TS2 · 全球（TG91）", rxDifferentTg.dmrLiveConsoleSummary)
+        assertEquals("TS2 全球（TG91）", rxDifferentTg.dmrCompanionDestination)
+        assertEquals("BrandMeister · TS2", rxDifferentTg.dmrCompanionGroupLabel)
+
+        // Incoming voice on TS1 (other slot) with an unnamed TG 9990
+        val rxOtherSlot = idle.copy(
+            activeSpeaker = "BH4RPN (4600552)",
+            dmrActiveCalls = mapOf(1 to DmrActiveCall(slot = 1, talkgroupId = 9990, speaker = "BH4RPN (4600552)")),
+        )
+        assertEquals("TS1 · TG9990 · CC 1", rxOtherSlot.dmrLiveStatusPrimary)
+        assertEquals("守候：TS2 全国中文（TG46001）", rxOtherSlot.dmrLiveStatusSecondary)
+        assertEquals("TS1 TG9990", rxOtherSlot.dmrCompanionDestination)
+        assertEquals("BrandMeister · TS1", rxOtherSlot.dmrCompanionGroupLabel)
+
+        // Simultaneous dual-slot RX
+        val rxBothSlots = idle.copy(
+            activeSpeaker = "TS1 A · TS2 B",
+            dmrActiveCalls = mapOf(
+                1 to DmrActiveCall(slot = 1, talkgroupId = 4601, speaker = "A"),
+                2 to DmrActiveCall(slot = 2, talkgroupId = 91, speaker = "B"),
+            ),
+        )
+        assertEquals("TS1 中国（TG4601） · TS2 全球（TG91）", rxBothSlots.dmrLiveStatusPrimary)
+        assertEquals("TS1 TG4601/TS2 TG91", rxBothSlots.dmrCompanionDestination)
+
+        // Transmitting always reflects configured TX slot and talkgroup
+        val tx = rxOtherSlot.copy(isTransmitting = true)
+        assertEquals("TS2 · 全国中文（TG46001） · CC 1", tx.dmrLiveStatusPrimary)
+        assertEquals("TS2 全国中文（TG46001）", tx.dmrCompanionDestination)
+    }
 }

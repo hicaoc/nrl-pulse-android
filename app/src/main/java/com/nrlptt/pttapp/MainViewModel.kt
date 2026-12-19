@@ -57,6 +57,7 @@ import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.CallRecord
 import com.nrlptt.pttapp.model.ChatMessage
 import com.nrlptt.pttapp.model.ConnectionStatus
+import com.nrlptt.pttapp.model.DmrActiveCall
 import com.nrlptt.pttapp.model.FmoAutoConnectPolicy
 import com.nrlptt.pttapp.model.FmoServerProbeStatus
 import com.nrlptt.pttapp.update.ApkInstaller
@@ -191,7 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dmrRecords = DmrRecordTracker()
     private val dmrSlot1RxRecords = DmrRecordTracker()
     private val dmrSlot2RxRecords = DmrRecordTracker()
-    private val dmrActiveSpeakers = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val dmrActiveCalls = java.util.concurrent.ConcurrentHashMap<Int, DmrActiveCall>()
     private val dmrLifecycle = DmrAudioLifecycleState()
     @Volatile private var fmoAprs: AprsClient? = null
     @Volatile private var fmoMqtt: MqttClient? = null
@@ -454,17 +455,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val radioId = (getApplication<Application>() as NrlApplication).radioIds.record(source.toInt())
                 val resolved = DmrIdentityResolver.resolve("", radioId).callsign
                 val speaker = if (resolved.isNotBlank()) "$resolved ($source)" else "DMR $source"
-                dmrActiveSpeakers[slot] = speaker
-                val label = if (dmrActiveSpeakers.size > 1) {
-                    dmrActiveSpeakers.entries.sortedBy { it.key }.joinToString(" · ") { (s, name) -> "TS$s $name" }
-                } else {
-                    speaker
-                }
+                dmrActiveCalls[slot] = DmrActiveCall(
+                    slot = slot,
+                    talkgroupId = talkgroup.toInt().coerceAtLeast(0),
+                    speaker = speaker,
+                )
+                val callsSnapshot = dmrActiveCalls.toMap()
+                val label = formatDmrActiveSpeaker(callsSnapshot)
                 update {
                     val syncedConnected = it.selectedNetwork == NetworkMode.DMR &&
                         homebrew.state.value == HomebrewConnectionState.CONNECTED
                     it.copy(
                         activeSpeaker = label,
+                        dmrActiveCalls = callsSnapshot,
                         audioLevel = 0.2f,
                         connectionStatus = if (syncedConnected) ConnectionStatus.CONNECTED else it.connectionStatus,
                         statusMessage = if (syncedConnected || it.connectionStatus == ConnectionStatus.CONNECTED) "" else it.statusMessage,
@@ -476,13 +479,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val tracker = if (slot == 1) dmrSlot1RxRecords else dmrSlot2RxRecords
                 saveDmrRecord(tracker.finish())
-                dmrActiveSpeakers.remove(slot)
-                val remaining = if (dmrActiveSpeakers.size > 1) {
-                    dmrActiveSpeakers.entries.sortedBy { it.key }.joinToString(" · ") { (s, name) -> "TS$s $name" }
-                } else {
-                    dmrActiveSpeakers.values.firstOrNull()
+                dmrActiveCalls.remove(slot)
+                val callsSnapshot = dmrActiveCalls.toMap()
+                val remaining = formatDmrActiveSpeaker(callsSnapshot)
+                update {
+                    it.copy(
+                        activeSpeaker = remaining,
+                        dmrActiveCalls = callsSnapshot,
+                        audioLevel = if (remaining == null) 0f else it.audioLevel,
+                    )
                 }
-                update { it.copy(activeSpeaker = remaining, audioLevel = if (remaining == null) 0f else it.audioLevel) }
             }
         }
         val initial = _state.value
@@ -549,7 +555,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         dmrLifecycle.stopPtt()
                         audio.stopTransmission()
                         saveDmrRecord(dmrRecords.finish())
-                        update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                        dmrActiveCalls.clear()
+                        update { it.copy(isTransmitting = false, activeSpeaker = null, dmrActiveCalls = emptyMap(), audioLevel = 0f) }
                     }
                     val statusText = when (status) {
                         HomebrewConnectionState.RECONNECTING -> "重连中"
@@ -2731,12 +2738,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveDmrRecord(dmrRecords.finish())
         saveDmrRecord(dmrSlot1RxRecords.finish())
         saveDmrRecord(dmrSlot2RxRecords.finish())
-        dmrActiveSpeakers.clear()
+        dmrActiveCalls.clear()
         dmrLifecycle.deactivate()
         dmrSession.disconnect()
         closeFmoRuntime()
         runCatching { getApplication<Application>().stopService(Intent(getApplication(), PttSessionService::class.java)) }
-        update { it.copy(isTransmitting = false, activeSpeaker = null, audioLevel = 0f, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", roomJoinedAt = null, speakerLevels = emptyList()) }
+        update { it.copy(isTransmitting = false, activeSpeaker = null, dmrActiveCalls = emptyMap(), audioLevel = 0f, connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", roomJoinedAt = null, speakerLevels = emptyList()) }
     }
 
     private fun aprsStateLabel(state: AprsConnectionState): String = when (state) {
@@ -4601,7 +4608,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             network = CompanionNetwork.valueOf(state.selectedNetwork.name),
             destination = when (state.selectedNetwork) {
                 NetworkMode.NRL -> state.currentGroup?.name ?: state.selectedServer.displayName(defaultServerLabel)
-                NetworkMode.DMR -> state.dmr.currentTalkgroupInfo.displayName
+                NetworkMode.DMR -> state.dmrCompanionDestination
                 NetworkMode.FMO -> state.fmoServer.name.ifBlank { state.fmoServer.host }
             },
             speaker = state.activeSpeaker.orEmpty(),
@@ -4615,7 +4622,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             callsign = state.identity,
             groupLabel = when (state.selectedNetwork) {
                 NetworkMode.NRL -> state.selectedServer.displayName(defaultServerLabel)
-                NetworkMode.DMR -> "${state.dmr.networkName.ifBlank { "DMR" }} · TS${state.dmr.slot}"
+                NetworkMode.DMR -> state.dmrCompanionGroupLabel
                 NetworkMode.FMO -> state.fmoServer.callsign.ifBlank { state.fmoServer.host }
             },
         )
@@ -4665,7 +4672,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveDmrRecord(dmrRecords.finish())
         saveDmrRecord(dmrSlot1RxRecords.finish())
         saveDmrRecord(dmrSlot2RxRecords.finish())
-        dmrActiveSpeakers.clear()
+        dmrActiveCalls.clear()
         dmrSession.close()
         fmoDirectoryStore.saveNow(fmoServerDirectory.snapshot())
         flushDirtyPeersThrottled(force = true)
@@ -4696,9 +4703,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 connectionStatus = ConnectionStatus.DISCONNECTED,
                 isTransmitting = false,
                 activeSpeaker = null,
+                dmrActiveCalls = emptyMap(),
                 audioLevel = 0f,
             )
         }
+    }
+
+    private fun formatDmrActiveSpeaker(calls: Map<Int, DmrActiveCall>): String? = when {
+        calls.isEmpty() -> null
+        calls.size == 1 -> calls.values.first().speaker
+        else -> calls.entries.sortedBy { it.key }.joinToString(" · ") { (s, call) -> "TS$s ${call.speaker}" }
     }
 
     override fun onCleared() {

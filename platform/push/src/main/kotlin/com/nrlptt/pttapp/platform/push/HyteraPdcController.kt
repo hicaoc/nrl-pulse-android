@@ -566,7 +566,8 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         val phase = if (shouldRegister) HyteraPdcDisplayFormatter.phase(snapshot) else HyteraPdcCallPhase.IDLE
         val speaker = if (shouldRegister) HyteraPdcDisplayFormatter.speakerName(snapshot) else ""
 
-        if (contact != lastContactSent) {
+        val contactChanged = contact != lastContactSent
+        if (contactChanged) {
             active.setPocContactName(contact)
             lastContactSent = contact
         }
@@ -589,7 +590,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
                     setPocAudioStatusLocked(true)
                     active.setVoipStateWithPriority(true, PRIORITY_NORMAL, phase.callType)
                 }
-                if (enteringCall || phase != lastPhaseSent || speaker != lastSpeakerSent || contact != lastContactSent) {
+                if (enteringCall || phase != lastPhaseSent || speaker != lastSpeakerSent || contactChanged) {
                     active.setPocCallingContact(speaker, contact, phase.callType)
                     lastPhaseSent = phase
                     lastSpeakerSent = speaker

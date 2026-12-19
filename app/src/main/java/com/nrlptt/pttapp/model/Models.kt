@@ -153,6 +153,12 @@ data class DmrTalkgroup(val id: Int, val name: String = "") {
     val displayName: String get() = name.trim().let { if (it.isEmpty()) "TG$id" else "$it（TG$id）" }
 }
 
+data class DmrActiveCall(
+    val slot: Int,
+    val talkgroupId: Int,
+    val speaker: String,
+)
+
 enum class DmrNetworkType(
     val rawValue: String,
     val displayName: String,
@@ -213,6 +219,13 @@ data class DmrConfiguration(
         favoriteTalkgroups.firstOrNull { it.id == tgId }?.let { return it }
         val legacyName = (if (forSlot == 1) slot1Name else slot2Name).trim()
         return DmrTalkgroup(tgId, legacyName)
+    }
+
+    fun talkgroupInfoById(tgId: Int): DmrTalkgroup {
+        favoriteTalkgroups.firstOrNull { it.id == tgId }?.let { return it }
+        if (tgId == slot1Talkgroup && slot1Name.isNotBlank()) return DmrTalkgroup(tgId, slot1Name.trim())
+        if (tgId == slot2Talkgroup && slot2Name.isNotBlank()) return DmrTalkgroup(tgId, slot2Name.trim())
+        return DmrTalkgroup(tgId)
     }
 
     fun talkgroupChoicesForSlot(targetSlot: Int): List<DmrTalkgroup> = buildList {
@@ -436,6 +449,7 @@ data class AppUiState(
     val isTransmitting: Boolean = false,
     val pttExpanded: Boolean = false,
     val activeSpeaker: String? = null,
+    val dmrActiveCalls: Map<Int, DmrActiveCall> = emptyMap(),
     val audioLevel: Float = 0f,
     val latencyMs: Int? = null,
     val selectedServer: ServerProfile = ServerProfile(),
@@ -534,6 +548,87 @@ data class AppUiState(
     val appUpdate: AppUpdateState = AppUpdateState(),
 ) {
     fun isRecordingEnabled(network: NetworkMode): Boolean = recordAudioByNetwork[network] ?: true
+    fun dmrActiveTalkgroupInfo(call: DmrActiveCall): DmrTalkgroup =
+        if (call.talkgroupId > 0) dmr.talkgroupInfoById(call.talkgroupId) else dmr.talkgroupInfo(call.slot)
+
+    val dmrLiveStatusPrimary: String
+        get() {
+            if (!isTransmitting && dmrActiveCalls.isNotEmpty()) {
+                val ordered = dmrActiveCalls.values.sortedBy { it.slot }
+                if (ordered.size == 1) {
+                    val call = ordered.first()
+                    return "TS${call.slot} · ${dmrActiveTalkgroupInfo(call).displayName} · CC ${dmr.colorCode}"
+                }
+                return ordered.joinToString(" · ") { call ->
+                    "TS${call.slot} ${dmrActiveTalkgroupInfo(call).displayName}"
+                }
+            }
+            return "TS${dmr.slot} · ${dmr.currentTalkgroupInfo.displayName} · CC ${dmr.colorCode}"
+        }
+
+    val dmrLiveStatusSecondary: String
+        get() {
+            val otherSlot = if (dmr.slot == 1) 2 else 1
+            if (!isTransmitting && dmrActiveCalls.isNotEmpty()) {
+                val ordered = dmrActiveCalls.values.sortedBy { it.slot }
+                val single = ordered.singleOrNull()
+                val matchesStandby = single != null &&
+                    single.slot == dmr.slot &&
+                    (single.talkgroupId <= 0 || single.talkgroupId == dmr.currentTalkgroup)
+                if (!matchesStandby) {
+                    return "守候：TS${dmr.slot} ${dmr.currentTalkgroupInfo.displayName}"
+                }
+            }
+            return if (dmr.dualSlotMonitor) {
+                "双时隙守听：TS$otherSlot ${dmr.talkgroupInfo(otherSlot).displayName}"
+            } else {
+                ""
+            }
+        }
+
+    val dmrLiveConsoleSummary: String
+        get() {
+            if (!isTransmitting && dmrActiveCalls.isNotEmpty()) {
+                val ordered = dmrActiveCalls.values.sortedBy { it.slot }
+                if (ordered.size == 1) {
+                    val call = ordered.first()
+                    return "TS${call.slot} · ${dmrActiveTalkgroupInfo(call).displayName}"
+                }
+                return ordered.joinToString(" · ") { call ->
+                    "TS${call.slot} ${dmrActiveTalkgroupInfo(call).displayName}"
+                }
+            }
+            return "TS${dmr.slot} · ${dmr.currentTalkgroupInfo.displayName}"
+        }
+
+    val dmrCompanionDestination: String
+        get() {
+            if (isTransmitting) {
+                return "TS${dmr.slot} ${dmr.currentTalkgroupInfo.displayName}"
+            }
+            if (dmrActiveCalls.isNotEmpty()) {
+                val ordered = dmrActiveCalls.values.sortedBy { it.slot }
+                if (ordered.size == 1) {
+                    val call = ordered.first()
+                    return "TS${call.slot} ${dmrActiveTalkgroupInfo(call).displayName}"
+                }
+                return ordered.joinToString("/") { call ->
+                    val tgId = if (call.talkgroupId > 0) call.talkgroupId else dmr.talkgroup(call.slot)
+                    "TS${call.slot} TG$tgId"
+                }
+            }
+            return dmr.currentTalkgroupInfo.displayName
+        }
+
+    val dmrCompanionGroupLabel: String
+        get() {
+            val activeSlot = if (!isTransmitting && dmrActiveCalls.size == 1) {
+                dmrActiveCalls.values.first().slot
+            } else {
+                dmr.slot
+            }
+            return "${dmr.networkName.ifBlank { "DMR" }} · TS$activeSlot"
+        }
     val currentRecords: List<CallRecord> get() = records.filter {
         val activeServer = when (selectedNetwork) {
             NetworkMode.NRL -> selectedServer.udpHost
