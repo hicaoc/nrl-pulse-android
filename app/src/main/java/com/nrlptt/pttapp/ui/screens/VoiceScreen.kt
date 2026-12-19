@@ -240,13 +240,8 @@ private fun NrlVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                 }
             },
             compactFooter = {
-                if (state.voiceStyle == VoiceStyle.CLASSIC) {
-                    MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
-                    OnlineMemberPanel(state)
-                } else {
-                    OnlineMemberPanel(state)
-                    MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
-                }
+                OnlineMemberPanel(state)
+                MessageInput(state.draftMessage, { dispatch(AppAction.DraftChanged(it)) }, { dispatch(AppAction.SendText) })
             },
             consoleSummary = {
                 val roomTitle = state.currentGroup?.name ?: state.selectedServer.displayName(stringResource(R.string.s_cbf02cab259fbc00))
@@ -697,17 +692,35 @@ private fun DmrVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
         state = state,
         policy = policy,
         primaryContent = { contentModifier ->
-            Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                DmrConnectionCard(state, dispatch) { editingSlot = it }
-                Spacer(Modifier.height(12.dp))
-                MiniHistoryCard(
-                    state.currentRecords,
-                    { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
-                    playingRecordId = state.playingRecordId,
-                    dmrTalkgroups = state.dmr.favoriteTalkgroups,
-                    onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
-                )
-                Spacer(Modifier.height(8.dp))
+            if (policy.compactHeight) {
+                Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                    DmrConnectionCard(state, dispatch) { editingSlot = it }
+                    Spacer(Modifier.height(12.dp))
+                    MiniHistoryCard(
+                        state.currentRecords,
+                        { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
+                        playingRecordId = state.playingRecordId,
+                        dmrTalkgroups = state.dmr.favoriteTalkgroups,
+                        onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
+                        fillAvailableHeight = false,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            } else {
+                Column(contentModifier.padding(horizontal = 12.dp)) {
+                    DmrConnectionCard(state, dispatch) { editingSlot = it }
+                    Spacer(Modifier.height(10.dp))
+                    MiniHistoryCard(
+                        state.currentRecords,
+                        { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
+                        modifier = Modifier.weight(1f),
+                        playingRecordId = state.playingRecordId,
+                        dmrTalkgroups = state.dmr.favoriteTalkgroups,
+                        onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
+                        fillAvailableHeight = true,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
             }
         },
         consoleSummary = {
@@ -849,6 +862,7 @@ private fun InfoLine(start: String, end: String) {
 @Composable
 private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, policy: AdaptiveLayoutPolicy) {
     var showServers by remember { mutableStateOf(false) }
+    var showQsoDialog by remember { mutableStateOf(false) }
     var qsoPeer by remember { mutableStateOf("") }
     var qsoUid by remember { mutableStateOf("") }
     var qsoGrid by remember { mutableStateOf("") }
@@ -859,7 +873,7 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
         state = state,
         policy = policy,
         primaryContent = { contentModifier ->
-            Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            val serverCard: @Composable () -> Unit = {
                 NrlCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(stringResource(R.string.s_2388cbc6a486af9f), Icons.Rounded.Router) {
@@ -875,38 +889,54 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                MiniHistoryCard(
-                    state.currentRecords,
-                    { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
-                    playingRecordId = state.playingRecordId,
-                    onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
-                )
-                Spacer(Modifier.height(12.dp))
-                NrlCard {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader(stringResource(R.string.fmo_qso_title), Icons.Rounded.History)
-                        state.fmoPendingQso?.let { pending ->
-                            Text("${pending.peer} · ${pending.comment}", color = NrlOrange)
-                            TextButton(onClick = {
-                                dispatch(AppAction.SendFmoQso(pending.peer, pending.peerUid.toLong(), qsoGrid, qsoComment,
-                                    ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
-                            }) { Text(stringResource(R.string.fmo_qso_send)) }
+            }
+            val pendingQsoBanner: @Composable () -> Unit = {
+                state.fmoPendingQso?.let { pending ->
+                    Spacer(Modifier.height(8.dp))
+                    NrlCard(Modifier.clickable {
+                        qsoPeer = pending.peer
+                        qsoUid = pending.peerUid.toString()
+                        showQsoDialog = true
+                    }) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${pending.peer} · ${pending.comment}", color = NrlOrange, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.fmo_qso_send), color = NrlBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        OutlinedTextField(qsoPeer, { qsoPeer = it.uppercase() }, label = { Text(stringResource(R.string.fmo_qso_peer)) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(qsoUid, { qsoUid = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.fmo_qso_uid)) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(qsoGrid, { qsoGrid = it }, label = { Text(stringResource(R.string.fmo_qso_grid)) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(qsoComment, { qsoComment = it }, label = { Text(stringResource(R.string.fmo_qso_comment)) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(qsoFrequency, { qsoFrequency = it }, label = { Text(stringResource(R.string.fmo_qso_frequency)) }, modifier = Modifier.fillMaxWidth())
-                        Button(onClick = {
-                            val uid = qsoUid.toLongOrNull() ?: return@Button
-                            dispatch(AppAction.SendFmoQso(qsoPeer, uid, qsoGrid, qsoComment,
-                                ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
-                        }, enabled = qsoPeer.isNotBlank() && (qsoUid.toLongOrNull() ?: 0) > 0) { Text(stringResource(R.string.fmo_qso_send)) }
-                        state.fmoQsoRecords.take(3).forEach { record -> Text("${record.peer} · ${record.status.name}", color = NrlSecondary, fontSize = 11.sp) }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            if (policy.compactHeight) {
+                Column(contentModifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                    serverCard()
+                    pendingQsoBanner()
+                    Spacer(Modifier.height(10.dp))
+                    MiniHistoryCard(
+                        state.currentRecords,
+                        { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
+                        playingRecordId = state.playingRecordId,
+                        onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
+                        fillAvailableHeight = false,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            } else {
+                Column(contentModifier.padding(horizontal = 12.dp)) {
+                    serverCard()
+                    pendingQsoBanner()
+                    Spacer(Modifier.height(10.dp))
+                    MiniHistoryCard(
+                        state.currentRecords,
+                        { dispatch(if (state.playingRecordId == it.id) AppAction.StopRecordPlayback else AppAction.PlayRecord(it)) },
+                        modifier = Modifier.weight(1f),
+                        playingRecordId = state.playingRecordId,
+                        onDelete = { dispatch(AppAction.DeleteRecord(it.id)) },
+                        fillAvailableHeight = true,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
             }
         },
         consoleSummary = {
@@ -935,12 +965,44 @@ private fun FmoVoiceScreen(state: AppUiState, dispatch: (AppAction) -> Unit, pol
                             qsoFrequency = String.format(java.util.Locale.US, "%.4f", it)
                         }
                     }
+                    showQsoDialog = true
                 },
                 onFmoServerPickerClick = { showServers = true },
                 buttonHeightDp = btnHeight,
             )
         },
     )
+    if (showQsoDialog) {
+        AlertDialog(
+            onDismissRequest = { showQsoDialog = false },
+            title = { Text(stringResource(R.string.fmo_qso_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(qsoPeer, { qsoPeer = it.uppercase() }, label = { Text(stringResource(R.string.fmo_qso_peer)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(qsoUid, { qsoUid = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.fmo_qso_uid)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(qsoGrid, { qsoGrid = it }, label = { Text(stringResource(R.string.fmo_qso_grid)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(qsoComment, { qsoComment = it }, label = { Text(stringResource(R.string.fmo_qso_comment)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(qsoFrequency, { qsoFrequency = it }, label = { Text(stringResource(R.string.fmo_qso_frequency)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    state.fmoQsoRecords.take(3).forEach { record ->
+                        Text("${record.peer} · ${record.status.name}", color = NrlSecondary, fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val uid = qsoUid.toLongOrNull() ?: return@Button
+                        dispatch(AppAction.SendFmoQso(qsoPeer, uid, qsoGrid, qsoComment, ((qsoFrequency.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()))
+                        showQsoDialog = false
+                    },
+                    enabled = qsoPeer.isNotBlank() && (qsoUid.toLongOrNull() ?: 0) > 0,
+                ) { Text(stringResource(R.string.fmo_qso_send)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQsoDialog = false }) { Text(stringResource(R.string.s_2cd0f3be8738a86c)) }
+            },
+        )
+    }
     if (showServers) {
         val connectableServers = remember(state.fmoServers, state.fmoServerProbeStates) {
             state.fmoServers

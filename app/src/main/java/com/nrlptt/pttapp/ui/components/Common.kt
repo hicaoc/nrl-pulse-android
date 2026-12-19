@@ -856,9 +856,16 @@ fun MiniHistoryCard(
     playingRecordId: String? = null,
     dmrTalkgroups: List<DmrTalkgroup> = emptyList(),
     onDelete: ((CallRecord) -> Unit)? = null,
+    fillAvailableHeight: Boolean = false,
 ) {
+    val ordered = remember(records) { records.sortedByDescending { it.startedAt }.take(30) }
     NrlCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.History, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
@@ -866,38 +873,67 @@ fun MiniHistoryCard(
                 Spacer(Modifier.weight(1f))
                 Text("${records.size}", color = NrlSecondary, fontSize = 12.sp)
             }
-            if (records.isEmpty()) {
-                EmptyHistory(Modifier.height(140.dp))
+            if (ordered.isEmpty()) {
+                EmptyHistory(if (fillAvailableHeight) Modifier.weight(1f).heightIn(min = 100.dp) else Modifier.height(140.dp))
+            } else if (fillAvailableHeight) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items(ordered, key = { it.id }) { record ->
+                        MiniHistoryRecordItem(
+                            record = record,
+                            onPlay = onPlay,
+                            isPlaying = playingRecordId == record.id,
+                            dmrTalkgroups = dmrTalkgroups,
+                            onDelete = onDelete,
+                        )
+                    }
+                }
             } else {
                 Column(Modifier.fillMaxWidth()) {
-                    records.sortedByDescending { it.startedAt }.take(20).forEach { record ->
-                        if (onDelete != null) {
-                            SwipeToDeleteItem(
-                                itemKey = record.id,
-                                onDelete = { onDelete(record) },
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Box(Modifier.fillMaxWidth().background(NrlCard)) {
-                                    HistoryRow(
-                                        record = record,
-                                        onPlay = onPlay,
-                                        isPlaying = playingRecordId == record.id,
-                                        dmrTalkgroups = dmrTalkgroups,
-                                    )
-                                }
-                            }
-                        } else {
-                            HistoryRow(
-                                record = record,
-                                onPlay = onPlay,
-                                isPlaying = playingRecordId == record.id,
-                                dmrTalkgroups = dmrTalkgroups,
-                            )
-                        }
+                    ordered.forEach { record ->
+                        MiniHistoryRecordItem(
+                            record = record,
+                            onPlay = onPlay,
+                            isPlaying = playingRecordId == record.id,
+                            dmrTalkgroups = dmrTalkgroups,
+                            onDelete = onDelete,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniHistoryRecordItem(
+    record: CallRecord,
+    onPlay: (CallRecord) -> Unit,
+    isPlaying: Boolean,
+    dmrTalkgroups: List<DmrTalkgroup>,
+    onDelete: ((CallRecord) -> Unit)?,
+) {
+    if (onDelete != null) {
+        SwipeToDeleteItem(
+            itemKey = record.id,
+            onDelete = { onDelete(record) },
+            shape = RoundedCornerShape(10.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().background(NrlCard)) {
+                HistoryRow(
+                    record = record,
+                    onPlay = onPlay,
+                    isPlaying = isPlaying,
+                    dmrTalkgroups = dmrTalkgroups,
+                )
+            }
+        }
+    } else {
+        HistoryRow(
+            record = record,
+            onPlay = onPlay,
+            isPlaying = isPlaying,
+            dmrTalkgroups = dmrTalkgroups,
+        )
     }
 }
 
