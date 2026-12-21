@@ -302,6 +302,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var oidcConfiguration: OidcConfiguration? = null
     private var oidcConfigurationHost = ""
     private val companionStore = SnapshotStore(application)
+    private val companionSaveExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "companion-snapshot-io").apply { isDaemon = true }
+    }
     private val companionGate = CompanionUpdateGate()
     private val companionToken = UUID.randomUUID().toString()
     private var companionGeneration = 0L
@@ -313,7 +316,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pushStore = SharedPreferencesPushRegistrationStore(application)
     private val sessionStore = PttSessionStore(application)
     private val pttKeyStore = PttKeyBindingStore(application)
-    private val hyteraPdc = HyteraPdcController.getInstance(application)
+    private val hyteraPdc = HyteraPdcController.getInstance(application).apply {
+        onAudioRouteRefreshRequested = { restorePlaybackAfterTransmission() }
+    }
     private val channelController = ChannelStateController(object : ChannelStateController.Delegate {
         override suspend fun stopTransmission() {
             if (_state.value.isTransmitting) finishTransmission()
@@ -342,6 +347,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var transmitAudio = ByteArrayOutputStream()
     private var transmitFrameCount = 0
     private val transcriptionMutex = Mutex()
+    private val playbackRestoreMutex = Mutex()
     private var liveTranscription: LiveTranscriptionSession? = null
     private var receiveRecordId = ""
     private var receiveGeneration = 0L
@@ -3558,6 +3564,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         onLevel = { level -> update { it.copy(audioLevel = level) } },
                     )
                 }
+                if (request != pttRequestGeneration || !_state.value.isTransmitting) {
+                    audio.stopTransmission()
+                    nrlSession.stopPtt(token)
+                    if (pttToken == token) pttToken = null
+                    suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
+                    restorePlaybackAfterTransmission()
+                    return@launch
+                }
                 val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
                 runCatching { ContextCompat.startForegroundService(getApplication(), intent) }
             }.onFailure { error ->
@@ -3592,6 +3606,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     NativeAmbePlusCodec().use { codec -> TailToneEncoder.ambeFrames(samples, codec) }
                 }.orEmpty()
                 if (request != pttRequestGeneration || _state.value.selectedNetwork != NetworkMode.DMR) return@launch
+                audio.stopSource(com.nrlptt.pttapp.audio.AudioSource.DMR)
                 if (!dmrSession.startPtt()) {
                     update { it.copy(isTransmitting = false, audioLevel = 0f) }
                     showError("无法开始 DMR 发射")
@@ -3610,7 +3625,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 if (request != pttRequestGeneration) {
                     dmrSession.stopPtt()
+                    dmrLifecycle.stopPtt()
                     saveDmrRecord(dmrRecords.finish())
+                    restorePlaybackAfterTransmission()
                     return@launch
                 }
                 transmitCodec = "AMBE+"
@@ -3621,13 +3638,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     },
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
                 )
-                val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
-                runCatching { ContextCompat.startForegroundService(getApplication(), intent) }
+                if (request != pttRequestGeneration || !_state.value.isTransmitting) {
+                    audio.stopTransmission()
+                    dmrSession.stopPtt()
+                    dmrLifecycle.stopPtt()
+                    saveDmrRecord(dmrRecords.finish())
+                    restorePlaybackAfterTransmission()
+                    return@launch
+                }
+                startSessionForegroundService(PttSessionService.ACTION_REFRESH)
             } catch (error: Exception) {
                 audio.stopTransmission()
                 dmrSession.stopPtt()
+                dmrLifecycle.stopPtt()
                 saveDmrRecord(dmrRecords.finish())
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                restorePlaybackAfterTransmission()
                 val hasMic = ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = "DMR", error = error, hasRecordPermission = hasMic))
             }
@@ -3635,14 +3661,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finishDmrTransmission() {
-        if (!audio.isTransmitting && !_state.value.isTransmitting) return
+        if (!audio.isTransmitting && !_state.value.isTransmitting && !dmrSession.isTransmitting) return
         audio.stopTransmission()
         saveDmrRecord(dmrRecords.finish())
         dmrSession.stopPtt()
         dmrLifecycle.stopPtt()
         update { it.copy(isTransmitting = false, audioLevel = 0f) }
+        restorePlaybackAfterTransmission()
         scheduleBackgroundIdleRelease()
-        runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java)) }
+        startSessionForegroundService(PttSessionService.ACTION_REFRESH)
     }
 
     private fun saveDmrRecord(recorded: DmrRecordedTransmission?) {
@@ -3714,12 +3741,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     onPcm = { samples -> voice.feedPcm(samples); fmoRecords.append(samples) },
                     onLevel = { level -> update { it.copy(audioLevel = level) } },
                 )
-                runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)) }
+                if (request != pttRequestGeneration || !_state.value.isTransmitting) {
+                    audio.stopTransmission()
+                    voice.stopPtt()
+                    saveFmoRecord(fmoRecords.finish(), current.fmoCallsign)
+                    restorePlaybackAfterTransmission()
+                    return@launch
+                }
+                startSessionForegroundService(PttSessionService.ACTION_REFRESH)
             } catch (error: Exception) {
                 audio.stopTransmission()
                 voice.stopPtt()
                 saveFmoRecord(fmoRecords.finish(), current.fmoCallsign)
                 update { it.copy(isTransmitting = false, audioLevel = 0f) }
+                restorePlaybackAfterTransmission()
                 val hasMic = ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = "FMO", error = error, hasRecordPermission = hasMic))
             }
@@ -3732,7 +3767,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fmoVoice?.stopPtt()
         saveFmoRecord(fmoRecords.finish(), _state.value.fmoCallsign)
         update { it.copy(isTransmitting = false, audioLevel = 0f) }
-        runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java)) }
+        restorePlaybackAfterTransmission()
+        startSessionForegroundService(PttSessionService.ACTION_REFRESH)
     }
 
     private fun finishTransmission() {
@@ -3751,6 +3787,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         audio.stopTransmission()
+        restorePlaybackAfterTransmission()
         suppressMonitorAudioUntilMs = System.currentTimeMillis() + 600L
         val owner = pttToken
         val codec = if (transmitCodec == AudioCodec.OPUS.label) AudioCodec.OPUS else AudioCodec.G711
@@ -4598,6 +4635,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         publishCompanionSnapshot()
     }
 
+    private fun restorePlaybackAfterTransmission() {
+        if (isShutdown || _state.value.isTransmitting || audio.isTransmitting) return
+        viewModelScope.launch(Dispatchers.IO) {
+            playbackRestoreMutex.withLock {
+                if (isShutdown || _state.value.isTransmitting || audio.isTransmitting) return@withLock
+                val app = getApplication<Application>() as NrlApplication
+                // Re-assert audio focus, output route, and recreate AudioTrack so half-duplex
+                // radio HALs (e.g. Hytera PDC680) immediately re-open the speaker path after
+                // VOICE_COMMUNICATION AudioRecord/AEC closes.
+                runCatching { audio.refreshPlaybackFocus() }
+                runCatching { app.audioRoutes.ensureApplied() }
+                runCatching { app.audioEngine.recoverPlayback() }
+            }
+        }
+    }
+
     private fun publishCompanionSnapshot() {
         syncSystemChannel()
         syncPushRegistration()
@@ -4628,23 +4681,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (!companionGate.shouldUpdate(snapshot, now)) return
         hyteraPdc.updateSnapshot(snapshot)
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { companionStore.save(snapshot) }
-            runCatching {
-                CarRepository(getApplication()).saveRooms(state.groups.map {
-                    CarRoom(it.id, it.name, it.onlineCount, it.id in state.activeRoomIds || it.id == state.currentGroup?.id, it.lastSpeaker)
-                })
-            }
-            runCatching { NrlWidgetReceiver.refresh(getApplication()) }
-            runCatching { wearBridge.publish(snapshot) }
-            if (state.connectionStatus == ConnectionStatus.CONNECTED) {
-                val app = getApplication<Application>() as NrlApplication
+        runCatching {
+            companionSaveExecutor.execute {
+                if (isShutdown) return@execute
+                runCatching { companionStore.save(snapshot) }
                 runCatching {
-                    app.startService(
-                        Intent(app, PttSessionService::class.java)
-                            .setAction(PttSessionService.ACTION_REFRESH)
-                            .putExtra(PttSessionService.EXTRA_KEEP_ALIVE, app.audioSettings.isKeepAliveEnabled()),
-                    )
+                    CarRepository(getApplication()).saveRooms(state.groups.map {
+                        CarRoom(it.id, it.name, it.onlineCount, it.id in state.activeRoomIds || it.id == state.currentGroup?.id, it.lastSpeaker)
+                    })
+                }
+                runCatching { NrlWidgetReceiver.refresh(getApplication()) }
+                runCatching { wearBridge.publish(snapshot) }
+                if (state.connectionStatus == ConnectionStatus.CONNECTED) {
+                    val app = getApplication<Application>() as NrlApplication
+                    runCatching {
+                        app.startService(
+                            Intent(app, PttSessionService::class.java)
+                                .setAction(PttSessionService.ACTION_REFRESH)
+                                .putExtra(PttSessionService.EXTRA_KEEP_ALIVE, app.audioSettings.isKeepAliveEnabled()),
+                        )
+                    }
                 }
             }
         }
@@ -4681,7 +4737,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nrlAprs.close()
         localDiscovery.close()
         wearBridge.close()
+        hyteraPdc.onAudioRouteRefreshRequested = null
         hyteraPdc.stop()
+        companionSaveExecutor.shutdownNow()
         audio.close()
         sfuReceiver.close()
         sfuMixer.close()

@@ -250,6 +250,29 @@ class DmrDirectSessionTest {
         await { endedSlots.containsAll(listOf(1, 2)) }
     }
 
+    @Test fun ongoingRxResumesCleanlyAfterBriefPttInterrupt() {
+        val fixture = fixture(factory = { FakeVocoder() })
+        val slot1Frames = CopyOnWriteArrayList<ShortArray>()
+        val rxStarts = CopyOnWriteArrayList<Long>()
+        fixture.session.onSlotPcm = { slot, samples -> if (slot == 1) slot1Frames += samples }
+        fixture.session.onRxStart = { source, slot, _ -> if (slot == 1) rxStarts += source }
+        fixture.session.configureSlots(2, 4601, 46001, true)
+
+        val remote = parameters(sourceId = 0x011111, destinationId = 4601, streamId = 0xcccc1111, slot = 1)
+        fixture.transport.receive(DmrFrameCodec.voiceLcHeader(remote))
+        fixture.transport.receive(DmrFrameCodec.voiceBurst(ambe, 0, 1, remote))
+        await { slot1Frames.size == 3 && rxStarts.size == 1 }
+
+        // Brief PTT key-up and release while remote station continues transmitting
+        assertTrue(fixture.session.startPtt())
+        fixture.session.stopPtt()
+        assertFalse(fixture.session.isTransmitting)
+
+        // Subsequent voice bursts of the SAME ongoing remote stream must immediately resume decoding
+        fixture.transport.receive(DmrFrameCodec.voiceBurst(ambe, 1, 2, remote))
+        await { slot1Frames.size == 6 && rxStarts.size == 2 }
+    }
+
     @Test fun sequenceAndBurstRolloverAndStaleTailCancellation() {
         val fixture = fixture()
         fixture.session.startPtt()

@@ -107,4 +107,26 @@ class HyteraPdcControllerTest {
         assertFalse(HyteraPdcStatus(supported = true, serviceBound = true, registered = false, nbRssi = 0).pttInterceptedByThirdParty)
         assertTrue(HyteraPdcStatus(supported = true, serviceBound = true, registered = true, nbRssi = 0).pttInterceptedByThirdParty)
     }
+
+    @Test fun snapshotPolicyRejectsStaleDiskSnapshotOverwrite() {
+        val freshRx = CompanionSnapshot(
+            network = CompanionNetwork.DMR,
+            destination = "TS1 TG91",
+            speaker = "BG4XXX",
+            isReceiving = true,
+            updatedAt = 2_000L,
+        )
+        val staleIdle = CompanionSnapshot(
+            network = CompanionNetwork.DMR,
+            destination = "TG46001",
+            isReceiving = false,
+            updatedAt = 1_950L,
+        )
+        val newerIdle = staleIdle.copy(updatedAt = 2_050L)
+
+        assertFalse(HyteraPdcSnapshotPolicy.shouldAccept(incoming = staleIdle, current = freshRx))
+        assertTrue(HyteraPdcSnapshotPolicy.shouldAccept(incoming = freshRx, current = freshRx))
+        assertTrue(HyteraPdcSnapshotPolicy.shouldAccept(incoming = newerIdle, current = freshRx))
+        assertTrue(HyteraPdcSnapshotPolicy.shouldAccept(incoming = staleIdle.copy(updatedAt = 0L), current = freshRx))
+    }
 }

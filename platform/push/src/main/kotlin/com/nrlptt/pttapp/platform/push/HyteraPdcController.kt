@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 data class HyteraPdcStatus(
     val supported: Boolean = false,
@@ -129,6 +131,13 @@ object HyteraPdcDisplayFormatter {
     private fun truncate(value: String, maxLen: Int): String {
         val normalized = value.replace('\n', ' ').replace('\r', ' ').trim()
         return if (normalized.length <= maxLen) normalized else normalized.take(maxLen)
+    }
+}
+
+internal object HyteraPdcSnapshotPolicy {
+    fun shouldAccept(incoming: CompanionSnapshot, current: CompanionSnapshot): Boolean {
+        if (incoming.updatedAt <= 0L || current.updatedAt <= 0L) return true
+        return incoming.updatedAt >= current.updatedAt
     }
 }
 
@@ -392,7 +401,7 @@ private class HyteraPocCallListenerStub(
  */
 class HyteraPdcController private constructor(private val appContext: Context) {
     private val supported: Boolean = HyteraPdcDetector.isSupported(appContext)
-    private val worker = Executors.newSingleThreadExecutor { runnable ->
+    private val worker = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "hytera-pdc-bridge").apply { isDaemon = true }
     }
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -401,6 +410,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private val _status = MutableStateFlow(HyteraPdcStatus(supported = supported))
     val status: StateFlow<HyteraPdcStatus> = _status.asStateFlow()
 
+    @Volatile var onAudioRouteRefreshRequested: (() -> Unit)? = null
     @Volatile private var started = false
     @Volatile private var bound = false
     @Volatile private var appForeground = false
@@ -413,6 +423,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private var lastSpeakerSent: String? = null
     private var lastPhaseSent: HyteraPdcCallPhase = HyteraPdcCallPhase.IDLE
     private var pocAudioStatusActive = false
+    private var pendingIdleFuture: ScheduledFuture<*>? = null
 
     private val listener = HyteraPocCallListenerStub(
         onRssi = { rssi ->
@@ -468,7 +479,10 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             Log.w(TAG, "TPCallService disconnected")
             bound = false
             client = null
-            worker.execute { setPocAudioStatusLocked(false) }
+            worker.execute {
+                cancelPendingIdleLocked()
+                setPocAudioStatusLocked(false)
+            }
             _status.value = _status.value.copy(serviceBound = false, registered = false, inCall = false)
             if (hardwarePttDown) {
                 hardwarePttDown = false
@@ -499,11 +513,17 @@ class HyteraPdcController private constructor(private val appContext: Context) {
 
     fun updateSnapshot(snapshot: CompanionSnapshot) {
         if (!supported) return
-        latestSnapshot = snapshot
-        if (!started && snapshot.connection != CompanionConnection.DISCONNECTED) {
-            start()
+        worker.execute {
+            if (!HyteraPdcSnapshotPolicy.shouldAccept(snapshot, latestSnapshot)) {
+                Log.d(TAG, "Ignoring stale snapshot updatedAt=${snapshot.updatedAt} < ${latestSnapshot.updatedAt}")
+                return@execute
+            }
+            latestSnapshot = snapshot
+            if (!started && snapshot.connection != CompanionConnection.DISCONNECTED) {
+                start()
+            }
+            applySnapshotLocked(snapshot)
         }
-        worker.execute { applySnapshotLocked(snapshot) }
     }
 
     fun stop() {
@@ -511,6 +531,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         started = false
         mainHandler.removeCallbacks(rebindRunnable)
         worker.execute {
+            cancelPendingIdleLocked()
             val active = client
             if (active != null) {
                 runCatching {
@@ -575,25 +596,33 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         when (phase) {
             HyteraPdcCallPhase.IDLE -> {
                 if (lastPhaseSent != HyteraPdcCallPhase.IDLE) {
-                    active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
-                    setPocAudioStatusLocked(false)
-                    lastPhaseSent = HyteraPdcCallPhase.IDLE
-                    lastSpeakerSent = ""
-                    if (contact.isNotEmpty()) {
-                        active.setPocContactName(contact)
+                    if (lastPhaseSent == HyteraPdcCallPhase.TX && shouldRegister) {
+                        // Hold poc_status briefly after TX release so an immediately resuming
+                        // incoming DMR/NRL/FMO stream transitions cleanly TX -> RX without
+                        // thrashing poc_status=off -> halfduplex and muting the speaker PA.
+                        scheduleIdleTeardownLocked(contact)
+                    } else {
+                        completeIdleTeardownLocked(active, contact)
                     }
                 }
             }
             HyteraPdcCallPhase.TX, HyteraPdcCallPhase.RX -> {
+                cancelPendingIdleLocked()
                 val enteringCall = lastPhaseSent == HyteraPdcCallPhase.IDLE
-                if (enteringCall) {
+                val phaseChanged = phase != lastPhaseSent
+                if (enteringCall || !pocAudioStatusActive) {
                     setPocAudioStatusLocked(true)
+                }
+                if (enteringCall || phaseChanged) {
                     active.setVoipStateWithPriority(true, PRIORITY_NORMAL, phase.callType)
                 }
-                if (enteringCall || phase != lastPhaseSent || speaker != lastSpeakerSent || contactChanged) {
+                if (enteringCall || phaseChanged || speaker != lastSpeakerSent || contactChanged) {
                     active.setPocCallingContact(speaker, contact, phase.callType)
                     lastPhaseSent = phase
                     lastSpeakerSent = speaker
+                }
+                if (phase == HyteraPdcCallPhase.RX && (enteringCall || phaseChanged)) {
+                    onAudioRouteRefreshRequested?.invoke()
                 }
             }
         }
@@ -603,6 +632,44 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             lastSpeaker = speaker,
             inCall = phase != HyteraPdcCallPhase.IDLE,
         )
+    }
+
+    private fun cancelPendingIdleLocked() {
+        pendingIdleFuture?.cancel(false)
+        pendingIdleFuture = null
+    }
+
+    private fun scheduleIdleTeardownLocked(contact: String) {
+        cancelPendingIdleLocked()
+        pendingIdleFuture = worker.schedule({
+            pendingIdleFuture = null
+            val active = client ?: return@schedule
+            val currentShouldRegister = appForeground || latestSnapshot.connection != CompanionConnection.DISCONNECTED
+            val currentPhase = if (currentShouldRegister) HyteraPdcDisplayFormatter.phase(latestSnapshot) else HyteraPdcCallPhase.IDLE
+            if (currentPhase == HyteraPdcCallPhase.IDLE && lastPhaseSent != HyteraPdcCallPhase.IDLE) {
+                completeIdleTeardownLocked(active, if (currentShouldRegister) HyteraPdcDisplayFormatter.contactName(latestSnapshot) else contact)
+            }
+        }, TX_IDLE_GRACE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun completeIdleTeardownLocked(active: HyteraTpCallBinderClient, contact: String) {
+        cancelPendingIdleLocked()
+        val wasTx = lastPhaseSent == HyteraPdcCallPhase.TX
+        active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+        setPocAudioStatusLocked(false)
+        lastPhaseSent = HyteraPdcCallPhase.IDLE
+        lastSpeakerSent = ""
+        if (contact.isNotEmpty()) {
+            active.setPocContactName(contact)
+        }
+        _status.value = _status.value.copy(
+            lastContact = contact,
+            lastSpeaker = "",
+            inCall = false,
+        )
+        if (wasTx) {
+            onAudioRouteRefreshRequested?.invoke()
+        }
     }
 
     private fun setPocAudioStatusLocked(active: Boolean) {
@@ -635,6 +702,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         private const val BINDER_TYPE_THIRD_PARTY_APP = 1
         private const val PRIORITY_NORMAL = 0
         private const val REBIND_DELAY_MS = 3_000L
+        private const val TX_IDLE_GRACE_MS = 350L
 
         @Volatile private var instance: HyteraPdcController? = null
 

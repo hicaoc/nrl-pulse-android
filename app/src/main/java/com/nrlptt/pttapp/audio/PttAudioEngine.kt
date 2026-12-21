@@ -98,6 +98,14 @@ class PttAudioEngine(
         requestAudioFocusIfNeeded()
     }
 
+    fun refreshPlaybackFocus() {
+        requestAudioFocusIfNeeded(force = true)
+    }
+
+    fun stopSource(source: AudioSource) {
+        engine.stop(source)
+    }
+
     fun playDmr(samples: ShortArray, slot: Int = 0) {
         requestAudioFocusIfNeeded()
         when (slot) {
