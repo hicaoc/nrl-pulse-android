@@ -685,6 +685,8 @@ fun PttDock(
             ModalBottomSheet(onDismissRequest = { showAudio = false }) {
                 com.nrlptt.pttapp.settings.AudioSettingsScreen(
                     app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
+                    microphoneVolume = state.microphoneVolume,
+                    onMicrophoneVolumeChange = { dispatch(AppAction.SetMicrophoneVolume(it)) },
                     onBack = { showAudio = false },
                 )
             }

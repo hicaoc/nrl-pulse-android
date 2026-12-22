@@ -70,7 +70,7 @@ open class ManagedAudioEngine(
 
     fun setMicrophoneGain(gain: Float) {
         require(gain.isFinite())
-        microphoneGain = gain.coerceIn(0.1f, 2f)
+        microphoneGain = gain.coerceIn(0f, 2f)
     }
 
     fun setSoftwareAgc(enabled: Boolean) {

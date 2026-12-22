@@ -32,6 +32,10 @@ class LegacyBehaviorTest {
         assertEquals(1f, state.speakerVolume)
         state = AppStateReducer.reduce(state, AppAction.SetMicrophoneVolume(-1f))
         assertEquals(0f, state.microphoneVolume)
+        state = AppStateReducer.reduce(state, AppAction.SetMicrophoneVolume(1.5f))
+        assertEquals(1.5f, state.microphoneVolume)
+        state = AppStateReducer.reduce(state, AppAction.SetMicrophoneVolume(5f))
+        assertEquals(2f, state.microphoneVolume)
         state = AppStateReducer.reduce(state, AppAction.SetCodec(AudioCodec.G711))
         assertEquals(AudioCodec.G711, state.txCodec)
     }

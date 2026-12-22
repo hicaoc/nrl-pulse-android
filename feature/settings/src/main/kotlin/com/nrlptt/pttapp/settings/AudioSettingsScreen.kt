@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
@@ -82,10 +83,17 @@ fun AudioSettingsScreen(
     volume: SystemVolumeController,
     settings: AudioPlaybackSettings,
     modifier: Modifier = Modifier,
+    microphoneVolume: Float = 1f,
+    onMicrophoneVolumeChange: (Float) -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     var revision by remember { mutableIntStateOf(0) }
     var systemVolume by remember { mutableFloatStateOf(volume.fraction) }
+    var micVolume by remember { mutableFloatStateOf(microphoneVolume.coerceIn(0f, 2f)) }
+
+    LaunchedEffect(microphoneVolume) {
+        micVolume = microphoneVolume.coerceIn(0f, 2f)
+    }
 
     LaunchedEffect(Unit) {
         routes.refresh()
@@ -270,34 +278,85 @@ fun AudioSettingsScreen(
                 }
             }
 
-            // 4. System volume card (matches iOS volumeCard)
+            // 4. System volume & microphone volume card (matches iOS volumeCard)
             item {
+                val micTint = Color(0xFFFF9500)
                 AudioSectionCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.s_191930a7367c43f3),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onSurface,
-                                modifier = Modifier.weight(1f),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.s_191930a7367c43f3),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "${(systemVolume * 100).toInt()}%",
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                            Slider(
+                                value = systemVolume,
+                                onValueChange = {
+                                    systemVolume = it
+                                    volume.volume = (it * volume.maxVolume).toInt()
+                                },
+                            )
+                        }
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Mic, null, tint = micTint, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.microphone_volume),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "${(micVolume * 100).toInt()}%",
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                if (kotlin.math.abs(micVolume - 1f) >= 0.01f) {
+                                    TextButton(
+                                        onClick = {
+                                            micVolume = 1f
+                                            onMicrophoneVolumeChange(1f)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    ) {
+                                        Text("100%", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            Slider(
+                                value = micVolume,
+                                onValueChange = {
+                                    micVolume = it
+                                    onMicrophoneVolumeChange(it)
+                                },
+                                valueRange = 0f..2f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = micTint,
+                                    activeTrackColor = micTint,
+                                ),
                             )
                             Text(
-                                text = "${(systemVolume * 100).toInt()}%",
-                                fontSize = 13.sp,
-                                fontFamily = FontFamily.Monospace,
+                                text = stringResource(R.string.microphone_volume_hint),
+                                fontSize = 12.sp,
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        Slider(
-                            value = systemVolume,
-                            onValueChange = {
-                                systemVolume = it
-                                volume.volume = (it * volume.maxVolume).toInt()
-                            },
-                        )
                     }
                 }
             }

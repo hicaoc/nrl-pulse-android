@@ -197,7 +197,7 @@ object AppStateReducer {
         is AppAction.SetSpeechLanguage -> state.copy(speechLanguage = action.language)
         is AppAction.TranscribeRecord, is AppAction.ReportRecord -> state
         is AppAction.SetSpeakerVolume -> state.copy(speakerVolume = action.value.coerceIn(0f, 1f))
-        is AppAction.SetMicrophoneVolume -> state.copy(microphoneVolume = action.value.coerceIn(0f, 1f))
+        is AppAction.SetMicrophoneVolume -> state.copy(microphoneVolume = action.value.coerceIn(0f, 2f))
         is AppAction.SelectServer -> state.copy(selectedServer = action.server, currentGroup = null, groups = emptyList(), connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "", isTransmitting = false, activeSpeaker = null, playingRecordId = null)
         is AppAction.AddServer -> state.copy(servers = (state.servers.filterNot { it.id == action.server.id } + action.server).sortedBy { it.name })
         is AppAction.UpdateServer -> {

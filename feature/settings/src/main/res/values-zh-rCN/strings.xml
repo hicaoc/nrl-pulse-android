@@ -22,6 +22,8 @@
     <string name="s_7e37d3fa81209200">下载模型</string>
     <string name="s_7dfb427ea5ffd229">音频设置</string>
     <string name="s_191930a7367c43f3">系统音量</string>
+    <string name="microphone_volume">麦克风音量</string>
+    <string name="microphone_volume_hint">可调范围 0%–200%，100% 为原始麦克风增益；设置会自动保存。</string>
     <string name="s_20bf402e4f5473cf">输出路由</string>
     <string name="s_2f3e745103d1f655">蓝牙 HFP</string>
     <string name="s_b0ca5f9591312c27">蓝牙 A2DP</string>

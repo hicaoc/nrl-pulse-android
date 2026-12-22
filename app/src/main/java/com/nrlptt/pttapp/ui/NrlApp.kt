@@ -584,6 +584,8 @@ private fun SettingsSubRouteContent(
             if (app != null) {
                 com.nrlptt.pttapp.settings.AudioSettingsScreen(
                     app.audioEngine.mixer, app.audioRoutes, app.systemVolume, app.audioSettings,
+                    microphoneVolume = state.microphoneVolume,
+                    onMicrophoneVolumeChange = { onAction(AppAction.SetMicrophoneVolume(it)) },
                     onBack = onBack,
                 )
             }

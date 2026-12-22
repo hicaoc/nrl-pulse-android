@@ -22,6 +22,8 @@
     <string name="s_7e37d3fa81209200">Download Model</string>
     <string name="s_7dfb427ea5ffd229">Audio Settings</string>
     <string name="s_191930a7367c43f3">System Volume</string>
+    <string name="microphone_volume">Microphone Volume</string>
+    <string name="microphone_volume_hint">Adjustable 0%–200% (100% is default microphone gain); saved automatically.</string>
     <string name="s_20bf402e4f5473cf">Output Route</string>
     <string name="s_2f3e745103d1f655">Bluetooth HFP</string>
     <string name="s_b0ca5f9591312c27">Bluetooth A2DP</string>
