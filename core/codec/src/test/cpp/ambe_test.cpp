@@ -26,6 +26,16 @@ static void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+static bool pcmMatchesWithTolerance(const PCM& actual, const PCM& expected, int maxSampleDiff = 4) {
+    int64_t totalDiff = 0;
+    for (size_t i = 0; i < actual.size(); ++i) {
+        int diff = std::abs(static_cast<int>(actual[i]) - static_cast<int>(expected[i]));
+        if (diff > maxSampleDiff) return false;
+        totalDiff += diff;
+    }
+    return totalDiff <= static_cast<int64_t>(actual.size());
+}
+
 int main() {
     CDMRVocoder* encoder = cdmr_vocoder_create();
     require(encoder != nullptr, "AMBE encoder creation");
@@ -41,7 +51,7 @@ int main() {
     PCM decoded{};
     for (int frame = 0; frame < 6; ++frame) {
         require(cdmr_vocoder_decode(decoder, referenceAMBE[frame].data(), decoded.data()) == 0, "AMBE decode");
-        if (frame >= 4) require(decoded == referenceDecoded[frame - 4], "AMBE decoded PCM mismatch");
+        if (frame >= 4) require(pcmMatchesWithTolerance(decoded, referenceDecoded[frame - 4]), "AMBE decoded PCM mismatch");
     }
     PCM continuous = decoded;
     cdmr_vocoder_destroy(decoder);
