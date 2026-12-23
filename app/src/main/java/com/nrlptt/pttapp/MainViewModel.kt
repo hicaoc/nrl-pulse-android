@@ -331,6 +331,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onAudioRouteRefreshRequested = { restorePlaybackAfterTransmission() }
     }
     private val bluetoothPtt = BluetoothPttController.getInstance(application)
+    @Volatile private var activeTxAutoRelease: com.nrlptt.pttapp.audio.BluetoothTxSilenceDetector? = null
     private val channelController = ChannelStateController(object : ChannelStateController.Delegate {
         override suspend fun stopTransmission() {
             if (_state.value.isTransmitting) finishTransmission()
@@ -2766,6 +2767,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pttRequestGeneration++
         wearTxJob?.cancel()
         wearBridge.sendStop()
+        activeTxAutoRelease = null
         tailJob?.cancel()
         pttToken = null
         receiver.reset()
@@ -3513,10 +3515,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun armBluetoothTxAutoReleaseIfNeeded() {
+        val app = getApplication<Application>() as NrlApplication
+        val now = android.os.SystemClock.elapsedRealtime()
+        val btMediaTriggered = bluetoothPtt.lastBluetoothMediaPttDownAtMs > 0L &&
+            (now - bluetoothPtt.lastBluetoothMediaPttDownAtMs) < 1_800L
+        val routeType = app.audioRoutes.activeRoute.type
+        val isScoVoiceRoute = routeType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_HFP ||
+            routeType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+        activeTxAutoRelease = if (btMediaTriggered && isScoVoiceRoute && pttKeyStore.isBtHfpAutoReleaseEnabled()) {
+            com.nrlptt.pttapp.audio.BluetoothTxSilenceDetector(
+                startedAtMs = now,
+                silenceHoldMs = pttKeyStore.btHfpSilenceReleaseMs(),
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun handleTxCaptureLevel(level: Float) {
+        update { it.copy(audioLevel = level) }
+        val detector = activeTxAutoRelease ?: return
+        if (detector.onLevel(level, android.os.SystemClock.elapsedRealtime())) {
+            activeTxAutoRelease = null
+            viewModelScope.launch(Dispatchers.Main.immediate) {
+                if (_state.value.isTransmitting) {
+                    dispatch(AppAction.PttUp)
+                }
+            }
+        }
+    }
+
     private fun startTransmission() {
         backgroundCoordinator.activity()
         idleRelease?.cancel()
         val request = ++pttRequestGeneration
+        activeTxAutoRelease = null
         tailJob?.cancel()
         pttToken?.let(nrlSession::stopPtt)
         pttToken = null
@@ -3531,6 +3565,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showError(com.nrlptt.pttapp.audio.MicrophoneErrorFormatter.format(networkLabel = networkLabel, hasRecordPermission = false))
             return
         }
+        armBluetoothTxAutoReleaseIfNeeded()
         if (current.selectedNetwork == NetworkMode.DMR) {
             startDmrTransmission(current, request)
             return
@@ -3595,7 +3630,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     if (_state.value.isRecordingEnabled(NetworkMode.NRL)) OpusRecording.appendFrame(transmitAudio, frame)
                                 }
                             },
-                            onLevel = { level -> update { it.copy(audioLevel = level) } },
+                            onLevel = { level -> handleTxCaptureLevel(level) },
                         )
                     } else {
                         audio.startTransmission(
@@ -3605,7 +3640,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     if (_state.value.isRecordingEnabled(NetworkMode.NRL)) transmitAudio.write(frame)
                                 }
                             },
-                            onLevel = { level -> update { it.copy(audioLevel = level) } },
+                            onLevel = { level -> handleTxCaptureLevel(level) },
                         )
                     }
                 }
@@ -3680,7 +3715,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         dmrSession.appendPcm(samples)
                         dmrRecords.append(samples)
                     },
-                    onLevel = { level -> update { it.copy(audioLevel = level) } },
+                    onLevel = { level -> handleTxCaptureLevel(level) },
                 )
                 if (request != pttRequestGeneration || !_state.value.isTransmitting) {
                     audio.stopTransmission()
@@ -3705,6 +3740,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finishDmrTransmission() {
+        activeTxAutoRelease = null
         if (!audio.isTransmitting && !_state.value.isTransmitting && !dmrSession.isTransmitting) return
         audio.stopTransmission()
         saveDmrRecord(dmrRecords.finish())
@@ -3783,7 +3819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 audio.startPcmTransmission(
                     onPcm = { samples -> voice.feedPcm(samples); fmoRecords.append(samples) },
-                    onLevel = { level -> update { it.copy(audioLevel = level) } },
+                    onLevel = { level -> handleTxCaptureLevel(level) },
                 )
                 if (request != pttRequestGeneration || !_state.value.isTransmitting) {
                     audio.stopTransmission()
@@ -3806,6 +3842,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finishFmoTransmission() {
+        activeTxAutoRelease = null
         if (!audio.isTransmitting && !_state.value.isTransmitting) return
         audio.stopTransmission()
         fmoVoice?.stopPtt()
@@ -3818,6 +3855,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun finishTransmission() {
         backgroundCoordinator.activity()
         pttRequestGeneration++
+        activeTxAutoRelease = null
         if (_state.value.selectedNetwork == NetworkMode.DMR) {
             finishDmrTransmission()
             return

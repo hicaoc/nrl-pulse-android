@@ -92,6 +92,8 @@ class NrlApplication : Application() {
             settings = audioSettings,
             onOutputDeviceChanged = { device, useMediaStream ->
                 audioEngine.setPreferredOutputDevice(device, useMediaStream)
+                com.nrlptt.pttapp.platform.push.HyteraPdcController.getInstance(this).suppressPocAudioStatus =
+                    useMediaStream && device?.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
             },
             onInputDeviceChanged = { device ->
                 audioEngine.setPreferredInputDevice(device)

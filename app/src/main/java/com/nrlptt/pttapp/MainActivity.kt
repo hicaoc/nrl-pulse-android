@@ -215,6 +215,9 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (state.pttKeyBinding.matchesKey(event.keyCode)) {
+            if (BluetoothPttController.isMediaKeyCode(event.keyCode)) {
+                return BluetoothPttController.getInstance(this).handleMediaKeyEvent(event)
+            }
             val binding = state.pttKeyBinding
             val splitRelease = binding.releaseKeyCode
             if (splitRelease != null && splitRelease != binding.keyCode) {

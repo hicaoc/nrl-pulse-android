@@ -417,6 +417,14 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     val status: StateFlow<HyteraPdcStatus> = _status.asStateFlow()
 
     @Volatile var onAudioRouteRefreshRequested: (() -> Unit)? = null
+    @Volatile var suppressPocAudioStatus: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value && supported) {
+                worker.execute { setPocAudioStatusLocked(active = false, force = true) }
+            }
+        }
     @Volatile private var started = false
     @Volatile private var bound = false
     private val serviceBoundToContext = AtomicBoolean(false)
@@ -778,12 +786,14 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     }
 
     private fun setPocAudioStatusLocked(active: Boolean, force: Boolean = false) {
-        if (!supported || (!force && pocAudioStatusActive == active)) return
+        if (!supported) return
+        val effectiveActive = active && !suppressPocAudioStatus
+        if (!force && pocAudioStatusActive == effectiveActive) return
         val am = audioManager ?: return
-        val param = if (active) "poc_status=halfduplex" else "poc_status=off"
+        val param = if (effectiveActive) "poc_status=halfduplex" else "poc_status=off"
         runCatching {
             am.setParameters(param)
-            pocAudioStatusActive = active
+            pocAudioStatusActive = effectiveActive
             Log.d(TAG, "AudioManager.setParameters($param)")
         }.onFailure { err ->
             Log.w(TAG, "AudioManager.setParameters($param) failed: ${err.message}")

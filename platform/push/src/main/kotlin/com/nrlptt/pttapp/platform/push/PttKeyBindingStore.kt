@@ -64,6 +64,10 @@ class PttKeyBindingStore(context: Context) {
     fun isLearning(): Boolean = preferences.getBoolean("learning", false)
     fun setSoftwarePttEnabled(enabled: Boolean) { preferences.edit().putBoolean("softwareEnabled", enabled).commit() }
     fun isSoftwarePttEnabled(): Boolean = preferences.getBoolean("softwareEnabled", true)
+    fun setBtHfpAutoReleaseEnabled(enabled: Boolean) { preferences.edit().putBoolean("btHfpAutoRelease", enabled).commit() }
+    fun isBtHfpAutoReleaseEnabled(): Boolean = preferences.getBoolean("btHfpAutoRelease", true)
+    fun setBtHfpSilenceReleaseMs(ms: Long) { preferences.edit().putLong("btHfpSilenceReleaseMs", ms.coerceIn(800L, 5_000L)).commit() }
+    fun btHfpSilenceReleaseMs(): Long = preferences.getLong("btHfpSilenceReleaseMs", 1_500L).coerceIn(800L, 5_000L)
 }
 
 object PttKeyBindingBus {

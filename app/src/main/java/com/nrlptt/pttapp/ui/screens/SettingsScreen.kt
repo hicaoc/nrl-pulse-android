@@ -479,6 +479,9 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
     val pdcStatus by hyteraPdc.status.collectAsState()
     val bluetoothPtt = remember(context) { BluetoothPttController.getInstance(context) }
     val btPttStatus by bluetoothPtt.status.collectAsState()
+    val pttStore = remember(context) { com.nrlptt.pttapp.platform.push.PttKeyBindingStore(context) }
+    var btHfpAutoRelease by remember { mutableStateOf(pttStore.isBtHfpAutoReleaseEnabled()) }
+    var btHfpSilenceMs by remember { mutableStateOf(pttStore.btHfpSilenceReleaseMs()) }
     var showManual by remember { mutableStateOf(false) }
     var manualCode by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -590,6 +593,42 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                     },
                     color = NrlSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+        SettingsSection("蓝牙 HFP 发射自动松开") {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("讲话结束静音自动松开 PTT", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "仅在蓝牙媒体键（如海能达 87/88）+ HFP 模式下生效：说完停顿指定时长后自动结束发射，避免硬件屏蔽松开键导致卡发。",
+                            color = NrlSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = btHfpAutoRelease,
+                        onCheckedChange = { enabled ->
+                            btHfpAutoRelease = enabled
+                            pttStore.setBtHfpAutoReleaseEnabled(enabled)
+                        },
+                    )
+                }
+                if (btHfpAutoRelease) {
+                    Text("静音松开延迟", color = NrlSecondary, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(1_000L to "1.0秒", 1_500L to "1.5秒", 2_000L to "2.0秒", 3_000L to "3.0秒").forEach { (ms, label) ->
+                            FilterChip(
+                                selected = btHfpSilenceMs == ms,
+                                onClick = {
+                                    btHfpSilenceMs = ms
+                                    pttStore.setBtHfpSilenceReleaseMs(ms)
+                                },
+                                label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }

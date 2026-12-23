@@ -100,6 +100,8 @@ class BluetoothPttController private constructor(private val appContext: Context
     @Volatile private var lastMediaKeyAtMs = 0L
     @Volatile private var lastDispatchedPttDown: Boolean? = null
     @Volatile private var lastDispatchedPttAtMs = 0L
+    @Volatile var lastBluetoothMediaPttDownAtMs: Long = 0L
+        private set
 
     private val sppSockets = ConcurrentHashMap<String, BluetoothSocket>()
     private val sppDeviceNames = ConcurrentHashMap<String, String>()
@@ -435,6 +437,7 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (lastDispatchedPttDown == down && now - lastDispatchedPttAtMs < 60L) return
         lastDispatchedPttDown = down
         lastDispatchedPttAtMs = now
+        if (down) lastBluetoothMediaPttDownAtMs = now
         dispatchBluetoothPtt(down)
     }
 
