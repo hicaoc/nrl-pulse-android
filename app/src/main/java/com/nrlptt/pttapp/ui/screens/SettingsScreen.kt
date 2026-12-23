@@ -681,9 +681,9 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("讲话结束静音自动松开 PTT", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("讲话结束静音自动松开 PTT（实验兜底）", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "仅在纯蓝牙媒体键（如 87/88）+ HFP 模式下作为兜底生效（也支持再次按手咪 PTT 停发）；走 SPP / BLE / HFP AT 通道时由手咪松开信号直接精准控制。",
+                            "默认关闭。仅针对无 SPP / BLE / HFP AT 通道且在 HFP 下硬件屏蔽松开键的纯媒体键（如 87/88）耳机；常规手咪请直接走原生按键松开。",
                             color = NrlSecondary,
                             fontSize = 11.sp,
                         )
