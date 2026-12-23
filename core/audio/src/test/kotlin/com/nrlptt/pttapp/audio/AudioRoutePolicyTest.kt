@@ -6,16 +6,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioRoutePolicyTest {
-    @Test fun hfpUsesA2dpMediaStreamInStandbyWhenAvrcpPreferredAndSwitchesToScoOnTx() {
+    @Test fun hfpUsesMediaStandbyWhenIdleAndSwitchesToScoOnRxOrTx() {
         val standby = AudioRoutePolicy.resolveStreamDecision(
             effectiveType = AudioOutputRoute.BLUETOOTH_HFP,
             hasA2dp = true,
             isBleSpeaker = false,
             preferAvrcpStandby = true,
             isTransmitting = false,
+            isReceivingAudio = false,
         )
         assertEquals(AudioOutputRoute.BLUETOOTH_A2DP, standby.playbackRouteType)
         assertTrue(standby.useMediaStream)
+
+        val receiving = AudioRoutePolicy.resolveStreamDecision(
+            effectiveType = AudioOutputRoute.BLUETOOTH_HFP,
+            hasA2dp = true,
+            isBleSpeaker = false,
+            preferAvrcpStandby = true,
+            isTransmitting = false,
+            isReceivingAudio = true,
+        )
+        assertEquals(AudioOutputRoute.BLUETOOTH_HFP, receiving.playbackRouteType)
+        assertFalse(receiving.useMediaStream)
+
+        val receivingHfpOnly = AudioRoutePolicy.resolveStreamDecision(
+            effectiveType = AudioOutputRoute.BLUETOOTH_HFP,
+            hasA2dp = false,
+            isBleSpeaker = false,
+            preferAvrcpStandby = true,
+            isTransmitting = false,
+            isReceivingAudio = true,
+        )
+        assertEquals(AudioOutputRoute.BLUETOOTH_HFP, receivingHfpOnly.playbackRouteType)
+        assertFalse(receivingHfpOnly.useMediaStream)
 
         val transmitting = AudioRoutePolicy.resolveStreamDecision(
             effectiveType = AudioOutputRoute.BLUETOOTH_HFP,
@@ -23,6 +46,7 @@ class AudioRoutePolicyTest {
             isBleSpeaker = false,
             preferAvrcpStandby = true,
             isTransmitting = true,
+            isReceivingAudio = false,
         )
         assertEquals(AudioOutputRoute.BLUETOOTH_HFP, transmitting.playbackRouteType)
         assertFalse(transmitting.useMediaStream)

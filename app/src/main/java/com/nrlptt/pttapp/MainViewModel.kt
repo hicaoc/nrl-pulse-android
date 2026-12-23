@@ -260,6 +260,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onTransmissionStateChanged = { transmitting ->
             runCatching { (application as NrlApplication).audioRoutes.setTransmitting(transmitting) }
         }
+        onPlaybackActivity = {
+            runCatching { (application as NrlApplication).audioRoutes.notifyPlaybackActivity() }
+        }
+        onPlaybackStopped = {
+            runCatching { (application as NrlApplication).audioRoutes.clearPlaybackActivity() }
+        }
     }
     private val receiver = NrlAudioReceiver(
         sink = { samples, rate ->
@@ -3573,27 +3579,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             transmitAudio = ByteArrayOutputStream()
             transmitFrameCount = 0
             runCatching {
-                (getApplication<Application>() as NrlApplication).audioRoutes.refresh()
-                if (effectiveCodec == AudioCodec.OPUS) {
-                    audio.startOpusTransmission(
-                        onFrame = { frame ->
-                            if (nrlSession.sendOpusFrame(token, frame)) {
-                                transmitFrameCount++
-                                if (_state.value.isRecordingEnabled(NetworkMode.NRL)) OpusRecording.appendFrame(transmitAudio, frame)
-                            }
-                        },
-                        onLevel = { level -> update { it.copy(audioLevel = level) } },
-                    )
-                } else {
-                    audio.startTransmission(
-                        onFrame = { frame ->
-                            if (nrlSession.sendVoiceFrame(token, frame)) {
-                                transmitFrameCount++
-                                if (_state.value.isRecordingEnabled(NetworkMode.NRL)) transmitAudio.write(frame)
-                            }
-                        },
-                        onLevel = { level -> update { it.copy(audioLevel = level) } },
-                    )
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    (getApplication<Application>() as NrlApplication).audioRoutes.refresh()
+                    if (effectiveCodec == AudioCodec.OPUS) {
+                        audio.startOpusTransmission(
+                            onFrame = { frame ->
+                                if (nrlSession.sendOpusFrame(token, frame)) {
+                                    transmitFrameCount++
+                                    if (_state.value.isRecordingEnabled(NetworkMode.NRL)) OpusRecording.appendFrame(transmitAudio, frame)
+                                }
+                            },
+                            onLevel = { level -> update { it.copy(audioLevel = level) } },
+                        )
+                    } else {
+                        audio.startTransmission(
+                            onFrame = { frame ->
+                                if (nrlSession.sendVoiceFrame(token, frame)) {
+                                    transmitFrameCount++
+                                    if (_state.value.isRecordingEnabled(NetworkMode.NRL)) transmitAudio.write(frame)
+                                }
+                            },
+                            onLevel = { level -> update { it.copy(audioLevel = level) } },
+                        )
+                    }
                 }
                 if (request != pttRequestGeneration || !_state.value.isTransmitting) {
                     audio.stopTransmission()

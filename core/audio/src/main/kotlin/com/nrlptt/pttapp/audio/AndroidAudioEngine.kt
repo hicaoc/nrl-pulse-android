@@ -24,12 +24,13 @@ data class OutputRoutingTarget(
 class AndroidAudioEngine private constructor(
     context: Context,
     private val routingTargetRef: AtomicReference<OutputRoutingTarget>,
+    private val inputDeviceRef: AtomicReference<AudioDeviceInfo?>,
     private val activePlayerRef: AtomicReference<AndroidPcmPlayer?>,
     mixer: UnifiedAudioMixer,
     closeMixerOnClose: Boolean,
     onError: (Throwable) -> Unit,
 ) : ManagedAudioEngine(
-    recorderFactory = { rate -> AndroidPcmRecorder(context, rate) },
+    recorderFactory = { rate -> AndroidPcmRecorder(context, rate, inputDeviceRef.get()) },
     playerFactory = { rate ->
         AndroidPcmPlayer(rate, routingTargetRef.get()) { player ->
             activePlayerRef.compareAndSet(player, null)
@@ -51,6 +52,7 @@ class AndroidAudioEngine private constructor(
     ) : this(
         context = context,
         routingTargetRef = AtomicReference(OutputRoutingTarget()),
+        inputDeviceRef = AtomicReference(null),
         activePlayerRef = AtomicReference(null),
         mixer = mixer,
         closeMixerOnClose = closeMixerOnClose,
@@ -64,12 +66,17 @@ class AndroidAudioEngine private constructor(
             previous.device?.id == target.device?.id
         activePlayerRef.get()?.updateRoutingTarget(target, force = !unchanged)
     }
+
+    fun setPreferredInputDevice(device: AudioDeviceInfo?) {
+        inputDeviceRef.set(device)
+    }
 }
 
 @SuppressLint("MissingPermission")
 private class AndroidPcmRecorder(
     private val context: Context,
     private val targetSampleRate: Int,
+    private val preferredInputDevice: AudioDeviceInfo?,
 ) : PcmRecorder {
     private data class CaptureCandidate(val audioSource: Int, val sampleRate: Int)
 
@@ -135,7 +142,12 @@ private class AndroidPcmRecorder(
                 .setBufferSizeInBytes(bufferBytes)
                 .build()
         }.getOrNull() ?: return null
-        if (candidate.state == AudioRecord.STATE_INITIALIZED) return candidate
+        if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+            if (preferredInputDevice != null) {
+                runCatching { candidate.preferredDevice = preferredInputDevice }
+            }
+            return candidate
+        }
         runCatching { candidate.release() }
         return null
     }
@@ -282,11 +294,12 @@ private class AndroidPcmPlayer(
         val minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minimum <= 0) throw IllegalArgumentException("Unsupported playback rate: $sampleRate")
         val usage = if (target.useMediaStream) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION
+        val contentType = if (target.useMediaStream) AudioAttributes.CONTENT_TYPE_MUSIC else AudioAttributes.CONTENT_TYPE_SPEECH
         val builder = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(usage)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setContentType(contentType)
                     .build(),
             )
             .setAudioFormat(

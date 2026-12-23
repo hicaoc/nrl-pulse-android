@@ -16,6 +16,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 
 data class AudioRoute(
     val type: AudioOutputRoute,
@@ -33,6 +34,13 @@ internal object AudioRoutePolicy {
      * Resolves whether playback/audio-mode should use `MODE_NORMAL` + `USAGE_MEDIA` (leaving
      * Bluetooth SCO closed so AVRCP media keys such as Hytera 87/88 remain active) or
      * `MODE_IN_COMMUNICATION` (opening HFP SCO / communication device).
+     *
+     * For HFP (and BLE Headset) with AVRCP standby enabled:
+     * - IDLE (!isTransmitting && !isReceivingAudio): stay in MODE_NORMAL with SCO closed so
+     *   AVRCP PTT keys (87/88) always work.
+     * - RX or TX (isTransmitting || isReceivingAudio): open HFP SCO / communication device so
+     *   incoming voice plays through the Bluetooth speaker-mic and outgoing voice records from
+     *   the Bluetooth speaker-mic's microphone.
      */
     fun resolveStreamDecision(
         effectiveType: AudioOutputRoute,
@@ -40,6 +48,7 @@ internal object AudioRoutePolicy {
         isBleSpeaker: Boolean,
         preferAvrcpStandby: Boolean,
         isTransmitting: Boolean,
+        isReceivingAudio: Boolean = false,
     ): AudioStreamDecision {
         if (effectiveType == AudioOutputRoute.BLUETOOTH_A2DP) {
             return AudioStreamDecision(AudioOutputRoute.BLUETOOTH_A2DP, useMediaStream = true)
@@ -50,13 +59,13 @@ internal object AudioRoutePolicy {
         if (preferAvrcpStandby) {
             when (effectiveType) {
                 AudioOutputRoute.BLUETOOTH_HFP -> {
-                    if (!isTransmitting) {
+                    if (!isTransmitting && !isReceivingAudio) {
                         val playbackType = if (hasA2dp) AudioOutputRoute.BLUETOOTH_A2DP else AudioOutputRoute.BLUETOOTH_HFP
                         return AudioStreamDecision(playbackType, useMediaStream = true)
                     }
                 }
                 AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> {
-                    if (!isTransmitting) {
+                    if (!isTransmitting && !isReceivingAudio) {
                         return AudioStreamDecision(AudioOutputRoute.BLUETOOTH_BLE_AUDIO, useMediaStream = true)
                     }
                 }
@@ -75,10 +84,12 @@ class AudioRouteController(
     private val settings: AudioPlaybackSettings,
     private val onChanged: (AudioRoute) -> Unit = {},
     private val onOutputDeviceChanged: (device: AudioDeviceInfo?, useMediaStream: Boolean) -> Unit = { _, _ -> },
+    private val onInputDeviceChanged: (device: AudioDeviceInfo?) -> Unit = {},
     private val onMediaModeEntered: () -> Unit = {},
 ) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val prefs = context.getSharedPreferences("nrl_audio_route", Context.MODE_PRIVATE)
+    private val routeLock = Any()
 
     var selectedMode: AudioOutputRoute = loadSavedMode()
         private set
@@ -89,11 +100,35 @@ class AudioRouteController(
     var selectedRoute: AudioRoute = AudioRoute(selectedMode, displayNameFor(selectedMode))
         private set
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     @Volatile
     private var preferAvrcpStandby: Boolean = false
 
     @Volatile
     private var isTransmitting: Boolean = false
+
+    @Volatile
+    private var isReceivingAudio: Boolean = false
+
+    @Volatile
+    private var lastRxActivityAtMs: Long = 0L
+
+    private val rxIdleCheckRunnable = object : Runnable {
+        override fun run() {
+            if (!isReceivingAudio) return
+            val elapsed = SystemClock.elapsedRealtime() - lastRxActivityAtMs
+            val remaining = RX_SCO_HANG_MS - elapsed
+            if (remaining > 50L) {
+                mainHandler.postDelayed(this, remaining)
+                return
+            }
+            isReceivingAudio = false
+            if (preferAvrcpStandby && !isTransmitting) {
+                select(selectedMode)
+            }
+        }
+    }
 
     fun setPreferAvrcpStandby(enabled: Boolean) {
         if (preferAvrcpStandby == enabled) return
@@ -101,11 +136,54 @@ class AudioRouteController(
         select(selectedMode)
     }
 
-    fun setTransmitting(transmitting: Boolean) {
-        if (isTransmitting == transmitting) return
-        isTransmitting = transmitting
-        if (preferAvrcpStandby) {
+    fun notifyPlaybackActivity() {
+        lastRxActivityAtMs = SystemClock.elapsedRealtime()
+        if (isReceivingAudio) return
+        isReceivingAudio = true
+        mainHandler.removeCallbacks(rxIdleCheckRunnable)
+        mainHandler.postDelayed(rxIdleCheckRunnable, RX_SCO_HANG_MS)
+        if (preferAvrcpStandby && !isTransmitting) {
             select(selectedMode)
+        }
+    }
+
+    fun clearPlaybackActivity() {
+        mainHandler.removeCallbacks(rxIdleCheckRunnable)
+        if (!isReceivingAudio) return
+        isReceivingAudio = false
+        if (preferAvrcpStandby && !isTransmitting) {
+            select(selectedMode)
+        }
+    }
+
+    fun setTransmitting(transmitting: Boolean) {
+        val changed = isTransmitting != transmitting
+        isTransmitting = transmitting
+        if (changed && preferAvrcpStandby) {
+            select(selectedMode)
+        }
+        if (transmitting) {
+            waitForScoIfNeeded()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun waitForScoIfNeeded() {
+        if (Looper.myLooper() == Looper.getMainLooper()) return
+        if (activeRoute.type != AudioOutputRoute.BLUETOOTH_HFP) return
+        val deadline = SystemClock.elapsedRealtime() + SCO_CONNECT_WAIT_MS
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val ready = if (Build.VERSION.SDK_INT >= 31) {
+                runCatching { manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }.getOrDefault(false)
+            } else {
+                runCatching { manager.isBluetoothScoOn }.getOrDefault(false)
+            }
+            if (ready) return
+            try {
+                Thread.sleep(25L)
+            } catch (_: InterruptedException) {
+                return
+            }
         }
     }
 
@@ -186,7 +264,7 @@ class AudioRouteController(
     fun hasBluetoothConnected(): Boolean = connectedBluetoothModes().isNotEmpty()
 
     fun currentProtocol(): String = when (activeRoute.type) {
-        AudioOutputRoute.BLUETOOTH_HFP -> if (preferAvrcpStandby && !isTransmitting) "HFP (按需SCO·按键兼容)" else "HFP (SCO)"
+        AudioOutputRoute.BLUETOOTH_HFP -> if (preferAvrcpStandby && !isTransmitting && !isReceivingAudio) "HFP (按需SCO·按键待机)" else "HFP (SCO)"
         AudioOutputRoute.BLUETOOTH_A2DP -> "A2DP"
         AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "LE Audio (LC3)"
         AudioOutputRoute.BLUETOOTH_HEARING_AID -> "助听器 (ASHA)"
@@ -263,7 +341,13 @@ class AudioRouteController(
 
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
-    fun select(route: AudioOutputRoute, preferredDeviceId: Int? = null): Boolean {
+    fun select(route: AudioOutputRoute, preferredDeviceId: Int? = null): Boolean = synchronized(routeLock) {
+        selectLocked(route, preferredDeviceId)
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun selectLocked(route: AudioOutputRoute, preferredDeviceId: Int? = null): Boolean {
         val devices = availableRoutes()
         val effectiveType = if (route == AudioOutputRoute.AUTOMATIC) {
             resolveAutomaticRoute(devices)
@@ -289,6 +373,7 @@ class AudioRouteController(
             isBleSpeaker = isBleSpeaker,
             preferAvrcpStandby = preferAvrcpStandby,
             isTransmitting = isTransmitting,
+            isReceivingAudio = isReceivingAudio,
         )
         val useMediaStream = decision.useMediaStream
         val outputDeviceInfo = if (decision.playbackRouteType == effectiveType) {
@@ -350,7 +435,9 @@ class AudioRouteController(
             }
         }
 
-        // Update AudioTrack.preferredDevice & USAGE_MEDIA/USAGE_VOICE_COMMUNICATION immediately!
+        // Update AudioTrack.preferredDevice, AudioRecord.preferredDevice & stream usage immediately!
+        val inputDeviceInfo = if (useMediaStream) null else findInputDevice(effectiveType)
+        onInputDeviceChanged(inputDeviceInfo)
         onOutputDeviceChanged(outputDeviceInfo, useMediaStream)
         if (useMediaStream) {
             onMediaModeEntered()
@@ -440,6 +527,22 @@ class AudioRouteController(
         }
     }
 
+    private fun findInputDevice(type: AudioOutputRoute): AudioDeviceInfo? {
+        val inputs = manager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+        return when (type) {
+            AudioOutputRoute.BLUETOOTH_HFP -> inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> if (Build.VERSION.SDK_INT >= 31) {
+                inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+            } else null
+            AudioOutputRoute.WIRED_HEADSET -> inputs.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+            }
+            else -> null
+        }
+    }
+
     private fun findCommunicationDevice(
         commDevices: List<AudioDeviceInfo>,
         type: AudioOutputRoute,
@@ -501,6 +604,11 @@ class AudioRouteController(
             this == AudioOutputRoute.BLUETOOTH_A2DP ||
             this == AudioOutputRoute.BLUETOOTH_BLE_AUDIO ||
             this == AudioOutputRoute.BLUETOOTH_HEARING_AID
+
+    companion object {
+        private const val RX_SCO_HANG_MS = 1_200L
+        private const val SCO_CONNECT_WAIT_MS = 350L
+    }
 }
 
 class BluetoothAudioController(

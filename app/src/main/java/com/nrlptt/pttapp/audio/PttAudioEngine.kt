@@ -19,6 +19,8 @@ class PttAudioEngine(
     private var opusEncoder: NativeOpusCodec? = null
     private var opusDecoder: NativeOpusCodec? = null
     var onTransmissionStateChanged: ((Boolean) -> Unit)? = null
+    var onPlaybackActivity: (() -> Unit)? = null
+    var onPlaybackStopped: (() -> Unit)? = null
     var microphoneGain: Float = 1f
         set(value) {
             field = value
@@ -85,11 +87,13 @@ class PttAudioEngine(
     }
 
     fun playAlaw(data: ByteArray) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         engine.play(g711.decode(data), 8000, AudioSource.NRL)
     }
 
     fun playOpus(data: ByteArray) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         val decoder = opusDecoder ?: NativeOpusCodec(decoderOnly = true).also { opusDecoder = it }
         engine.play(decoder.decode(data), 16_000, AudioSource.NRL)
@@ -101,6 +105,7 @@ class PttAudioEngine(
     }
 
     fun playFmo(samples: ShortArray) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         engine.play(samples, 8000, AudioSource.FMO)
     }
@@ -118,6 +123,7 @@ class PttAudioEngine(
     }
 
     fun playDmr(samples: ShortArray, slot: Int = 0) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         when (slot) {
             1 -> engine.playChannel(samples, 8000, AudioSource.DMR, UnifiedAudioMixer.CHANNEL_DMR_TS1)
@@ -127,16 +133,19 @@ class PttAudioEngine(
     }
 
     fun playNrl(samples: ShortArray, sampleRate: Int) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         engine.play(samples, sampleRate, AudioSource.NRL, onFinish = null)
     }
 
     fun playTone(samples: ShortArray, sampleRate: Int = 16_000, onFinished: (() -> Unit)? = null) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         engine.play(samples, sampleRate, AudioSource.NRL, onFinished)
     }
 
     fun playPreview(samples: ShortArray, sampleRate: Int = 16_000, onFinished: () -> Unit = {}) {
+        onPlaybackActivity?.invoke()
         requestAudioFocusIfNeeded()
         engine.stopChannel(UnifiedAudioMixer.CHANNEL_PREVIEW)
         engine.playChannel(samples, sampleRate, AudioSource.RECORD, UnifiedAudioMixer.CHANNEL_PREVIEW, onFinished)
@@ -145,6 +154,7 @@ class PttAudioEngine(
     fun stopPlayback() {
         AudioSource.entries.forEach(engine::stop)
         engine.stopChannel(UnifiedAudioMixer.CHANNEL_PREVIEW)
+        onPlaybackStopped?.invoke()
     }
 
     fun close() {
