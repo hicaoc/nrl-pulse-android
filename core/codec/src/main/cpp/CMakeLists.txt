@@ -21,12 +21,16 @@ target_compile_definitions(nrl_opus PRIVATE OPUS_BUILD HAVE_CONFIG_H FIXED_POINT
 target_compile_options(nrl_opus PRIVATE -w -fvisibility=hidden)
 set_target_properties(nrl_opus PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-file(GLOB NRL_DMR_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dmr/mbe/*.cc")
-add_library(nrl_dmr STATIC "${CMAKE_CURRENT_SOURCE_DIR}/dmr/CDMR.cpp" ${NRL_DMR_SOURCES})
+file(GLOB_RECURSE NRL_XOMBE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dmr/xombe/src/*.c")
+add_library(nrl_dmr STATIC "${CMAKE_CURRENT_SOURCE_DIR}/dmr/CDMR.cpp" ${NRL_XOMBE_SOURCES})
 target_include_directories(nrl_dmr
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/dmr/include"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/dmr/mbe"
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/dmr/xombe/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/dmr/xombe/src"
 )
+target_compile_options(nrl_dmr PRIVATE -ffp-contract=off -fvisibility=hidden)
+target_link_libraries(nrl_dmr PUBLIC m)
 set_target_properties(nrl_dmr PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(ANDROID)
@@ -41,8 +45,4 @@ else()
     add_executable(nrl_ambe_test "${CMAKE_CURRENT_SOURCE_DIR}/../../test/cpp/ambe_test.cpp")
     target_link_libraries(nrl_ambe_test PRIVATE nrl_dmr)
     add_test(NAME ambe COMMAND nrl_ambe_test)
-
-    add_executable(nrl_multiply_high_test "${CMAKE_CURRENT_SOURCE_DIR}/../../test/cpp/multiply_high_test.cpp")
-    target_include_directories(nrl_multiply_high_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/dmr/mbe")
-    add_test(NAME multiply_high COMMAND nrl_multiply_high_test)
 endif()

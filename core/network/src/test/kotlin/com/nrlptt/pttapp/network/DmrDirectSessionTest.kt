@@ -37,11 +37,11 @@ class DmrDirectSessionTest {
         fixture.session.stopPtt()
         await { fixture.transport.sent.dmrd().size == 4 }
         val sent = fixture.transport.sent.dmrd().map { DmrDFrame.parse(it) }
-        assertEquals(4, vocoder.inputs.size)
-        assertTrue(vocoder.inputs.takeLast(2).all { it.all { sample -> sample == 0.toShort() } })
-        assertArrayEquals(hex("f0f0f0f0f0f0f0f0f0f1f1f1f1f1f1f1f1f1111111111111111111"), sent[1].ambeFrames.flat())
-        assertEquals(0x22, sent[2].ambeFrames[0][0].toInt())
-        assertArrayEquals(DmrDirectSession.SILENCE_AMBE, sent[2].ambeFrames[1])
+        assertEquals(5, vocoder.inputs.size)
+        assertTrue(vocoder.inputs.takeLast(3).all { it.all { sample -> sample == 0.toShort() } })
+        assertArrayEquals(hex("f0f0f0f0f0f0f0f0f0f1f1f1f1f1f1f1f1f1f2f2f2f2f2f2f2f2f2"), sent[1].ambeFrames.flat())
+        assertEquals(0x11, sent[2].ambeFrames[0][0].toInt())
+        assertEquals(0x22, sent[2].ambeFrames[1][0].toInt())
         assertArrayEquals(DmrDirectSession.SILENCE_AMBE, sent[2].ambeFrames[2])
         assertTrue(sent[3].isEndOfTransmission)
     }
@@ -70,9 +70,8 @@ class DmrDirectSessionTest {
             fixture.session.appendPcm(pcm(it))
             fixture.session.stopPtt()
         }
-        await { fixture.transport.sent.dmrd().count { it[15].toInt() and 0x0f == 1 } == 2 }
-        val headerPackets = fixture.transport.sent.dmrd().filter { it[15].toInt() and 0x0f == 1 }
-        val headers = headerPackets.map { DmrDFrame.parse(it) }
+        await { fixture.transport.sent.dmrd().count { DmrDFrame.parse(it).isHeader } == 2 }
+        val headers = fixture.transport.sent.dmrd().map { DmrDFrame.parse(it) }.filter(DmrDFrame::isHeader)
         assertEquals(listOf(0x01020304L, 0x05060708L), headers.map(DmrDFrame::streamId))
         assertEquals(listOf(0, 0), headers.map(DmrDFrame::sequence))
         assertEquals(2, vocoders.size)
@@ -362,6 +361,7 @@ private class FakeVocoder(private val delayed: Boolean = false) : AmbePlusCodec 
         if (delayed) {
             add(ByteArray(9) { 0xf0.toByte() })
             add(ByteArray(9) { 0xf1.toByte() })
+            add(ByteArray(9) { 0xf2.toByte() })
         }
     }
     @Synchronized override fun encode(pcm: ShortArray): ByteArray {

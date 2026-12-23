@@ -17,11 +17,21 @@ object TailToneEncoder {
             codec.encode(if (frame.size < 320) frame + ShortArray(320 - frame.size) else frame)
         }
 
-    fun ambeFrames(samples8k: ShortArray, codec: AmbePlusCodec): List<ByteArray> =
-        samples8k.toList().chunked(160).map { chunk ->
+    private const val XOMBE_ENCODER_DELAY_FRAMES = 3
+
+    fun ambeFrames(samples8k: ShortArray, codec: AmbePlusCodec): List<ByteArray> {
+        val chunks = samples8k.toList().chunked(160)
+        if (chunks.isEmpty()) return emptyList()
+        val encoded = mutableListOf<ByteArray>()
+        chunks.forEach { chunk ->
             val frame = chunk.toShortArray()
-            codec.encode(if (frame.size < 160) frame + ShortArray(160 - frame.size) else frame)
+            encoded += codec.encode(if (frame.size < 160) frame + ShortArray(160 - frame.size) else frame)
         }
+        repeat(XOMBE_ENCODER_DELAY_FRAMES) {
+            encoded += codec.encode(ShortArray(160))
+        }
+        return encoded.drop(XOMBE_ENCODER_DELAY_FRAMES)
+    }
 
     fun downsampleTo8k(samples: ShortArray): ShortArray {
         val result = ShortArray((samples.size + 1) / 2)

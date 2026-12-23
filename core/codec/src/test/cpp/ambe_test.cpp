@@ -29,7 +29,7 @@ static void require(bool condition, const char* message) {
 int main() {
     CDMRVocoder* encoder = cdmr_vocoder_create();
     require(encoder != nullptr, "AMBE encoder creation");
-    for (int frame = 0; frame < 4; ++frame) {
+    for (int frame = 0; frame < 6; ++frame) {
         PCM pcm = referencePCM(frame);
         AMBE encoded{};
         require(cdmr_vocoder_encode(encoder, pcm.data(), encoded.data()) == 0, "AMBE encode");
@@ -39,14 +39,14 @@ int main() {
 
     CDMRVocoder* decoder = cdmr_vocoder_create();
     PCM decoded{};
-    for (int frame = 0; frame < 4; ++frame) {
+    for (int frame = 0; frame < 6; ++frame) {
         require(cdmr_vocoder_decode(decoder, referenceAMBE[frame].data(), decoded.data()) == 0, "AMBE decode");
-        if (frame >= 2) require(decoded == referenceDecoded[frame - 2], "AMBE decoded PCM mismatch");
+        if (frame >= 4) require(decoded == referenceDecoded[frame - 4], "AMBE decoded PCM mismatch");
     }
     PCM continuous = decoded;
     cdmr_vocoder_destroy(decoder);
     decoder = cdmr_vocoder_create();
-    require(cdmr_vocoder_decode(decoder, referenceAMBE[3].data(), decoded.data()) == 0, "AMBE reset decode");
+    require(cdmr_vocoder_decode(decoder, referenceAMBE[5].data(), decoded.data()) == 0, "AMBE reset decode");
     require(decoded != continuous, "AMBE decoder state was not retained");
     cdmr_vocoder_destroy(decoder);
 
@@ -54,14 +54,14 @@ int main() {
     decoder = cdmr_vocoder_create();
     auto start = std::chrono::steady_clock::now();
     for (int frame = 0; frame < 1000; ++frame) {
-        PCM pcm = referencePCM(frame % 4);
+        PCM pcm = referencePCM(frame % 6);
         AMBE encoded{};
         require(cdmr_vocoder_encode(encoder, pcm.data(), encoded.data()) == 0, "AMBE benchmark encode");
-        require(cdmr_vocoder_decode(decoder, referenceAMBE[frame % 4].data(), decoded.data()) == 0, "AMBE benchmark decode");
+        require(cdmr_vocoder_decode(decoder, referenceAMBE[frame % 6].data(), decoded.data()) == 0, "AMBE benchmark decode");
     }
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
     cdmr_vocoder_destroy(encoder);
     cdmr_vocoder_destroy(decoder);
-    std::cout << "AMBE reference vectors passed; 1000 frames: " << elapsed << " ms\n";
+    std::cout << "xombe AMBE reference vectors passed; 1000 frames: " << elapsed << " ms\n";
     return 0;
 }

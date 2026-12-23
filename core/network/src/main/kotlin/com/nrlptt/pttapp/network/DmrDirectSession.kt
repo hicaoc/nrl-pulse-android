@@ -221,7 +221,7 @@ class DmrDirectSession(
                 }
                 return
             }
-            repeat(2) {
+            repeat(3) {
                 runCatching { vocoder.encode(ShortArray(160)) }.getOrNull()?.let(::appendAmbe)
             }
             while (txAmbe.isNotEmpty()) appendAmbe(SILENCE_AMBE)

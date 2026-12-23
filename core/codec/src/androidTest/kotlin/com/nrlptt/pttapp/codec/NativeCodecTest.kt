@@ -18,10 +18,10 @@ class NativeCodecTest {
     }
 
     @Test
-    fun ambeJniMatchesAllFourReferenceFrames() {
+    fun ambeJniMatchesAllReferenceFrames() {
         val expected = listOf(
-            "99caa0700550352a6b", "a8f8a2720754652a6b",
-            "ddc48253706559e3ef", "5fac6f90ffbd20ec47",
+            "b9e881526173002a6b", "b9e881526173002a6b", "b9e881526173002a6b",
+            "d8934356b9fd54ed85", "f9914113fcf8529cb1", "f8936071fbbc55e8b2",
         ).map(::hex)
         NativeAmbePlusCodec().use { codec ->
             expected.forEachIndexed { frame, ambe ->
@@ -33,10 +33,13 @@ class NativeCodecTest {
     @Test
     fun ambeJniRetainsDecoderStateAndValidatesLengths() {
         val codec = NativeAmbePlusCodec()
-        val frames = listOf("99caa0700550352a6b", "a8f8a2720754652a6b", "ddc48253706559e3ef", "5fac6f90ffbd20ec47").map(::hex)
-        frames.take(3).forEach { codec.decode(it) }
-        val continuous = codec.decode(frames[3])
-        val reset = NativeAmbePlusCodec().use { it.decode(frames[3]) }
+        val frames = listOf(
+            "b9e881526173002a6b", "b9e881526173002a6b", "b9e881526173002a6b",
+            "d8934356b9fd54ed85", "f9914113fcf8529cb1", "f8936071fbbc55e8b2",
+        ).map(::hex)
+        frames.take(5).forEach { codec.decode(it) }
+        val continuous = codec.decode(frames[5])
+        val reset = NativeAmbePlusCodec().use { it.decode(frames[5]) }
         assertEquals(160, continuous.size)
         assertFalse(continuous.contentEquals(reset))
         listOf(0, 1, 159, 161, 320).forEach { length ->
