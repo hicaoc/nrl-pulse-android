@@ -256,7 +256,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var yaesuSavedCodec: AudioCodec? = null
     private val wearBridge = WearBridge(application)
     private var wearTxJob: Job? = null
-    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false)
+    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false).apply {
+        onTransmissionStateChanged = { transmitting ->
+            runCatching { (application as NrlApplication).audioRoutes.setTransmitting(transmitting) }
+        }
+    }
     private val receiver = NrlAudioReceiver(
         sink = { samples, rate ->
             WearAudioBus.playback?.invoke(samples)
@@ -673,11 +677,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (isShutdown) return@launch
-            runCatching { app.audioRoutes.ensureApplied() }
-            runCatching { hyteraPdc.start() }
             runCatching {
+                val savedBinding = pttKeyStore.load()
+                syncAvrcpStandbyMode(binding = savedBinding, learning = false)
+                app.audioRoutes.ensureApplied()
+                hyteraPdc.start()
                 bluetoothPtt.start()
-                bluetoothPtt.onBindingChanged(pttKeyStore.load())
+                bluetoothPtt.onBindingChanged(savedBinding)
             }
             val fcmToken = runCatching { FcmTokenStore(application).token }.getOrDefault("")
             if (fcmToken.isNotBlank()) syncPushRegistration(fcmToken)
@@ -908,21 +914,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         when (action) {
             AppAction.StartPttKeyLearning -> {
                 pttKeyStore.setLearning(true)
+                syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = true)
                 bluetoothPtt.setLearning(true)
             }
             AppAction.CancelPttKeyLearning -> {
                 pttKeyStore.setLearning(false)
+                syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = false)
                 bluetoothPtt.setLearning(false)
             }
             is AppAction.CapturePttKey -> {
                 pttKeyStore.save(action.binding)
+                syncAvrcpStandbyMode(binding = action.binding, learning = false)
                 bluetoothPtt.setLearning(false)
                 bluetoothPtt.onBindingChanged(action.binding)
             }
             AppAction.ClearPttKeyBinding -> {
                 pttKeyStore.clearBinding()
+                val empty = com.nrlptt.pttapp.model.PttKeyBinding()
+                syncAvrcpStandbyMode(binding = empty, learning = false)
                 bluetoothPtt.setLearning(false)
-                bluetoothPtt.onBindingChanged(com.nrlptt.pttapp.model.PttKeyBinding())
+                bluetoothPtt.onBindingChanged(empty)
             }
             is AppAction.SetSoftwarePttEnabled -> pttKeyStore.setSoftwarePttEnabled(action.enabled)
             is AppAction.SelectTab -> {
@@ -4487,6 +4498,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recordPlayer.stop()
         if (_state.value.playingRecordId != null) update { it.copy(playingRecordId = null) }
         scheduleBackgroundIdleRelease()
+    }
+
+    private fun syncAvrcpStandbyMode(binding: com.nrlptt.pttapp.model.PttKeyBinding, learning: Boolean) {
+        val needsAvrcp = learning ||
+            binding.btTransport == com.nrlptt.pttapp.model.BluetoothPttTransport.MEDIA_BUTTON ||
+            (binding.keyCode != null && BluetoothPttController.isMediaKeyCode(binding.keyCode!!)) ||
+            (binding.releaseKeyCode != null && BluetoothPttController.isMediaKeyCode(binding.releaseKeyCode!!))
+        runCatching { (getApplication<Application>() as NrlApplication).audioRoutes.setPreferAvrcpStandby(needsAvrcp) }
     }
 
     private fun startSessionForegroundService(action: String? = null) {

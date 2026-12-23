@@ -93,6 +93,9 @@ class NrlApplication : Application() {
             onOutputDeviceChanged = { device, useMediaStream ->
                 audioEngine.setPreferredOutputDevice(device, useMediaStream)
             },
+            onMediaModeEntered = {
+                com.nrlptt.pttapp.platform.push.BluetoothPttController.getInstance(this).refreshMediaSession()
+            },
         ).apply {
             ensureApplied()
             registerDeviceCallback { refresh() }

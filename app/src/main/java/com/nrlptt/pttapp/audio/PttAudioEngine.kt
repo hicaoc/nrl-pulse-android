@@ -18,6 +18,7 @@ class PttAudioEngine(
     private val savedGains = mutableMapOf<AudioSource, Float>()
     private var opusEncoder: NativeOpusCodec? = null
     private var opusDecoder: NativeOpusCodec? = null
+    var onTransmissionStateChanged: ((Boolean) -> Unit)? = null
     var microphoneGain: Float = 1f
         set(value) {
             field = value
@@ -58,8 +59,17 @@ class PttAudioEngine(
     private fun startCapture(onFrame: (ByteArray) -> Unit, onLevel: (Float) -> Unit, encode: (ByteArray) -> ByteArray) {
         engine.setCaptureLevelListener(onLevel)
         focus.markTransmitting(true)
-        if (!requestAudioFocusIfNeeded(force = true)) throw IllegalStateException("无法获取音频焦点")
-        engine.startTransmission { pcm -> onFrame(encode(pcm)) }
+        onTransmissionStateChanged?.invoke(true)
+        if (!requestAudioFocusIfNeeded(force = true)) {
+            onTransmissionStateChanged?.invoke(false)
+            throw IllegalStateException("无法获取音频焦点")
+        }
+        try {
+            engine.startTransmission { pcm -> onFrame(encode(pcm)) }
+        } catch (t: Throwable) {
+            onTransmissionStateChanged?.invoke(false)
+            throw t
+        }
     }
 
     fun stopTransmission() {
@@ -71,6 +81,7 @@ class PttAudioEngine(
         engine.stopTransmission()
         opusEncoder?.close()
         opusEncoder = null
+        onTransmissionStateChanged?.invoke(false)
     }
 
     fun playAlaw(data: ByteArray) {

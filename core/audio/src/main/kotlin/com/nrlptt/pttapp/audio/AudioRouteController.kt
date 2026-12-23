@@ -23,11 +23,59 @@ data class AudioRoute(
     val deviceId: Int? = null,
 )
 
+internal data class AudioStreamDecision(
+    val playbackRouteType: AudioOutputRoute,
+    val useMediaStream: Boolean,
+)
+
+internal object AudioRoutePolicy {
+    /**
+     * Resolves whether playback/audio-mode should use `MODE_NORMAL` + `USAGE_MEDIA` (leaving
+     * Bluetooth SCO closed so AVRCP media keys such as Hytera 87/88 remain active) or
+     * `MODE_IN_COMMUNICATION` (opening HFP SCO / communication device).
+     */
+    fun resolveStreamDecision(
+        effectiveType: AudioOutputRoute,
+        hasA2dp: Boolean,
+        isBleSpeaker: Boolean,
+        preferAvrcpStandby: Boolean,
+        isTransmitting: Boolean,
+    ): AudioStreamDecision {
+        if (effectiveType == AudioOutputRoute.BLUETOOTH_A2DP) {
+            return AudioStreamDecision(AudioOutputRoute.BLUETOOTH_A2DP, useMediaStream = true)
+        }
+        if (effectiveType == AudioOutputRoute.BLUETOOTH_BLE_AUDIO && isBleSpeaker) {
+            return AudioStreamDecision(AudioOutputRoute.BLUETOOTH_BLE_AUDIO, useMediaStream = true)
+        }
+        if (preferAvrcpStandby) {
+            when (effectiveType) {
+                AudioOutputRoute.BLUETOOTH_HFP -> {
+                    if (!isTransmitting) {
+                        val playbackType = if (hasA2dp) AudioOutputRoute.BLUETOOTH_A2DP else AudioOutputRoute.BLUETOOTH_HFP
+                        return AudioStreamDecision(playbackType, useMediaStream = true)
+                    }
+                }
+                AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> {
+                    if (!isTransmitting) {
+                        return AudioStreamDecision(AudioOutputRoute.BLUETOOTH_BLE_AUDIO, useMediaStream = true)
+                    }
+                }
+                AudioOutputRoute.SPEAKER, AudioOutputRoute.WIRED_HEADSET -> {
+                    return AudioStreamDecision(effectiveType, useMediaStream = true)
+                }
+                else -> Unit
+            }
+        }
+        return AudioStreamDecision(effectiveType, useMediaStream = false)
+    }
+}
+
 class AudioRouteController(
     private val context: Context,
     private val settings: AudioPlaybackSettings,
     private val onChanged: (AudioRoute) -> Unit = {},
     private val onOutputDeviceChanged: (device: AudioDeviceInfo?, useMediaStream: Boolean) -> Unit = { _, _ -> },
+    private val onMediaModeEntered: () -> Unit = {},
 ) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val prefs = context.getSharedPreferences("nrl_audio_route", Context.MODE_PRIVATE)
@@ -40,6 +88,26 @@ class AudioRouteController(
 
     var selectedRoute: AudioRoute = AudioRoute(selectedMode, displayNameFor(selectedMode))
         private set
+
+    @Volatile
+    private var preferAvrcpStandby: Boolean = false
+
+    @Volatile
+    private var isTransmitting: Boolean = false
+
+    fun setPreferAvrcpStandby(enabled: Boolean) {
+        if (preferAvrcpStandby == enabled) return
+        preferAvrcpStandby = enabled
+        select(selectedMode)
+    }
+
+    fun setTransmitting(transmitting: Boolean) {
+        if (isTransmitting == transmitting) return
+        isTransmitting = transmitting
+        if (preferAvrcpStandby) {
+            select(selectedMode)
+        }
+    }
 
     private fun loadSavedMode(): AudioOutputRoute =
         runCatching { AudioOutputRoute.valueOf(prefs.getString("selected_mode", AudioOutputRoute.AUTOMATIC.name)!!) }
@@ -118,7 +186,7 @@ class AudioRouteController(
     fun hasBluetoothConnected(): Boolean = connectedBluetoothModes().isNotEmpty()
 
     fun currentProtocol(): String = when (activeRoute.type) {
-        AudioOutputRoute.BLUETOOTH_HFP -> "HFP (SCO)"
+        AudioOutputRoute.BLUETOOTH_HFP -> if (preferAvrcpStandby && !isTransmitting) "HFP (按需SCO·按键兼容)" else "HFP (SCO)"
         AudioOutputRoute.BLUETOOTH_A2DP -> "A2DP"
         AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "LE Audio (LC3)"
         AudioOutputRoute.BLUETOOTH_HEARING_AID -> "助听器 (ASHA)"
@@ -210,15 +278,28 @@ class AudioRouteController(
             return false
         }
 
-        val outputDeviceInfo = findOutputDevice(effectiveType, preferredDeviceId)
-        val useMediaStream = effectiveType == AudioOutputRoute.BLUETOOTH_A2DP ||
-            (effectiveType == AudioOutputRoute.BLUETOOTH_BLE_AUDIO &&
-                Build.VERSION.SDK_INT >= 31 &&
-                outputDeviceInfo?.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        val rawOutputDeviceInfo = findOutputDevice(effectiveType, preferredDeviceId)
+        val isBleSpeaker = effectiveType == AudioOutputRoute.BLUETOOTH_BLE_AUDIO &&
+            Build.VERSION.SDK_INT >= 31 &&
+            rawOutputDeviceInfo?.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+        val hasA2dp = devices.any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
+        val decision = AudioRoutePolicy.resolveStreamDecision(
+            effectiveType = effectiveType,
+            hasA2dp = hasA2dp,
+            isBleSpeaker = isBleSpeaker,
+            preferAvrcpStandby = preferAvrcpStandby,
+            isTransmitting = isTransmitting,
+        )
+        val useMediaStream = decision.useMediaStream
+        val outputDeviceInfo = if (decision.playbackRouteType == effectiveType) {
+            rawOutputDeviceInfo
+        } else {
+            findOutputDevice(decision.playbackRouteType, preferredDeviceId = null)
+        }
 
         if (useMediaStream) {
-            // A2DP & BLE Speaker are media outputs: must release SCO/communication device,
-            // switch AudioManager to MODE_NORMAL, AND use USAGE_MEDIA on AudioTrack!
+            // A2DP, BLE Speaker, and AVRCP-compatible standby routes must keep SCO closed
+            // and AudioManager in MODE_NORMAL so Bluetooth AVRCP PTT keys (e.g. 87/88) are not blocked.
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { manager.clearCommunicationDevice() }
             } else {
@@ -271,6 +352,9 @@ class AudioRouteController(
 
         // Update AudioTrack.preferredDevice & USAGE_MEDIA/USAGE_VOICE_COMMUNICATION immediately!
         onOutputDeviceChanged(outputDeviceInfo, useMediaStream)
+        if (useMediaStream) {
+            onMediaModeEntered()
+        }
 
         selectedMode = route
         saveMode(route)
