@@ -208,6 +208,20 @@ class NrlApplication : Application() {
         applicationScope.launch {
             SessionRestoreBus.requests.collect { request ->
                 runCatching {
+                    if (request == false) {
+                        synchronized(this@NrlApplication) { sharedMainViewModel }
+                            ?.takeUnless { it.isShutdown }
+                            ?.handleSystemPttRequest(false)
+                        return@runCatching
+                    }
+                    if (request == null) {
+                        val connection = com.nrlptt.pttapp.widget.SnapshotStore(this@NrlApplication).load().connection
+                        if (connection != com.nrlptt.pttapp.model.CompanionConnection.CONNECTED &&
+                            connection != com.nrlptt.pttapp.model.CompanionConnection.CONNECTING
+                        ) {
+                            return@runCatching
+                        }
+                    }
                     val controller = mainViewModel
                     if (request != null) controller.handleSystemPttRequest(request)
                 }.onFailure { android.util.Log.e("NrlApplication", "SessionRestoreBus handler failed", it) }

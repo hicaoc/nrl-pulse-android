@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 data class HyteraPdcStatus(
     val supported: Boolean = false,
@@ -139,6 +141,10 @@ internal object HyteraPdcSnapshotPolicy {
         if (incoming.updatedAt <= 0L || current.updatedAt <= 0L) return true
         return incoming.updatedAt >= current.updatedAt
     }
+
+    fun shouldResumeOnServiceStart(snapshot: CompanionSnapshot): Boolean =
+        snapshot.connection == CompanionConnection.CONNECTED ||
+            snapshot.connection == CompanionConnection.CONNECTING
 }
 
 private class HyteraTpCallBinderClient(private val managerBinder: IBinder) {
@@ -413,6 +419,8 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     @Volatile var onAudioRouteRefreshRequested: (() -> Unit)? = null
     @Volatile private var started = false
     @Volatile private var bound = false
+    private val serviceBoundToContext = AtomicBoolean(false)
+    private val lifecycleGen = AtomicLong(0L)
     @Volatile private var appForeground = false
     @Volatile private var client: HyteraTpCallBinderClient? = null
     @Volatile private var latestSnapshot: CompanionSnapshot = CompanionSnapshot()
@@ -447,6 +455,10 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         },
     )
 
+    private val bindRunnable = Runnable {
+        if (started && !bound) bindInternal()
+    }
+
     private val rebindRunnable = Runnable {
         if (started && !bound) bindInternal()
     }
@@ -454,8 +466,22 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             if (service == null) return
+            val connectGen = lifecycleGen.get()
             worker.execute {
                 val binderClient = HyteraTpCallBinderClient(service)
+                if (!started || connectGen != lifecycleGen.get()) {
+                    Log.i(TAG, "TPCallService connected after stop(); tearing down immediately")
+                    if (binderClient.isReady) {
+                        teardownRemoteDisplayLocked(binderClient)
+                    }
+                    setPocAudioStatusLocked(active = false, force = true)
+                    bound = false
+                    client = null
+                    mainHandler.post {
+                        if (!started) unbindContextServiceIfNeeded()
+                    }
+                    return@execute
+                }
                 if (!binderClient.isReady) {
                     Log.w(TAG, "TPCallService connected but APIs unavailable")
                     return@execute
@@ -481,7 +507,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             client = null
             worker.execute {
                 cancelPendingIdleLocked()
-                setPocAudioStatusLocked(false)
+                setPocAudioStatusLocked(active = false, force = true)
             }
             _status.value = _status.value.copy(serviceBound = false, registered = false, inCall = false)
             if (hardwarePttDown) {
@@ -501,73 +527,125 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         if (!supported) return
         if (started) return
         started = true
-        mainHandler.post { bindInternal() }
+        mainHandler.removeCallbacks(rebindRunnable)
+        mainHandler.removeCallbacks(bindRunnable)
+        mainHandler.post(bindRunnable)
     }
 
     fun setAppForeground(foreground: Boolean) {
         if (!supported) return
-        appForeground = foreground
         if (foreground && !started) start()
-        worker.execute { applySnapshotLocked(latestSnapshot) }
+        val gen = lifecycleGen.get()
+        appForeground = foreground
+        if (!foreground && !started) return
+        worker.execute {
+            if (!started || gen != lifecycleGen.get()) return@execute
+            applySnapshotLocked(latestSnapshot)
+        }
     }
 
     fun updateSnapshot(snapshot: CompanionSnapshot) {
         if (!supported) return
+        val gen = lifecycleGen.get()
+        if (!started) return
         worker.execute {
+            if (!started || gen != lifecycleGen.get()) return@execute
             if (!HyteraPdcSnapshotPolicy.shouldAccept(snapshot, latestSnapshot)) {
                 Log.d(TAG, "Ignoring stale snapshot updatedAt=${snapshot.updatedAt} < ${latestSnapshot.updatedAt}")
                 return@execute
             }
             latestSnapshot = snapshot
-            if (!started && snapshot.connection != CompanionConnection.DISCONNECTED) {
-                start()
-            }
             applySnapshotLocked(snapshot)
         }
     }
 
     fun stop() {
+        stopInternal(awaitTimeoutMs = 0L)
+    }
+
+    /**
+     * Stops Hytera PDC hardware/display integration and waits up to [timeoutMs] for the Binder
+     * teardown (`setVoipStateWithPriority(false)`, `setPocCallingContact("", "", -1)`,
+     * `setPocContactName("")`, `setRegisterStatus(false)`, `removeDreamCallSrvListener`) and
+     * `unbindService` to complete before exiting the app.
+     */
+    fun stopAndAwait(timeoutMs: Long = STOP_AWAIT_TIMEOUT_MS) {
+        stopInternal(awaitTimeoutMs = timeoutMs.coerceAtLeast(1L))
+    }
+
+    private fun stopInternal(awaitTimeoutMs: Long) {
         if (!supported) return
+        val stopGen = lifecycleGen.incrementAndGet()
         started = false
+        appForeground = false
+        hardwarePttDown = false
         mainHandler.removeCallbacks(rebindRunnable)
-        worker.execute {
+        mainHandler.removeCallbacks(bindRunnable)
+        val future = worker.submit {
+            if (stopGen != lifecycleGen.get()) return@submit
             cancelPendingIdleLocked()
+            latestSnapshot = CompanionSnapshot(
+                connection = CompanionConnection.DISCONNECTED,
+                updatedAt = System.currentTimeMillis(),
+            )
             val active = client
             if (active != null) {
-                runCatching {
-                    if (lastPhaseSent != HyteraPdcCallPhase.IDLE) {
-                        active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
-                    }
-                    active.setPocContactName("")
-                    active.setRegisterStatus(false)
-                    active.removeDreamCallSrvListener(listener)
-                }
+                teardownRemoteDisplayLocked(active)
             }
-            setPocAudioStatusLocked(false)
+            setPocAudioStatusLocked(active = false, force = true)
             client = null
+            bound = false
             lastRegistered = null
             lastContactSent = null
             lastSpeakerSent = null
             lastPhaseSent = HyteraPdcCallPhase.IDLE
             _status.value = HyteraPdcStatus(supported = true)
-            if (bound) {
-                bound = false
+            if (awaitTimeoutMs <= 0L) {
                 mainHandler.post {
-                    runCatching { appContext.unbindService(connection) }
+                    if (!started && stopGen == lifecycleGen.get()) {
+                        unbindContextServiceIfNeeded()
+                    }
                 }
+            }
+        }
+        if (awaitTimeoutMs > 0L) {
+            runCatching { future.get(awaitTimeoutMs, TimeUnit.MILLISECONDS) }
+                .onFailure { err -> Log.w(TAG, "stopAndAwait timed out or interrupted: ${err.message}") }
+            if (!started && stopGen == lifecycleGen.get()) {
+                unbindContextServiceIfNeeded()
             }
         }
     }
 
+    private fun teardownRemoteDisplayLocked(active: HyteraTpCallBinderClient) {
+        runCatching { active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType) }
+        runCatching { active.setPocCallingContact("", "", HyteraPdcCallPhase.IDLE.callType) }
+        runCatching { active.setPocContactName("") }
+        runCatching { active.setRegisterStatus(false) }
+        runCatching { active.removeDreamCallSrvListener(listener) }
+    }
+
+    private fun unbindContextServiceIfNeeded() {
+        if (serviceBoundToContext.compareAndSet(true, false)) {
+            runCatching { appContext.unbindService(connection) }
+                .onFailure { err -> Log.w(TAG, "unbindService(TPCallService) failed: ${err.message}") }
+        }
+    }
+
     private fun bindInternal() {
-        if (!supported || bound) return
+        if (!supported || !started || bound) return
         val intent = Intent(HyteraPdcDetector.SERVICE_ACTION).setPackage(HyteraPdcDetector.SERVICE_PACKAGE)
         val ok = runCatching {
             appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
         }.onFailure { err ->
             Log.w(TAG, "bindService(TPCallService) failed: ${err.message}")
         }.getOrDefault(false)
-        if (!ok && started) {
+        if (ok) {
+            serviceBoundToContext.set(true)
+            if (!started) {
+                unbindContextServiceIfNeeded()
+            }
+        } else if (started) {
             mainHandler.removeCallbacks(rebindRunnable)
             mainHandler.postDelayed(rebindRunnable, REBIND_DELAY_MS)
         }
@@ -576,16 +654,43 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private fun applySnapshotLocked(snapshot: CompanionSnapshot) {
         val active = client ?: return
         val shouldRegister = appForeground || snapshot.connection != CompanionConnection.DISCONNECTED
-        if (lastRegistered != shouldRegister) {
-            active.setRegisterStatus(shouldRegister)
-            lastRegistered = shouldRegister
-            val rssi = active.getNBRssi()
-            _status.value = _status.value.copy(registered = shouldRegister, nbRssi = rssi)
+        if (!shouldRegister) {
+            cancelPendingIdleLocked()
+            if (lastPhaseSent != HyteraPdcCallPhase.IDLE || pocAudioStatusActive) {
+                active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+                active.setPocCallingContact("", "", HyteraPdcCallPhase.IDLE.callType)
+                setPocAudioStatusLocked(active = false, force = true)
+                lastPhaseSent = HyteraPdcCallPhase.IDLE
+                lastSpeakerSent = ""
+            }
+            if (lastContactSent != "") {
+                active.setPocContactName("")
+                lastContactSent = ""
+            }
+            if (lastRegistered != false) {
+                active.setRegisterStatus(false)
+                lastRegistered = false
+                val rssi = active.getNBRssi()
+                _status.value = _status.value.copy(registered = false, nbRssi = rssi)
+            }
+            _status.value = _status.value.copy(
+                lastContact = "",
+                lastSpeaker = "",
+                inCall = false,
+            )
+            return
         }
 
-        val contact = if (shouldRegister) HyteraPdcDisplayFormatter.contactName(snapshot) else ""
-        val phase = if (shouldRegister) HyteraPdcDisplayFormatter.phase(snapshot) else HyteraPdcCallPhase.IDLE
-        val speaker = if (shouldRegister) HyteraPdcDisplayFormatter.speakerName(snapshot) else ""
+        if (lastRegistered != true) {
+            active.setRegisterStatus(true)
+            lastRegistered = true
+            val rssi = active.getNBRssi()
+            _status.value = _status.value.copy(registered = true, nbRssi = rssi)
+        }
+
+        val contact = HyteraPdcDisplayFormatter.contactName(snapshot)
+        val phase = HyteraPdcDisplayFormatter.phase(snapshot)
+        val speaker = HyteraPdcDisplayFormatter.speakerName(snapshot)
 
         val contactChanged = contact != lastContactSent
         if (contactChanged) {
@@ -596,7 +701,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         when (phase) {
             HyteraPdcCallPhase.IDLE -> {
                 if (lastPhaseSent != HyteraPdcCallPhase.IDLE) {
-                    if (lastPhaseSent == HyteraPdcCallPhase.TX && shouldRegister) {
+                    if (lastPhaseSent == HyteraPdcCallPhase.TX) {
                         // Hold poc_status briefly after TX release so an immediately resuming
                         // incoming DMR/NRL/FMO stream transitions cleanly TX -> RX without
                         // thrashing poc_status=off -> halfduplex and muting the speaker PA.
@@ -672,8 +777,8 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         }
     }
 
-    private fun setPocAudioStatusLocked(active: Boolean) {
-        if (!supported || pocAudioStatusActive == active) return
+    private fun setPocAudioStatusLocked(active: Boolean, force: Boolean = false) {
+        if (!supported || (!force && pocAudioStatusActive == active)) return
         val am = audioManager ?: return
         val param = if (active) "poc_status=halfduplex" else "poc_status=off"
         runCatching {
@@ -692,8 +797,8 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         }
         if (SystemPttBus.subscriptionCount.value > 0) {
             SystemPttBus.actions.tryEmit(down)
-        } else {
-            SessionRestoreBus.requests.tryEmit(down)
+        } else if (down) {
+            SessionRestoreBus.requests.tryEmit(true)
         }
     }
 
@@ -703,6 +808,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         private const val PRIORITY_NORMAL = 0
         private const val REBIND_DELAY_MS = 3_000L
         private const val TX_IDLE_GRACE_MS = 350L
+        private const val STOP_AWAIT_TIMEOUT_MS = 800L
 
         @Volatile private var instance: HyteraPdcController? = null
 

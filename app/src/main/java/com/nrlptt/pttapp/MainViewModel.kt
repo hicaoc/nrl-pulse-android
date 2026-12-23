@@ -3572,8 +3572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     restorePlaybackAfterTransmission()
                     return@launch
                 }
-                val intent = Intent(getApplication(), PttSessionService::class.java).setAction(PttSessionService.ACTION_REFRESH)
-                runCatching { ContextCompat.startForegroundService(getApplication(), intent) }
+                startSessionForegroundService(PttSessionService.ACTION_REFRESH)
             }.onFailure { error ->
                 nrlSession.stopPtt(token)
                 pttToken = null
@@ -3823,7 +3822,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 scheduleBackgroundIdleRelease()
             }
         }
-        runCatching { ContextCompat.startForegroundService(getApplication(), Intent(getApplication(), PttSessionService::class.java)) }
+        startSessionForegroundService()
     }
 
     private suspend fun sendTailTone(owner: NrlTxToken, codec: AudioCodec) {
@@ -4471,6 +4470,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startSessionForegroundService(action: String? = null) {
+        if (isShutdown) return
         val app = getApplication<Application>() as NrlApplication
         val intent = Intent(app, PttSessionService::class.java).apply {
             if (action != null) this.action = action
@@ -4652,6 +4652,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun publishCompanionSnapshot() {
+        if (isShutdown) return
         syncSystemChannel()
         syncPushRegistration()
         val state = _state.value
@@ -4712,6 +4713,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isShutdown = true
         }
         companionGeneration++
+        _state.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.DISCONNECTED,
+                isTransmitting = false,
+                activeSpeaker = null,
+                dmrActiveCalls = emptyMap(),
+                audioLevel = 0f,
+            )
+        }
+        companionSaveExecutor.shutdownNow()
+        val offlineSnapshot = buildDisconnectedCompanionSnapshot()
+        runCatching { companionStore.save(offlineSnapshot) }
+        runCatching { NrlWidgetReceiver.refresh(getApplication()) }
         roomSyncJob?.cancel()
         systemPttJob?.cancel()
         connectionJob?.cancel()
@@ -4737,9 +4751,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nrlAprs.close()
         localDiscovery.close()
         wearBridge.close()
-        hyteraPdc.onAudioRouteRefreshRequested = null
-        hyteraPdc.stop()
-        companionSaveExecutor.shutdownNow()
         audio.close()
         sfuReceiver.close()
         sfuMixer.close()
@@ -4756,15 +4767,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homebrew.close()
         cancelLiveTranscription()
         persistHistory()
-        _state.update {
-            it.copy(
-                connectionStatus = ConnectionStatus.DISCONNECTED,
-                isTransmitting = false,
-                activeSpeaker = null,
-                dmrActiveCalls = emptyMap(),
-                audioLevel = 0f,
-            )
-        }
+        hyteraPdc.onAudioRouteRefreshRequested = null
+        hyteraPdc.stop()
+    }
+
+    private fun buildDisconnectedCompanionSnapshot(): CompanionSnapshot {
+        val state = _state.value
+        val now = System.currentTimeMillis()
+        val defaultServerLabel = getApplication<Application>().getString(R.string.s_cbf02cab259fbc00)
+        return CompanionSnapshot(
+            network = CompanionNetwork.valueOf(state.selectedNetwork.name),
+            destination = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.currentGroup?.name ?: state.selectedServer.displayName(defaultServerLabel)
+                NetworkMode.DMR -> state.dmrCompanionDestination
+                NetworkMode.FMO -> state.fmoServer.name.ifBlank { state.fmoServer.host }
+            },
+            speaker = "",
+            connection = CompanionConnection.DISCONNECTED,
+            isTransmitting = false,
+            isReceiving = false,
+            generation = companionGeneration,
+            updatedAt = now,
+            actionToken = companionToken,
+            actionExpiresAt = now,
+            callsign = state.identity,
+            groupLabel = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.selectedServer.displayName(defaultServerLabel)
+                NetworkMode.DMR -> state.dmrCompanionGroupLabel
+                NetworkMode.FMO -> state.fmoServer.callsign.ifBlank { state.fmoServer.host }
+            },
+        )
     }
 
     private fun formatDmrActiveSpeaker(calls: Map<Int, DmrActiveCall>): String? = when {

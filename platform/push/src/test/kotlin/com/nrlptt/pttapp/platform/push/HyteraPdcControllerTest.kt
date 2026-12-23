@@ -129,4 +129,11 @@ class HyteraPdcControllerTest {
         assertTrue(HyteraPdcSnapshotPolicy.shouldAccept(incoming = newerIdle, current = freshRx))
         assertTrue(HyteraPdcSnapshotPolicy.shouldAccept(incoming = staleIdle.copy(updatedAt = 0L), current = freshRx))
     }
+
+    @Test fun serviceStartOnlyResumesHyteraWhenSnapshotIsConnectedOrConnecting() {
+        assertTrue(HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(CompanionSnapshot(connection = CompanionConnection.CONNECTED)))
+        assertTrue(HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(CompanionSnapshot(connection = CompanionConnection.CONNECTING)))
+        assertFalse(HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(CompanionSnapshot(connection = CompanionConnection.DISCONNECTED)))
+        assertFalse(HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(CompanionSnapshot(connection = CompanionConnection.ERROR)))
+    }
 }

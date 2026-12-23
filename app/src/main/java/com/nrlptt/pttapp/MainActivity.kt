@@ -286,12 +286,19 @@ class MainActivity : ComponentActivity() {
 
     private fun exitApp() {
         stopLocationUpdates()
-        runCatching {
-            startService(Intent(this, PttSessionService::class.java).setAction(PttSessionService.ACTION_STOP))
-        }
-        runCatching { stopService(Intent(this, PttSessionService::class.java)) }
         (application as NrlApplication).shutdownMainViewModel()
-        HyteraPdcController.getInstance(this).stop()
+        val store = SnapshotStore(this)
+        val offlineSnapshot = store.load().copy(
+            speaker = "",
+            connection = com.nrlptt.pttapp.model.CompanionConnection.DISCONNECTED,
+            isTransmitting = false,
+            isReceiving = false,
+            updatedAt = System.currentTimeMillis(),
+        )
+        runCatching { store.save(offlineSnapshot) }
+        runCatching { com.nrlptt.pttapp.widget.NrlWidgetReceiver.refresh(this) }
+        runCatching { stopService(Intent(this, PttSessionService::class.java)) }
+        HyteraPdcController.getInstance(this).stopAndAwait()
         finishAndRemoveTask()
     }
 

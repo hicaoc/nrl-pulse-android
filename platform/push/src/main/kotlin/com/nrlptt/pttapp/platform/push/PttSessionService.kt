@@ -22,7 +22,9 @@ import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.nrlptt.pttapp.model.CompanionConnection
 import com.nrlptt.pttapp.model.CompanionNetwork
+import com.nrlptt.pttapp.model.CompanionSnapshot
 import com.nrlptt.pttapp.widget.SnapshotStore
 
 class PttSessionService : Service() {
@@ -57,7 +59,6 @@ class PttSessionService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(AudioManager::class.java)
-        runCatching { HyteraPdcController.getInstance(this).start() }
         runCatching {
             ContextCompat.registerReceiver(this, disconnectReceiver, IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED), ContextCompat.RECEIVER_EXPORTED)
         }
@@ -87,6 +88,7 @@ class PttSessionService : Service() {
                 dispatchSystemPtt(this, false)
                 abandonAudioFocus()
                 releaseKeepAliveLocks()
+                runCatching { HyteraPdcController.getInstance(this).stop() }
                 if (isForeground) {
                     runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                     isForeground = false
@@ -102,26 +104,45 @@ class PttSessionService : Service() {
         if (intent != null && intent.hasExtra(EXTRA_KEEP_ALIVE)) {
             keepAliveRequested = intent.getBooleanExtra(EXTRA_KEEP_ALIVE, true)
         }
-        if (!showNotification()) {
+        val snapshot = SnapshotStore(this).load()
+        val activeSession = HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(snapshot)
+        if (!activeSession && (intent == null || intent.action == ACTION_REFRESH)) {
+            if (!isForeground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                showNotification(snapshot, syncHytera = false)
+            }
+            releaseKeepAliveLocks()
+            if (isForeground) {
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                isForeground = false
+            }
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (!showNotification(snapshot, syncHytera = activeSession)) {
             releaseKeepAliveLocks()
             stopSelf(startId)
             return START_NOT_STICKY
         }
         if (keepAliveRequested) acquireKeepAliveLocks() else releaseKeepAliveLocks()
         if (intent == null) SessionRestoreBus.requests.tryEmit(null)
-        val connectionName = SnapshotStore(this).load().connection.name
-        return if (connectionName == "CONNECTED" || connectionName == "CONNECTING") START_STICKY else START_NOT_STICKY
+        return if (activeSession) START_STICKY else START_NOT_STICKY
     }
 
-    private fun showNotification(): Boolean {
+    private fun showNotification(snapshot: CompanionSnapshot, syncHytera: Boolean): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
             runCatching {
                 manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "NRL 通联", NotificationManager.IMPORTANCE_LOW))
             }
         }
-        val snapshot = SnapshotStore(this).load()
-        runCatching { HyteraPdcController.getInstance(this).updateSnapshot(snapshot) }
+        if (syncHytera) {
+            runCatching {
+                HyteraPdcController.getInstance(this).apply {
+                    start()
+                    updateSnapshot(snapshot)
+                }
+            }
+        }
         val contentIntent = PendingIntent.getActivity(this, 10,
             Intent().setClassName(packageName, "com.nrlptt.pttapp.MainActivity"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -257,6 +278,10 @@ class PttSessionService : Service() {
         mediaGate.cancel()
         abandonAudioFocus()
         releaseKeepAliveLocks()
+        if (isForeground) {
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            isForeground = false
+        }
         @Suppress("DEPRECATION") phoneListener?.let { telephony?.listen(it, PhoneStateListener.LISTEN_NONE) }
         runCatching { unregisterReceiver(disconnectReceiver) }
         super.onDestroy()

@@ -86,7 +86,7 @@ internal fun dispatchSystemPtt(context: Context, start: Boolean) {
     }
     if (SystemPttBus.subscriptionCount.value > 0) {
         SystemPttBus.actions.tryEmit(start)
-    } else {
-        SessionRestoreBus.requests.tryEmit(start)
+    } else if (start) {
+        SessionRestoreBus.requests.tryEmit(true)
     }
 }
