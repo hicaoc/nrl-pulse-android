@@ -99,6 +99,9 @@ class NrlApplication : Application() {
             onMediaModeEntered = {
                 com.nrlptt.pttapp.platform.push.BluetoothPttController.getInstance(this).refreshMediaSession()
             },
+            onScoPlaybackReady = {
+                runCatching { audioEngine.recoverPlayback() }
+            },
         ).apply {
             ensureApplied()
             registerDeviceCallback { refresh() }

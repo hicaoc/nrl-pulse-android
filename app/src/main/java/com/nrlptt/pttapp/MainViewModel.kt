@@ -921,7 +921,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.StartPttKeyLearning -> {
                 pttKeyStore.setLearning(true)
                 syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = true)
-                bluetoothPtt.setLearning(true)
+                bluetoothPtt.setLearning(true, ignoreMediaKeys = false)
+            }
+            AppAction.StartBluetoothDirectPttLearning -> {
+                pttKeyStore.setLearning(true)
+                syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = false)
+                bluetoothPtt.setLearning(true, ignoreMediaKeys = true)
             }
             AppAction.CancelPttKeyLearning -> {
                 pttKeyStore.setLearning(false)
@@ -1986,6 +1991,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleSystemPttRequest(start: Boolean) {
+        if (start && _state.value.isTransmitting) return
         val request = ++systemPttGeneration
         systemPttJob?.cancel()
         if (!start) {

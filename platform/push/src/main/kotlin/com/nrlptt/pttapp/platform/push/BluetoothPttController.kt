@@ -54,9 +54,11 @@ import java.util.concurrent.Executors
 
 data class BluetoothPttStatus(
     val learning: Boolean = false,
+    val ignoreMediaKeys: Boolean = false,
     val mediaSessionActive: Boolean = false,
     val connectedSppDevices: List<String> = emptyList(),
     val connectedBleDevices: List<String> = emptyList(),
+    val probeSummary: String = "",
     val lastEventSummary: String = "",
     val missingBluetoothPermission: Boolean = false,
 )
@@ -82,6 +84,7 @@ class BluetoothPttController private constructor(private val appContext: Context
 
     @Volatile private var started = false
     @Volatile private var learning = false
+    @Volatile private var ignoreMediaKeysInLearning = false
     @Volatile private var sessionActive = false
     @Volatile private var currentBinding: PttKeyBinding = store.load()
 
@@ -254,6 +257,7 @@ class BluetoothPttController private constructor(private val appContext: Context
     fun stop() {
         started = false
         learning = false
+        ignoreMediaKeysInLearning = false
         sessionActive = false
         pendingRefinement = null
         lastDispatchedPttDown = null
@@ -301,15 +305,18 @@ class BluetoothPttController private constructor(private val appContext: Context
         }
     }
 
-    fun setLearning(enabled: Boolean) {
+    fun setLearning(enabled: Boolean, ignoreMediaKeys: Boolean = false) {
         if (!started && enabled) start()
         learning = enabled
+        ignoreMediaKeysInLearning = enabled && ignoreMediaKeys
         val missingPerm = enabled && !hasConnectPermission()
         _status.value = _status.value.copy(
             learning = enabled,
+            ignoreMediaKeys = ignoreMediaKeysInLearning,
+            probeSummary = if (enabled) "" else _status.value.probeSummary,
             missingBluetoothPermission = missingPerm,
         )
-        updateMediaSessionState(reassertPriority = enabled)
+        updateMediaSessionState(reassertPriority = enabled && !ignoreMediaKeysInLearning)
         if (enabled) {
             pendingRefinement = null
             startLearningProbes()
@@ -339,6 +346,12 @@ class BluetoothPttController private constructor(private val appContext: Context
 
         val label = KeyEvent.keyCodeToString(code)
         if (learning) {
+            if (ignoreMediaKeysInLearning) {
+                if (isDown && event.repeatCount == 0) {
+                    recordLastEvent("已跳过媒体键 $code ($label)，继续探测 SPP / BLE / HFP AT...")
+                }
+                return true
+            }
             if (isDown && event.repeatCount == 0) {
                 val inferredRelease = inferSplitReleaseKeyCode(code)
                 captureMediaKey(code, inferredRelease)
@@ -397,6 +410,10 @@ class BluetoothPttController private constructor(private val appContext: Context
         lastMediaKeyAtMs = now
 
         if (learning) {
+            if (ignoreMediaKeysInLearning) {
+                recordLastEvent("已跳过媒体控制 $keyCode，继续探测 SPP / BLE / HFP AT...")
+                return
+            }
             captureMediaKey(keyCode, inferSplitReleaseKeyCode(keyCode))
             return
         }
@@ -532,12 +549,22 @@ class BluetoothPttController private constructor(private val appContext: Context
             .take(MAX_LEARNING_SPP_PROBES)
         sppCandidates.forEach { connectSppDevice(it) }
 
-        bonded.filter { device ->
+        val bleCandidates = bonded.filter { device ->
             val type = runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
             type == BluetoothDevice.DEVICE_TYPE_LE || type == BluetoothDevice.DEVICE_TYPE_DUAL
-        }.take(MAX_LEARNING_GATT_PROBES).forEach { device ->
+        }.take(MAX_LEARNING_GATT_PROBES)
+        bleCandidates.forEach { device ->
             connectGattDevice(device, autoConnect = false)
         }
+
+        val summaryNames = (sppCandidates + bleCandidates).mapNotNull(::safeDeviceName).distinct()
+        _status.value = _status.value.copy(
+            probeSummary = if (summaryNames.isNotEmpty()) {
+                "正在探测设备：${summaryNames.joinToString("、")}"
+            } else {
+                "未发现已配对 SPP/BLE 设备，等待蓝牙扫描或 HFP AT..."
+            },
+        )
 
         // 3. Short BLE scan to discover unpaired/reconnecting BLE PTT buttons (e.g. Hytera POA47 / SM27W2 BLE)
         if (hasScanPermission()) {
@@ -846,6 +873,7 @@ class BluetoothPttController private constructor(private val appContext: Context
 
     private fun commitLearnedBinding(binding: PttKeyBinding, allowReleaseRefinement: Boolean) {
         learning = false
+        ignoreMediaKeysInLearning = false
         mainHandler.removeCallbacks(stopBleScanRunnable)
         stopBleScanInternal()
         pendingRefinement = if (allowReleaseRefinement) {
@@ -890,7 +918,7 @@ class BluetoothPttController private constructor(private val appContext: Context
     private fun persistAndEmit(binding: PttKeyBinding) {
         currentBinding = binding
         store.save(binding)
-        _status.value = _status.value.copy(learning = false)
+        _status.value = _status.value.copy(learning = false, ignoreMediaKeys = false)
         PttKeyBindingBus.bindings.tryEmit(binding)
     }
 

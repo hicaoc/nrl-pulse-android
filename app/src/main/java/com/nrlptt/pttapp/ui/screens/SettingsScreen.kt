@@ -510,12 +510,32 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
         }
         SettingsSection(stringResource(R.string.learn_ptt_key)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = { dispatch(if (state.isLearningPttKey) AppAction.CancelPttKeyLearning else AppAction.StartPttKeyLearning) }, modifier = Modifier.testTag("learn-ptt-key")) {
-                    Text(stringResource(if (state.isLearningPttKey) R.string.cancel_learning else R.string.learn_ptt_key))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { dispatch(if (state.isLearningPttKey) AppAction.CancelPttKeyLearning else AppAction.StartPttKeyLearning) },
+                        modifier = Modifier.testTag("learn-ptt-key"),
+                    ) {
+                        Text(stringResource(if (state.isLearningPttKey && !state.isLearningBluetoothDirect) R.string.cancel_learning else R.string.learn_ptt_key))
+                    }
+                    TextButton(
+                        onClick = {
+                            dispatch(
+                                if (state.isLearningBluetoothDirect) AppAction.CancelPttKeyLearning
+                                else AppAction.StartBluetoothDirectPttLearning,
+                            )
+                        },
+                        modifier = Modifier.testTag("learn-bt-direct-ptt-key"),
+                    ) {
+                        Text(if (state.isLearningBluetoothDirect) "取消探测" else "探测蓝牙 SPP/BLE/HFP")
+                    }
                 }
                 if (state.isLearningPttKey) {
                     Text(
-                        "请按下机身或蓝牙手咪 PTT 按键（同时监听按键/广播、蓝牙媒体键、HFP AT、串口 SPP 与 BLE 低功耗手咪）",
+                        if (state.isLearningBluetoothDirect) {
+                            "已跳过媒体键（87/88），请按下并松开蓝牙手咪 PTT，单独探测 SPP 串口 / BLE / HFP AT 通道"
+                        } else {
+                            "请按下机身或蓝牙手咪 PTT 按键（同时监听按键/广播、蓝牙媒体键、HFP AT、串口 SPP 与 BLE 低功耗手咪）"
+                        },
                         color = NrlOrange,
                         fontSize = 12.sp,
                     )
@@ -527,10 +547,10 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         )
                     } else {
                         val btDevices = (btPttStatus.connectedSppDevices + btPttStatus.connectedBleDevices).distinct()
-                        val btDesc = if (btDevices.isNotEmpty()) {
-                            "已接入蓝牙监听：${btDevices.joinToString("、")}"
-                        } else {
-                            "正在监听蓝牙媒体键 / HFP AT / 已配对 SPP 与 BLE 手咪..."
+                        val btDesc = when {
+                            btDevices.isNotEmpty() -> "已连上蓝牙通道：${btDevices.joinToString("、")}"
+                            btPttStatus.probeSummary.isNotBlank() -> btPttStatus.probeSummary
+                            else -> "正在监听蓝牙媒体键 / HFP AT / 已配对 SPP 与 BLE 手咪..."
                         }
                         Text(btDesc, color = NrlSecondary, fontSize = 11.sp)
                     }

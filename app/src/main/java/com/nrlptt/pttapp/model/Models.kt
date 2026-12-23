@@ -544,6 +544,7 @@ data class AppUiState(
     val errorMessage: String? = null,
     val pttKeyBinding: PttKeyBinding = PttKeyBinding(),
     val isLearningPttKey: Boolean = false,
+    val isLearningBluetoothDirect: Boolean = false,
     val softwarePttEnabled: Boolean = true,
     val appUpdate: AppUpdateState = AppUpdateState(),
 ) {

@@ -86,6 +86,7 @@ class AudioRouteController(
     private val onOutputDeviceChanged: (device: AudioDeviceInfo?, useMediaStream: Boolean) -> Unit = { _, _ -> },
     private val onInputDeviceChanged: (device: AudioDeviceInfo?) -> Unit = {},
     private val onMediaModeEntered: () -> Unit = {},
+    private val onScoPlaybackReady: () -> Unit = {},
 ) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val prefs = context.getSharedPreferences("nrl_audio_route", Context.MODE_PRIVATE)
@@ -101,6 +102,7 @@ class AudioRouteController(
         private set
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var scoStateReceiverRegistered = false
 
     @Volatile
     private var preferAvrcpStandby: Boolean = false
@@ -113,6 +115,40 @@ class AudioRouteController(
 
     @Volatile
     private var lastRxActivityAtMs: Long = 0L
+
+    private val scoPlaybackWakeRunnable = Runnable {
+        if (!isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
+            onScoPlaybackReady()
+        }
+    }
+
+    private val scoStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) return
+            val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+            if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED && !isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
+                mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+                mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_DELAY_MS)
+            }
+        }
+    }
+
+    init {
+        registerScoStateReceiver()
+    }
+
+    private fun registerScoStateReceiver() {
+        if (scoStateReceiverRegistered) return
+        val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(scoStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(scoStateReceiver, filter)
+            }
+            scoStateReceiverRegistered = true
+        }
+    }
 
     private val rxIdleCheckRunnable = object : Runnable {
         override fun run() {
@@ -159,11 +195,28 @@ class AudioRouteController(
     fun setTransmitting(transmitting: Boolean) {
         val changed = isTransmitting != transmitting
         isTransmitting = transmitting
-        if (changed && preferAvrcpStandby) {
-            select(selectedMode)
-        }
         if (transmitting) {
+            mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+            if (changed && preferAvrcpStandby) {
+                select(selectedMode)
+            }
             waitForScoIfNeeded()
+        } else {
+            // Keep HFP SCO alive briefly after TX release so incoming replies & AudioTrack
+            // recovery bind cleanly onto the active Bluetooth SCO output without needing a
+            // manual keypad beep to re-open the Bluetooth speaker path.
+            if (changed && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
+                lastRxActivityAtMs = SystemClock.elapsedRealtime()
+                isReceivingAudio = true
+                mainHandler.removeCallbacks(rxIdleCheckRunnable)
+                mainHandler.postDelayed(rxIdleCheckRunnable, TX_SCO_HANG_MS)
+                select(selectedMode)
+                mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+                mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_DELAY_MS)
+                mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_RETRY_MS)
+            } else if (changed && preferAvrcpStandby) {
+                select(selectedMode)
+            }
         }
     }
 
@@ -440,7 +493,11 @@ class AudioRouteController(
         onInputDeviceChanged(inputDeviceInfo)
         onOutputDeviceChanged(outputDeviceInfo, useMediaStream)
         if (useMediaStream) {
+            mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
             onMediaModeEntered()
+        } else if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP && !isTransmitting) {
+            mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+            mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_RETRY_MS)
         }
 
         selectedMode = route
@@ -607,7 +664,10 @@ class AudioRouteController(
 
     companion object {
         private const val RX_SCO_HANG_MS = 1_200L
+        private const val TX_SCO_HANG_MS = 1_500L
         private const val SCO_CONNECT_WAIT_MS = 350L
+        private const val SCO_PLAYBACK_WAKE_DELAY_MS = 120L
+        private const val SCO_PLAYBACK_WAKE_RETRY_MS = 420L
     }
 }
 

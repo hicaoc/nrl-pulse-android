@@ -78,7 +78,10 @@ class MainActivity : ComponentActivity() {
             (result[Manifest.permission.BLUETOOTH_CONNECT] == true || result[Manifest.permission.BLUETOOTH_SCAN] == true) &&
             viewModel.state.value.isLearningPttKey
         ) {
-            BluetoothPttController.getInstance(this).setLearning(true)
+            BluetoothPttController.getInstance(this).setLearning(
+                enabled = true,
+                ignoreMediaKeys = viewModel.state.value.isLearningBluetoothDirect,
+            )
         }
     }
 
@@ -166,7 +169,9 @@ class MainActivity : ComponentActivity() {
                         }
                         permissionLauncher.launch(permissions)
                     } else {
-                        if (action == AppAction.StartPttKeyLearning && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        if ((action == AppAction.StartPttKeyLearning || action == AppAction.StartBluetoothDirectPttLearning) &&
+                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                        ) {
                             val missingBt = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
                                 .filter { ActivityCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
                             if (missingBt.isNotEmpty()) {
@@ -204,7 +209,7 @@ class MainActivity : ComponentActivity() {
         ) {
             if (BluetoothPttController.isMediaKeyCode(event.keyCode)) {
                 BluetoothPttController.getInstance(this).handleMediaKeyEvent(event)
-            } else {
+            } else if (!state.isLearningBluetoothDirect) {
                 viewModel.dispatch(AppAction.CapturePttKey(com.nrlptt.pttapp.model.PttKeyBinding(event.keyCode)))
             }
             return true

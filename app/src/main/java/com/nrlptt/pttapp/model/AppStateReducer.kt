@@ -14,6 +14,7 @@ sealed interface AppAction {
     data object PttUp : AppAction
     data object TogglePttExpanded : AppAction
     data object StartPttKeyLearning : AppAction
+    data object StartBluetoothDirectPttLearning : AppAction
     data object CancelPttKeyLearning : AppAction
     data class CapturePttKey(val binding: PttKeyBinding) : AppAction
     data object ClearPttKeyBinding : AppAction
@@ -176,9 +177,10 @@ object AppStateReducer {
         is AppAction.SelectTab -> state.copy(selectedTab = action.tab)
         is AppAction.DraftChanged -> state.copy(draftMessage = action.text)
         AppAction.SendText -> sendText(state, state.draftMessage)
-        AppAction.StartPttKeyLearning -> state.copy(isLearningPttKey = true)
-        AppAction.CancelPttKeyLearning -> state.copy(isLearningPttKey = false)
-        is AppAction.CapturePttKey -> state.copy(pttKeyBinding = action.binding, isLearningPttKey = false)
+        AppAction.StartPttKeyLearning -> state.copy(isLearningPttKey = true, isLearningBluetoothDirect = false)
+        AppAction.StartBluetoothDirectPttLearning -> state.copy(isLearningPttKey = true, isLearningBluetoothDirect = true)
+        AppAction.CancelPttKeyLearning -> state.copy(isLearningPttKey = false, isLearningBluetoothDirect = false)
+        is AppAction.CapturePttKey -> state.copy(pttKeyBinding = action.binding, isLearningPttKey = false, isLearningBluetoothDirect = false)
         AppAction.ClearPttKeyBinding -> state.copy(pttKeyBinding = PttKeyBinding())
         is AppAction.SetSoftwarePttEnabled -> state.copy(softwarePttEnabled = action.enabled)
         AppAction.PttDown -> state.copy(isTransmitting = true, audioLevel = 0.65f)
