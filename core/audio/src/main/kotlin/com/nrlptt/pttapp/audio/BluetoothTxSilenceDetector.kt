@@ -20,6 +20,13 @@ class BluetoothTxSilenceDetector(
     private var lastSpeechAtMs: Long = startedAtMs
     private var released: Boolean = false
 
+    // Rolling flat-noise window so elevated steady HFP mic/AGC noise (e.g. 0.03..0.06)
+    // still adapts noiseFloor upward instead of pinning lastSpeechAtMs forever.
+    private var windowStartedAtMs: Long = startedAtMs
+    private var windowMin: Float = Float.MAX_VALUE
+    private var windowMax: Float = 0f
+    private var windowFrames: Int = 0
+
     /**
      * Feeds a capture RMS level sample at [nowMs].
      * Returns `true` once when PTT should be automatically released.
@@ -34,6 +41,24 @@ class BluetoothTxSilenceDetector(
         }
 
         val safeLevel = if (level.isFinite()) level.coerceIn(0f, 1f) else 0f
+
+        // Update rolling window for steady background noise tracking
+        if (safeLevel < windowMin) windowMin = safeLevel
+        if (safeLevel > windowMax) windowMax = safeLevel
+        windowFrames++
+        if (windowFrames >= FLAT_WINDOW_MIN_FRAMES && (nowMs - windowStartedAtMs) >= FLAT_WINDOW_MS) {
+            val isFlatAmbientNoise = windowMax <= FLAT_NOISE_CAP &&
+                windowMax <= maxOf(windowMin * FLAT_RATIO_MAX, windowMin + FLAT_DELTA_MAX)
+            if (isFlatAmbientNoise) {
+                val targetFloor = ((windowMin + windowMax) * 0.5f).coerceIn(MIN_NOISE_FLOOR, MAX_NOISE_FLOOR)
+                noiseFloor = (noiseFloor * 0.45f + targetFloor * 0.55f).coerceIn(MIN_NOISE_FLOOR, MAX_NOISE_FLOOR)
+            }
+            windowStartedAtMs = nowMs
+            windowMin = Float.MAX_VALUE
+            windowMax = 0f
+            windowFrames = 0
+        }
+
         val threshold = maxOf(minSpeechThreshold, noiseFloor * NOISE_MULTIPLIER).coerceAtMost(MAX_SPEECH_THRESHOLD)
 
         if (safeLevel >= threshold) {
@@ -44,7 +69,7 @@ class BluetoothTxSilenceDetector(
             lastSpeechAtMs = nowMs
         } else {
             // Adapt noise floor smoothly downward (faster) and upward (slower) during non-speech
-            val alpha = if (safeLevel < noiseFloor) 0.12f else 0.03f
+            val alpha = if (safeLevel < noiseFloor) 0.12f else 0.04f
             noiseFloor = (noiseFloor * (1f - alpha) + safeLevel * alpha).coerceIn(MIN_NOISE_FLOOR, MAX_NOISE_FLOOR)
         }
 
@@ -70,9 +95,14 @@ class BluetoothTxSilenceDetector(
         const val MIN_SPEECH_THRESHOLD = 0.022f
         private const val INITIAL_NOISE_FLOOR = 0.008f
         private const val MIN_NOISE_FLOOR = 0.002f
-        private const val MAX_NOISE_FLOOR = 0.055f
-        private const val MAX_SPEECH_THRESHOLD = 0.14f
-        private const val NOISE_MULTIPLIER = 2.6f
+        private const val MAX_NOISE_FLOOR = 0.070f
+        private const val MAX_SPEECH_THRESHOLD = 0.16f
+        private const val NOISE_MULTIPLIER = 2.4f
         private const val SPEECH_CONFIRM_FRAMES = 2
+        private const val FLAT_WINDOW_MS = 360L
+        private const val FLAT_WINDOW_MIN_FRAMES = 8
+        private const val FLAT_NOISE_CAP = 0.065f
+        private const val FLAT_RATIO_MAX = 1.6f
+        private const val FLAT_DELTA_MAX = 0.008f
     }
 }

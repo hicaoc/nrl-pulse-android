@@ -259,6 +259,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false).apply {
         onTransmissionStateChanged = { transmitting ->
             runCatching { (application as NrlApplication).audioRoutes.setTransmitting(transmitting) }
+            runCatching { bluetoothPtt.setAppTransmitting(transmitting) }
         }
         onPlaybackActivity = {
             runCatching { (application as NrlApplication).audioRoutes.notifyPlaybackActivity() }
@@ -3521,8 +3522,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val btMediaTriggered = bluetoothPtt.lastBluetoothMediaPttDownAtMs > 0L &&
             (now - bluetoothPtt.lastBluetoothMediaPttDownAtMs) < 1_800L
         val routeType = app.audioRoutes.activeRoute.type
+        val selectedType = app.audioRoutes.selectedMode
         val isScoVoiceRoute = routeType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_HFP ||
-            routeType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_BLE_AUDIO
+            routeType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_BLE_AUDIO ||
+            selectedType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_HFP ||
+            selectedType == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_BLE_AUDIO
         activeTxAutoRelease = if (btMediaTriggered && isScoVoiceRoute && pttKeyStore.isBtHfpAutoReleaseEnabled()) {
             com.nrlptt.pttapp.audio.BluetoothTxSilenceDetector(
                 startedAtMs = now,

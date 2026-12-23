@@ -96,11 +96,22 @@ private class AndroidPcmRecorder(
             throw SecurityException("RECORD_AUDIO permission is required")
         }
         val rates = listOf(targetSampleRate, 16_000, 48_000, 44_100).distinct()
-        val sources = listOf(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            MediaRecorder.AudioSource.MIC,
-            MediaRecorder.AudioSource.DEFAULT,
-        )
+        // Like SmartPTT's AudioRecordManager.getTargetAudioSource(): prefer AudioSource.MIC on
+        // Bluetooth HFP SCO links to avoid aggressive call-mode DSP / AGC noise-floor boosting.
+        val isBluetoothScoInput = preferredInputDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        val sources = if (isBluetoothScoInput) {
+            listOf(
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.DEFAULT,
+            )
+        } else {
+            listOf(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.DEFAULT,
+            )
+        }
         candidates = buildList {
             for (rate in rates) {
                 for (source in sources) {

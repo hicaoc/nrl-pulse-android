@@ -116,6 +116,17 @@ class AudioRouteController(
     @Volatile
     private var lastRxActivityAtMs: Long = 0L
 
+    // SmartPTT-style SCO state machine: track ACTION_SCO_AUDIO_STATE_UPDATED and queue pending
+    // start/stop requests while SCO is in SCO_AUDIO_STATE_CONNECTING so rapid PTT cycles never race.
+    @Volatile
+    private var currentScoState: Int = AudioManager.SCO_AUDIO_STATE_DISCONNECTED
+
+    @Volatile
+    private var pendingScoOp: Int = PENDING_SCO_NONE
+
+    @Volatile
+    private var startScoCount: Int = 0
+
     private val scoPlaybackWakeRunnable = Runnable {
         if (!isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
             onScoPlaybackReady()
@@ -126,10 +137,63 @@ class AudioRouteController(
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) return
             val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+            currentScoState = state
+            when (pendingScoOp) {
+                PENDING_SCO_START -> {
+                    if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+                        pendingScoOp = PENDING_SCO_NONE
+                    } else if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED) {
+                        pendingScoOp = PENDING_SCO_NONE
+                        startLegacyScoLocked()
+                    }
+                }
+                PENDING_SCO_STOP -> {
+                    if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED) {
+                        pendingScoOp = PENDING_SCO_NONE
+                        stopLegacyScoLocked()
+                    } else if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+                        stopLegacyScoLocked()
+                    }
+                }
+            }
             if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED && !isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
                 mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
                 mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_DELAY_MS)
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startLegacyScoLocked() {
+        if (currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTING) {
+            pendingScoOp = PENDING_SCO_START
+            return
+        }
+        if (currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED && manager.isBluetoothScoOn) {
+            pendingScoOp = PENDING_SCO_NONE
+            return
+        }
+        runCatching {
+            manager.isSpeakerphoneOn = false
+            manager.isBluetoothScoOn = true
+            manager.startBluetoothSco()
+            startScoCount++
+            pendingScoOp = PENDING_SCO_NONE
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stopLegacyScoLocked() {
+        if (currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTING) {
+            pendingScoOp = PENDING_SCO_STOP
+            return
+        }
+        runCatching {
+            manager.isBluetoothScoOn = false
+            val times = maxOf(1, startScoCount)
+            repeat(times) { manager.stopBluetoothSco() }
+            startScoCount = 0
+            pendingScoOp = PENDING_SCO_NONE
         }
     }
 
@@ -227,9 +291,14 @@ class AudioRouteController(
         val deadline = SystemClock.elapsedRealtime() + SCO_CONNECT_WAIT_MS
         while (SystemClock.elapsedRealtime() < deadline) {
             val ready = if (Build.VERSION.SDK_INT >= 31) {
-                runCatching { manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }.getOrDefault(false)
+                runCatching {
+                    manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED
+                }.getOrDefault(false)
             } else {
-                runCatching { manager.isBluetoothScoOn }.getOrDefault(false)
+                runCatching {
+                    currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED || manager.isBluetoothScoOn
+                }.getOrDefault(false)
             }
             if (ready) return
             try {
@@ -441,15 +510,21 @@ class AudioRouteController(
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { manager.clearCommunicationDevice() }
             } else {
-                runCatching {
-                    manager.stopBluetoothSco()
-                    manager.isBluetoothScoOn = false
-                    manager.isSpeakerphoneOn = false
-                }
+                stopLegacyScoLocked()
+                runCatching { manager.isSpeakerphoneOn = false }
             }
             runCatching { manager.mode = AudioManager.MODE_NORMAL }
         } else {
-            runCatching { manager.mode = AudioManager.MODE_IN_COMMUNICATION }
+            // Like SmartPTT's AndroidUtil.updateAudioMode: on legacy Android (< API 31), keep
+            // MODE_NORMAL during Bluetooth SCO TX so AVRCP media release keys (87/88) have the
+            // best chance to pass through while SCO audio is active.
+            val legacyScoNormalTx = Build.VERSION.SDK_INT < 31 &&
+                effectiveType == AudioOutputRoute.BLUETOOTH_HFP &&
+                isTransmitting &&
+                preferAvrcpStandby
+            runCatching {
+                manager.mode = if (legacyScoNormalTx) AudioManager.MODE_NORMAL else AudioManager.MODE_IN_COMMUNICATION
+            }
             if (Build.VERSION.SDK_INT >= 31) {
                 val commDevices = runCatching { manager.availableCommunicationDevices }.getOrDefault(emptyList())
                 val commDevice = findCommunicationDevice(commDevices, effectiveType, preferredDeviceId)
@@ -457,33 +532,19 @@ class AudioRouteController(
                 if (!setOk) {
                     runCatching { manager.clearCommunicationDevice() }
                     if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
-                        runCatching {
-                            manager.isSpeakerphoneOn = false
-                            manager.startBluetoothSco()
-                            manager.isBluetoothScoOn = true
-                        }
+                        startLegacyScoLocked()
                     } else {
-                        runCatching {
-                            manager.stopBluetoothSco()
-                            manager.isBluetoothScoOn = false
-                            manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER)
-                        }
+                        stopLegacyScoLocked()
+                        runCatching { manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER) }
                     }
                 }
             } else {
-                // Legacy Android 7–11 routing
+                // Legacy Android 7–11 routing with SmartPTT SCO state machine
                 if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
-                    runCatching {
-                        manager.isSpeakerphoneOn = false
-                        manager.startBluetoothSco()
-                        manager.isBluetoothScoOn = true
-                    }
+                    startLegacyScoLocked()
                 } else {
-                    runCatching {
-                        manager.stopBluetoothSco()
-                        manager.isBluetoothScoOn = false
-                        manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER)
-                    }
+                    stopLegacyScoLocked()
+                    runCatching { manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER) }
                 }
             }
         }
@@ -668,6 +729,9 @@ class AudioRouteController(
         private const val SCO_CONNECT_WAIT_MS = 350L
         private const val SCO_PLAYBACK_WAKE_DELAY_MS = 120L
         private const val SCO_PLAYBACK_WAKE_RETRY_MS = 420L
+        private const val PENDING_SCO_NONE = 0
+        private const val PENDING_SCO_START = 1
+        private const val PENDING_SCO_STOP = 2
     }
 }
 

@@ -112,6 +112,30 @@ data class BluetoothPttSignal(
 )
 
 object BluetoothPttProtocol {
+    const val PTT_Z_SERVICE_UUID = "00004100-0000-1000-8000-00805f9b34fb"
+    const val PTT_Z_VERIFY_CHAR_UUID = "00004103-0000-1000-8000-00805f9b34fb"
+
+    val KNOWN_BLE_PTT_SERVICE_UUIDS = setOf(
+        PTT_Z_SERVICE_UUID,
+        "8925d23d-03e4-4447-826c-418dadc7f483",
+        "0000ffe0-0000-1000-8000-00805f9b34fb",
+        "89a8591d-bb19-485b-9f59-58492bc33e24",
+        "0000ff01-0000-1000-8000-00805f9b34fb",
+        "0000fff0-0000-1000-8000-00805f9b34fb",
+        "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+        "00001812-0000-1000-8000-00805f9b34fb",
+    )
+
+    val KNOWN_BLE_PTT_NOTIFY_UUIDS = setOf(
+        "14c56166-6888-4089-b0ce-269d098fe528",
+        "0000ffe1-0000-1000-8000-00805f9b34fb",
+        "894c8042-e841-461c-a5c9-5a73d25db08e",
+        "0000ff02-0000-1000-8000-00805f9b34fb",
+        "00004102-0000-1000-8000-00805f9b34fb",
+        "0000fff1-0000-1000-8000-00805f9b34fb",
+        "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+    )
+
     private val KNOWN_HFP_PTT_COMMANDS = setOf(
         "+PTT", "PTT", "+BTPTT", "BTPTT", "+PTTE", "+PTTP", "+PTTR",
         "+XEVENT", "+HYTERA", "+HYT", "+KEY", "+BTN", "+CSIP",
@@ -136,6 +160,73 @@ object BluetoothPttProtocol {
             append(HEX_CHARS[v ushr 4])
             append(HEX_CHARS[v and 0x0F])
         }
+    }
+
+    fun isKnownBlePttService(uuid: String): Boolean =
+        uuid.trim().lowercase(Locale.ROOT) in KNOWN_BLE_PTT_SERVICE_UUIDS
+
+    fun isKnownBlePttCharacteristic(uuid: String): Boolean =
+        uuid.trim().lowercase(Locale.ROOT) in KNOWN_BLE_PTT_NOTIFY_UUIDS
+
+    /**
+     * Builds the 10-byte authentication payload required by PTT-Z BLE buttons/speaker-mics
+     * (service `00004100`, verify characteristic `00004103`) before notifications will fire.
+     */
+    fun buildPttZVerifyPayload(macAddress: String): ByteArray? {
+        val parts = macAddress.trim().split(':')
+        if (parts.size != 6) return null
+        val octets = IntArray(6)
+        for (i in 0 until 6) {
+            val v = parts[i].toIntOrNull(16) ?: return null
+            if (v !in 0..0xFF) return null
+            octets[i] = v
+        }
+        return byteArrayOf(
+            0x23.toByte(),
+            0x02.toByte(),
+            0x67.toByte(),
+            0x01.toByte(),
+            0x22.toByte(),
+            0x03.toByte(),
+            (octets[0] or 0x23).toByte(),
+            (octets[1] and 0x67).toByte(),
+            (octets[2] xor 0x22).toByte(),
+            ((octets[3] + octets[4] + octets[5]) and 0xFF).toByte(),
+        )
+    }
+
+    /**
+     * Decodes built-in BLE PTT button/speaker-mic payloads (ELET-PTT, BTctr_, PTT-Z, and standard
+     * single-byte 0x01/0x00 notifications on known PoC BLE characteristics).
+     */
+    fun inferBlePressState(deviceName: String?, bytes: ByteArray): Boolean? {
+        if (bytes.isEmpty()) return null
+        val name = deviceName.orEmpty().trim()
+        if (name.startsWith("ELET-PTT", ignoreCase = true)) {
+            val text = bytes.toString(Charsets.UTF_8).trim().trimEnd('\u0000')
+            return when {
+                text.equals("ELET1", ignoreCase = true) -> true
+                text.equals("ELET2", ignoreCase = true) -> false
+                else -> null
+            }
+        }
+        if (name.startsWith("BTctr_", ignoreCase = true) && bytes.size >= 3) {
+            return (bytes[2].toInt() and 0xFF) == 1
+        }
+        // Standard PoC BLE PTT notification: first byte 0x01 = press, 0x00 = release
+        if (bytes.size == 1 || (bytes.size == 2 && bytes[1].toInt() == 0)) {
+            return when (bytes[0].toInt() and 0xFF) {
+                1 -> true
+                0 -> false
+                else -> null
+            }
+        }
+        // Text-based BLE UART PTT (e.g. Nordic UART / FFE1 ASCII modules)
+        val frames = parseSppChunk(bytes)
+        for (frame in frames) {
+            inferSppPressState(frame)?.let { return it }
+        }
+        return null
     }
 
     fun isIgnoredBleCharacteristic(uuid: String): Boolean {
@@ -163,16 +254,28 @@ object BluetoothPttProtocol {
 
     fun parseSppChunk(bytes: ByteArray): List<String> {
         if (bytes.isEmpty()) return emptyList()
-        val isMostlyPrintable = bytes.all { b ->
-            val v = b.toInt() and 0xFF
-            v == 0x0A || v == 0x0D || v == 0x09 || v in 0x20..0x7E
+        // Many Chinese Bluetooth speaker-mics append a trailing NUL (0x00) to ASCII frames
+        // (e.g. "C:BRGIN*\0", "+PTT=P\r\0"). Trim trailing NULs before checking printability.
+        var effectiveLen = bytes.size
+        while (effectiveLen > 0 && bytes[effectiveLen - 1].toInt() == 0) {
+            effectiveLen--
         }
-        if (isMostlyPrintable) {
-            val text = bytes.toString(Charsets.UTF_8)
-            val lines = text.split('\r', '\n')
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-            if (lines.isNotEmpty()) return lines
+        if (effectiveLen > 0) {
+            var allPrintable = true
+            for (i in 0 until effectiveLen) {
+                val v = bytes[i].toInt() and 0xFF
+                if (v != 0x00 && v != 0x0A && v != 0x0D && v != 0x09 && v !in 0x20..0x7E) {
+                    allPrintable = false
+                    break
+                }
+            }
+            if (allPrintable) {
+                val text = String(bytes, 0, effectiveLen, Charsets.UTF_8)
+                val lines = text.split('\r', '\n', '\u0000')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                if (lines.isNotEmpty()) return lines
+            }
         }
         val hex = encodeHex(bytes)
         return if (hex.isNotEmpty()) listOf(hex) else emptyList()
@@ -181,16 +284,20 @@ object BluetoothPttProtocol {
     fun inferSppPressState(frame: String): Boolean? {
         val trimmed = frame.trim().uppercase(Locale.ROOT)
         if (trimmed.isEmpty()) return null
-        // Exact known ASCII PTT tokens
+        // Exact known ASCII PTT tokens (including SmartPTT/PoC RSM dialects)
         when {
-            trimmed.endsWith("=P") || trimmed.endsWith("_P") || trimmed.endsWith("PTTP") ||
+            trimmed == "C:BRGIN*" || trimmed == "C:BEGIN*" ||
+                trimmed == "AT+P=P" || trimmed == "+PTT=P" || trimmed == "AT+PTT=P" ||
+                trimmed == "AT+PTT=1" || trimmed == "PTT+" || trimmed == "+PTTP" ||
+                trimmed.endsWith("=P") || trimmed.endsWith("_P") || trimmed.endsWith("PTTP") ||
                 trimmed.endsWith("PTT_DOWN") || trimmed.endsWith("PTT=1") || trimmed.endsWith("PTT=ON") ||
-                trimmed.endsWith("PTT=DOWN") || trimmed.endsWith("PTT=PRESS") || trimmed == "AT+PTT=1" ||
-                trimmed == "+PTT=P" || trimmed == "PTT+" -> return true
-            trimmed.endsWith("=R") || trimmed.endsWith("_R") || trimmed.endsWith("PTTR") ||
+                trimmed.endsWith("PTT=DOWN") || trimmed.endsWith("PTT=PRESS") -> return true
+            trimmed == "C:END*" ||
+                trimmed == "AT+R=R" || trimmed == "+PTT=R" || trimmed == "AT+PTT=R" ||
+                trimmed == "AT+PTT=0" || trimmed == "PTT-" || trimmed == "+PTTR" ||
+                trimmed.endsWith("=R") || trimmed.endsWith("_R") || trimmed.endsWith("PTTR") ||
                 trimmed.endsWith("PTT_UP") || trimmed.endsWith("PTT=0") || trimmed.endsWith("PTT=OFF") ||
-                trimmed.endsWith("PTT=UP") || trimmed.endsWith("PTT=RELEASE") || trimmed == "AT+PTT=0" ||
-                trimmed == "+PTT=R" || trimmed == "PTT-" -> return false
+                trimmed.endsWith("PTT=UP") || trimmed.endsWith("PTT=RELEASE") -> return false
         }
         val eqIdx = trimmed.indexOf('=')
         if (eqIdx > 0) {
@@ -204,6 +311,8 @@ object BluetoothPttProtocol {
         if (trimmed.isEmpty()) return null
         val upper = trimmed.uppercase(Locale.ROOT)
         return when {
+            upper == "C:BRGIN*" || upper == "C:BEGIN*" -> "C:END*"
+            upper == "AT+P=P" -> "AT+R=R"
             upper.endsWith("=P") -> trimmed.dropLast(1) + "R"
             upper.endsWith("=1") -> trimmed.dropLast(1) + "0"
             upper.endsWith(",1") -> trimmed.dropLast(1) + "0"
@@ -257,9 +366,11 @@ object BluetoothPttProtocol {
         if (arg.isEmpty()) return null
         val tokens = arg.split(',', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }
         val last = tokens.lastOrNull() ?: return null
-        return when (last) {
-            "P", "1", "DOWN", "PRESS", "PRESSED", "ON", "TRUE", "START" -> true
-            "R", "0", "UP", "RELEASE", "RELEASED", "OFF", "FALSE", "STOP" -> false
+        return when {
+            last in setOf("P", "1", "DOWN", "PRESS", "PRESSED", "ON", "TRUE", "START", "PTT_DOWN", "TALK_DOWN") ||
+                last.endsWith("_DOWN") -> true
+            last in setOf("R", "0", "UP", "RELEASE", "RELEASED", "OFF", "FALSE", "STOP", "PTT_UP", "TALK_UP") ||
+                last.endsWith("_UP") -> false
             else -> null
         }
     }

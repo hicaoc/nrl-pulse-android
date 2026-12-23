@@ -52,10 +52,19 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
+data class DiscoveredBleDevice(
+    val address: String,
+    val name: String,
+    val rssi: Int,
+    val likelyPtt: Boolean,
+)
+
 data class BluetoothPttStatus(
     val learning: Boolean = false,
     val ignoreMediaKeys: Boolean = false,
     val mediaSessionActive: Boolean = false,
+    val bleScanning: Boolean = false,
+    val discoveredBleDevices: List<DiscoveredBleDevice> = emptyList(),
     val connectedSppDevices: List<String> = emptyList(),
     val connectedBleDevices: List<String> = emptyList(),
     val probeSummary: String = "",
@@ -85,7 +94,9 @@ class BluetoothPttController private constructor(private val appContext: Context
     @Volatile private var started = false
     @Volatile private var learning = false
     @Volatile private var ignoreMediaKeysInLearning = false
+    @Volatile private var manualBleScanActive = false
     @Volatile private var sessionActive = false
+    @Volatile private var appTransmitting = false
     @Volatile private var currentBinding: PttKeyBinding = store.load()
 
     @Volatile private var mediaSession: MediaSession? = null
@@ -100,15 +111,21 @@ class BluetoothPttController private constructor(private val appContext: Context
     @Volatile private var lastMediaKeyAtMs = 0L
     @Volatile private var lastDispatchedPttDown: Boolean? = null
     @Volatile private var lastDispatchedPttAtMs = 0L
+    @Volatile private var lastNativeBtPttAtMs = 0L
+    @Volatile private var lastNativeBtPttDown = false
     @Volatile var lastBluetoothMediaPttDownAtMs: Long = 0L
         private set
 
     private val sppSockets = ConcurrentHashMap<String, BluetoothSocket>()
     private val sppDeviceNames = ConcurrentHashMap<String, String>()
+    private val sppConnecting = ConcurrentHashMap.newKeySet<String>()
+    private val sppLastAttemptAtMs = ConcurrentHashMap<String, Long>()
     private val gattClients = ConcurrentHashMap<String, BluetoothGatt>()
     private val gattDeviceNames = ConcurrentHashMap<String, String>()
     private val gattSubscribingAtMs = ConcurrentHashMap<String, Long>()
     private val gattDescriptorQueues = ConcurrentHashMap<String, ArrayDeque<Pair<BluetoothGattCharacteristic, ByteArray>>>()
+    private val gattPendingVerifyEnable = ConcurrentHashMap.newKeySet<String>()
+    private val discoveredBleMap = ConcurrentHashMap<String, DiscoveredBleDevice>()
 
     private data class PendingReleaseRefinement(
         val binding: PttKeyBinding,
@@ -222,24 +239,41 @@ class BluetoothPttController private constructor(private val appContext: Context
         val binding = currentBinding
         if (binding.btDeviceAddress.equals(device.address, ignoreCase = true)) {
             when (binding.btTransport) {
-                BluetoothPttTransport.SPP -> connectSppDevice(device)
+                BluetoothPttTransport.SPP -> connectSppDevice(device, autoConnectAllowed = true)
                 BluetoothPttTransport.BLE_GATT -> connectGattDevice(device, autoConnect = true)
                 else -> Unit
             }
-        } else if (learning) {
+        }
+        if (learning) {
             probeDeviceForLearning(device)
+        } else if (shouldAutoConnectSpp(device)) {
+            // Like SmartPTT's MyBluetoothSPPManager: proactively open SPP on connected Classic BT
+            // speaker-mics even if the user hasn't explicitly learned SPP yet (or previously learned
+            // AVRCP 87/88), so native SPP press/release works reliably during HFP SCO.
+            connectSppDevice(device, autoConnectAllowed = true)
         }
     }
 
     private val bleScanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            if (!learning) return
+            if (!learning && !manualBleScanActive) return
             val device = result.device ?: return
             val addr = device.address ?: return
-            if (gattClients.containsKey(addr)) return
-            val name = safeDeviceName(device)
+            val advName = runCatching { result.scanRecord?.deviceName?.takeIf(String::isNotBlank) }.getOrNull()
+            val name = safeDeviceName(device) ?: advName
             val serviceUuids = result.scanRecord?.serviceUuids.orEmpty().map { it.uuid.toString().lowercase(Locale.ROOT) }
-            if (isLikelyPttBleDevice(name, serviceUuids)) {
+            val likely = isLikelyPttBleDevice(name, serviceUuids)
+            if (!name.isNullOrBlank() || likely) {
+                val entry = DiscoveredBleDevice(
+                    address = addr,
+                    name = name ?: addr,
+                    rssi = result.rssi,
+                    likelyPtt = likely,
+                )
+                discoveredBleMap[addr] = entry
+                publishDiscoveredBleDevices()
+            }
+            if (learning && !gattClients.containsKey(addr) && likely) {
                 Log.i(TAG, "Discovered candidate BLE PTT device: $name ($addr)")
                 connectGattDevice(device, autoConnect = false)
             }
@@ -254,15 +288,19 @@ class BluetoothPttController private constructor(private val appContext: Context
         registerAudioDeviceCallback()
         updateMediaSessionState()
         reconnectSavedBinding()
+        autoConnectConnectedClassicSpp()
     }
 
     fun stop() {
         started = false
         learning = false
         ignoreMediaKeysInLearning = false
+        manualBleScanActive = false
         sessionActive = false
+        appTransmitting = false
         pendingRefinement = null
         lastDispatchedPttDown = null
+        lastNativeBtPttDown = false
         mainHandler.removeCallbacks(stopBleScanRunnable)
         mainHandler.removeCallbacks(mediaRefreshEarlyRunnable)
         mainHandler.removeCallbacks(mediaRefreshLateRunnable)
@@ -272,6 +310,7 @@ class BluetoothPttController private constructor(private val appContext: Context
         releaseMediaSession()
         closeAllSpp()
         closeAllGatt()
+        discoveredBleMap.clear()
         _status.value = BluetoothPttStatus()
     }
 
@@ -280,7 +319,63 @@ class BluetoothPttController private constructor(private val appContext: Context
         sessionActive = active
         if (active && !started) start()
         updateMediaSessionState(reassertPriority = active && !wasActive)
-        if (active) reconnectSavedBinding()
+        if (active) {
+            reconnectSavedBinding()
+            autoConnectConnectedClassicSpp()
+        }
+    }
+
+    fun setAppTransmitting(transmitting: Boolean) {
+        appTransmitting = transmitting
+        if (!transmitting) {
+            lastDispatchedPttDown = false
+        }
+    }
+
+    fun isNativePttConnected(): Boolean = sppSockets.isNotEmpty() || gattDeviceNames.isNotEmpty()
+
+    @SuppressLint("MissingPermission")
+    fun startBleDeviceScan() {
+        if (!started) start()
+        if (!hasConnectPermission() || !hasScanPermission()) {
+            _status.value = _status.value.copy(missingBluetoothPermission = true)
+            return
+        }
+        val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        if (!adapter.isEnabled) return
+        manualBleScanActive = true
+        discoveredBleMap.clear()
+        publishDiscoveredBleDevices()
+        startBleScanInternal(adapter, durationMs = BLE_MANUAL_SCAN_MS)
+    }
+
+    fun stopBleDeviceScan() {
+        manualBleScanActive = false
+        mainHandler.removeCallbacks(stopBleScanRunnable)
+        stopBleScanInternal()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connectAndBindBleDevice(address: String, deviceName: String?) {
+        if (!started) start()
+        if (!hasConnectPermission()) {
+            _status.value = _status.value.copy(missingBluetoothPermission = true)
+            return
+        }
+        val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        if (!adapter.isEnabled) return
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
+        stopBleDeviceScan()
+        val resolvedName = deviceName?.takeIf(String::isNotBlank) ?: safeDeviceName(device) ?: address
+        val binding = PttKeyBinding(
+            btTransport = BluetoothPttTransport.BLE_GATT,
+            btDeviceAddress = address,
+            btDeviceName = resolvedName,
+        )
+        recordLastEvent("正在连接 BLE 手咪: $resolvedName")
+        persistAndEmit(binding)
+        closeGattDevice(address)
+        connectGattDevice(device, autoConnect = false)
     }
 
     fun refreshMediaSession() {
@@ -297,13 +392,13 @@ class BluetoothPttController private constructor(private val appContext: Context
         }
         updateMediaSessionState()
         if (!learning) {
-            // Close connections not belonging to the saved binding
+            // Keep auto-connected SPP sockets alive for connected Classic BT speaker-mics so
+            // native SPP press/release can override AVRCP 87/88 during HFP SCO.
             val savedAddr = binding.btDeviceAddress
-            sppSockets.keys.filter { !it.equals(savedAddr, ignoreCase = true) || binding.btTransport != BluetoothPttTransport.SPP }
-                .forEach(::closeSppDevice)
             gattClients.keys.filter { !it.equals(savedAddr, ignoreCase = true) || binding.btTransport != BluetoothPttTransport.BLE_GATT }
                 .forEach(::closeGattDevice)
             reconnectSavedBinding()
+            autoConnectConnectedClassicSpp()
         }
     }
 
@@ -434,17 +529,49 @@ class BluetoothPttController private constructor(private val appContext: Context
 
     private fun dispatchMediaPttState(down: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        if (lastDispatchedPttDown == down && now - lastDispatchedPttAtMs < 60L) return
+        // If a native protocol (SPP / BLE / HFP AT) just handled a PTT transition on this headset,
+        // ignore the duplicate AVRCP media key that dual-mode speaker-mics often emit alongside it.
+        if (now - lastNativeBtPttAtMs < NATIVE_PTT_DEDUP_MS) {
+            Log.d(TAG, "Ignoring duplicate AVRCP media key ($down) within native BT PTT window")
+            return
+        }
+        // Anti-stuck-TX fallback for pure AVRCP speaker-mics whose HFP SCO swallows the release key:
+        // if already transmitting via a Bluetooth media key and the press key arrives again after
+        // >= 700ms, toggle transmission OFF so the user never has to touch the phone screen.
+        val effectiveDown = if (down && appTransmitting &&
+            lastBluetoothMediaPttDownAtMs > 0L &&
+            (now - lastBluetoothMediaPttDownAtMs) >= MEDIA_TOGGLE_STOP_GUARD_MS
+        ) {
+            Log.i(TAG, "Media PTT pressed again while already transmitting; toggling TX off")
+            false
+        } else {
+            down
+        }
+        if (lastDispatchedPttDown == effectiveDown && now - lastDispatchedPttAtMs < 60L) return
+        lastDispatchedPttDown = effectiveDown
+        lastDispatchedPttAtMs = now
+        if (effectiveDown) lastBluetoothMediaPttDownAtMs = now
+        dispatchBluetoothPtt(effectiveDown)
+    }
+
+    private fun dispatchNativeBtPttState(down: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        lastNativeBtPttAtMs = now
+        lastNativeBtPttDown = down
+        lastBluetoothMediaPttDownAtMs = 0L
+        if (lastDispatchedPttDown == down && now - lastDispatchedPttAtMs < 40L) return
         lastDispatchedPttDown = down
         lastDispatchedPttAtMs = now
-        if (down) lastBluetoothMediaPttDownAtMs = now
         dispatchBluetoothPtt(down)
     }
 
     private fun inferSplitReleaseKeyCode(downKeyCode: Int): Int? = when (downKeyCode) {
         KeyEvent.KEYCODE_MEDIA_PLAY -> KeyEvent.KEYCODE_MEDIA_PAUSE
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY
         KeyEvent.KEYCODE_MEDIA_NEXT -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyEvent.KEYCODE_MEDIA_NEXT
         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_MEDIA_REWIND
+        KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
         else -> null
     }
 
@@ -517,13 +644,13 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (binding.btTransport == BluetoothPttTransport.HFP_AT) {
             val match = BluetoothPttProtocol.matchPayload(binding, signal.payload)
             if (match != null) {
-                dispatchBluetoothPtt(match)
+                dispatchNativeBtPttState(match)
                 return
             }
         }
         val inferredDown = signal.isDown
         if (BluetoothPttProtocol.isBuiltInHfpPttCommand(signal.command) && inferredDown != null) {
-            dispatchBluetoothPtt(inferredDown)
+            dispatchNativeBtPttState(inferredDown)
         }
     }
 
@@ -598,57 +725,104 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (!adapter.isEnabled) return
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
         when (binding.btTransport) {
-            BluetoothPttTransport.SPP -> connectSppDevice(device)
+            BluetoothPttTransport.SPP -> connectSppDevice(device, autoConnectAllowed = true)
             BluetoothPttTransport.BLE_GATT -> connectGattDevice(device, autoConnect = true)
             else -> Unit
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun connectSppDevice(device: BluetoothDevice) {
+    private fun autoConnectConnectedClassicSpp() {
+        if (!started || !hasConnectPermission()) return
+        val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        if (!adapter.isEnabled) return
+        val bonded = runCatching { adapter.bondedDevices.orEmpty() }.getOrDefault(emptySet())
+        val connectedCandidates = bonded
+            .filter { isClassicDeviceConnected(it) && shouldAutoConnectSpp(it) }
+            .sortedByDescending { candidatePriority(it) }
+            .take(MAX_LEARNING_SPP_PROBES)
+        connectedCandidates.forEach { device ->
+            connectSppDevice(device, autoConnectAllowed = true)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun isClassicDeviceConnected(device: BluetoothDevice): Boolean {
+        return runCatching {
+            val method = BluetoothDevice::class.java.getMethod("isConnected")
+            (method.invoke(device) as? Boolean) == true
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun shouldAutoConnectSpp(device: BluetoothDevice): Boolean {
+        val name = safeDeviceName(device).orEmpty()
+        // SmartPTT explicitly excludes "NJX A8" from SPP auto-connect
+        if (name.equals("NJX A8", ignoreCase = true)) return false
+        val type = runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
+        if (type == BluetoothDevice.DEVICE_TYPE_LE) return false
+        return shouldProbeSpp(device)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connectSppDevice(device: BluetoothDevice, autoConnectAllowed: Boolean = false) {
         if (!hasConnectPermission()) return
         val address = device.address ?: return
         if (sppSockets.containsKey(address)) return
+        val now = SystemClock.elapsedRealtime()
+        val lastAttempt = sppLastAttemptAtMs[address] ?: 0L
+        if (!learning && now - lastAttempt < SPP_RETRY_COOLDOWN_MS) return
+        if (!sppConnecting.add(address)) return
         val name = safeDeviceName(device) ?: address
         ioExecutor.execute {
-            if (!started) return@execute
-            if (!learning && (currentBinding.btTransport != BluetoothPttTransport.SPP ||
-                    !currentBinding.btDeviceAddress.equals(address, ignoreCase = true))
-            ) return@execute
-
-            val uuidsToTry = buildSppUuidsToTry(device)
-            var connectedSocket: BluetoothSocket? = null
-            for (uuid in uuidsToTry) {
-                connectedSocket = tryOpenRfcommSocket(device, uuid, insecure = true)
-                    ?: tryOpenRfcommSocket(device, uuid, insecure = false)
-                if (connectedSocket != null) break
-            }
-            val socket = connectedSocket ?: return@execute
-            val existing = sppSockets.putIfAbsent(address, socket)
-            if (existing != null) {
-                runCatching { socket.close() }
-                return@execute
-            }
-            sppDeviceNames[address] = name
-            refreshConnectedLists()
-            Log.i(TAG, "SPP connected to $name ($address)")
-
-            val buffer = ByteArray(256)
             try {
-                val input = socket.inputStream
-                while (started && sppSockets[address] === socket) {
-                    val count = input.read(buffer)
-                    if (count <= 0) break
-                    val chunk = buffer.copyOf(count)
-                    val frames = BluetoothPttProtocol.parseSppChunk(chunk)
-                    for (frame in frames) {
-                        handleSppFrame(address, name, frame)
-                    }
+                if (!started) return@execute
+                val isSavedSpp = currentBinding.btTransport == BluetoothPttTransport.SPP &&
+                    currentBinding.btDeviceAddress.equals(address, ignoreCase = true)
+                if (!learning && !isSavedSpp && !autoConnectAllowed) return@execute
+                sppLastAttemptAtMs[address] = SystemClock.elapsedRealtime()
+
+                val uuidsToTry = buildSppUuidsToTry(device)
+                var connectedSocket: BluetoothSocket? = null
+                for (uuid in uuidsToTry) {
+                    // SmartPTT connects standard SPP via secure RFCOMM first; insecure RFCOMM
+                    // hangs or fails on several Chinese PoC speaker-mic chips before falling back.
+                    connectedSocket = tryOpenRfcommSocket(device, uuid, insecure = false)
+                        ?: tryOpenRfcommSocket(device, uuid, insecure = true)
+                    if (connectedSocket != null) break
                 }
-            } catch (e: IOException) {
-                Log.d(TAG, "SPP stream closed for $name ($address): ${e.message}")
+                val socket = connectedSocket ?: return@execute
+                val existing = sppSockets.putIfAbsent(address, socket)
+                if (existing != null) {
+                    runCatching { socket.close() }
+                    return@execute
+                }
+                sppDeviceNames[address] = name
+                refreshConnectedLists()
+                Log.i(TAG, "SPP connected to $name ($address)")
+
+                val buffer = ByteArray(1024)
+                try {
+                    val input = socket.inputStream
+                    while (started && sppSockets[address] === socket) {
+                        val count = input.read(buffer)
+                        if (count <= 0) break
+                        val chunk = buffer.copyOf(count)
+                        val frames = BluetoothPttProtocol.parseSppChunk(chunk)
+                        for (frame in frames) {
+                            handleSppFrame(address, name, frame)
+                        }
+                    }
+                } catch (e: IOException) {
+                    Log.d(TAG, "SPP stream closed for $name ($address): ${e.message}")
+                } finally {
+                    if (lastNativeBtPttDown) {
+                        dispatchNativeBtPttState(false)
+                    }
+                    closeSppDevice(address)
+                }
             } finally {
-                closeSppDevice(address)
+                sppConnecting.remove(address)
             }
         }
     }
@@ -704,13 +878,21 @@ class BluetoothPttController private constructor(private val appContext: Context
         }
 
         val binding = currentBinding
-        if (binding.btTransport == BluetoothPttTransport.SPP &&
+        val matched = if (binding.btTransport == BluetoothPttTransport.SPP &&
             (binding.btDeviceAddress.isNullOrBlank() || binding.btDeviceAddress.equals(address, ignoreCase = true))
         ) {
-            val matched = BluetoothPttProtocol.matchPayload(binding, frame)
+            BluetoothPttProtocol.matchPayload(binding, frame)
                 ?: BluetoothPttProtocol.inferSppPressState(frame)
-            if (matched != null) {
-                dispatchBluetoothPtt(matched)
+        } else {
+            // Auto-connected SPP: handle standard PoC SPP commands (C:BRGIN*/C:END*, +PTT=P/R, AT+P=P/AT+R=R)
+            // directly so HFP speaker-mics never get stuck on AVRCP 87/88.
+            BluetoothPttProtocol.inferSppPressState(frame)
+        }
+        if (matched != null) {
+            if (matched && deviceName.equals("YY-BT-01P", ignoreCase = true)) {
+                mainHandler.postDelayed({ dispatchNativeBtPttState(true) }, 300L)
+            } else {
+                dispatchNativeBtPttState(matched)
             }
         }
     }
@@ -731,46 +913,63 @@ class BluetoothPttController private constructor(private val appContext: Context
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     Log.d(TAG, "BLE GATT disconnected from $name ($address) status=$status")
                     gattDescriptorQueues.remove(address)
-                    if (!autoConnect || !started ||
-                        (currentBinding.btTransport != BluetoothPttTransport.BLE_GATT ||
-                            !currentBinding.btDeviceAddress.equals(address, ignoreCase = true))
-                    ) {
+                    gattPendingVerifyEnable.remove(address)
+                    if (lastNativeBtPttDown) {
+                        dispatchNativeBtPttState(false)
+                    }
+                    val isSavedBle = currentBinding.btTransport == BluetoothPttTransport.BLE_GATT &&
+                        currentBinding.btDeviceAddress.equals(address, ignoreCase = true)
+                    if (!started || (!autoConnect && !isSavedBle)) {
                         closeGattDevice(address)
                     } else {
                         gattDeviceNames.remove(address)
                         refreshConnectedLists()
+                        // SmartPTT reconnects saved BLE PTT fobs/speaker-mics automatically
+                        if (isSavedBle && !autoConnect) {
+                            closeGattDevice(address)
+                            mainHandler.postDelayed({
+                                if (started && currentBinding.btTransport == BluetoothPttTransport.BLE_GATT &&
+                                    currentBinding.btDeviceAddress.equals(address, ignoreCase = true)
+                                ) {
+                                    connectGattDevice(device, autoConnect = true)
+                                }
+                            }, 1_500L)
+                        }
                     }
                 }
             }
 
             override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS) return
-                val targetCharUuid = if (!learning && currentBinding.btTransport == BluetoothPttTransport.BLE_GATT) {
-                    currentBinding.btCharacteristicUuid?.lowercase(Locale.ROOT)
-                } else {
-                    null
+                // SmartPTT PTT-Z handshake: service 00004100 requires writing a 10-byte MAC-derived
+                // verify token to characteristic 00004103 before enabling notifications on 00004102.
+                val pttZService = gatt.services.orEmpty().firstOrNull {
+                    it.uuid.toString().equals(BluetoothPttProtocol.PTT_Z_SERVICE_UUID, ignoreCase = true)
                 }
-                val queue = ArrayDeque<Pair<BluetoothGattCharacteristic, ByteArray>>()
-                for (service in gatt.services.orEmpty()) {
-                    for (char in service.characteristics.orEmpty()) {
-                        val uuid = char.uuid.toString().lowercase(Locale.ROOT)
-                        if (targetCharUuid != null && uuid != targetCharUuid) continue
-                        if (targetCharUuid == null && BluetoothPttProtocol.isIgnoredBleCharacteristic(uuid)) continue
-                        val props = char.properties
-                        val canNotify = (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
-                        val canIndicate = (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
-                        if (!canNotify && !canIndicate) continue
-                        val cccd = char.getDescriptor(CCCD_UUID) ?: continue
-                        val value = if (canNotify) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                        else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-                        runCatching { gatt.setCharacteristicNotification(char, true) }
-                        queue.add(char to value)
+                val verifyChar = pttZService?.characteristics.orEmpty().firstOrNull {
+                    it.uuid.toString().equals(BluetoothPttProtocol.PTT_Z_VERIFY_CHAR_UUID, ignoreCase = true)
+                }
+                if (verifyChar != null) {
+                    val verifyPayload = BluetoothPttProtocol.buildPttZVerifyPayload(address)
+                    if (verifyPayload != null) {
+                        Log.i(TAG, "Writing PTT-Z BLE verification handshake to $name ($address)")
+                        gattPendingVerifyEnable.add(address)
+                        val wrote = writeGattCharacteristic(gatt, verifyChar, verifyPayload)
+                        if (wrote) return
+                        gattPendingVerifyEnable.remove(address)
                     }
                 }
-                if (queue.isNotEmpty()) {
-                    gattSubscribingAtMs[address] = System.currentTimeMillis()
-                    gattDescriptorQueues[address] = queue
-                    writeNextDescriptor(gatt, address)
+                subscribeBleNotifications(gatt, address)
+            }
+
+            override fun onCharacteristicWrite(
+                gatt: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                status: Int,
+            ) {
+                if (gattPendingVerifyEnable.remove(address)) {
+                    Log.i(TAG, "PTT-Z verify write completed (status=$status) for $name ($address); enabling notifications")
+                    subscribeBleNotifications(gatt, address)
                 }
             }
 
@@ -803,6 +1002,62 @@ class BluetoothPttController private constructor(private val appContext: Context
             if (gatt != null) {
                 gattClients[address] = gatt
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun writeGattCharacteristic(
+        gatt: BluetoothGatt,
+        characteristic: BluetoothGattCharacteristic,
+        payload: ByteArray,
+    ): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(
+                characteristic,
+                payload,
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT,
+            ) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            characteristic.value = payload
+            @Suppress("DEPRECATION")
+            gatt.writeCharacteristic(characteristic)
+        }
+    }.getOrDefault(false)
+
+    @SuppressLint("MissingPermission")
+    private fun subscribeBleNotifications(gatt: BluetoothGatt, address: String) {
+        val targetCharUuid = if (!learning && currentBinding.btTransport == BluetoothPttTransport.BLE_GATT) {
+            currentBinding.btCharacteristicUuid?.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT)
+        } else {
+            null
+        }
+        val allChars = gatt.services.orEmpty().flatMap { it.characteristics.orEmpty() }
+        // Prefer exact saved characteristic, then SmartPTT's 6 known PoC BLE PTT characteristics,
+        // and only fall back to all non-ignored notify/indicate characteristics if none matched.
+        val preferredChars = when {
+            targetCharUuid != null -> allChars.filter { it.uuid.toString().equals(targetCharUuid, ignoreCase = true) }
+            else -> {
+                val known = allChars.filter { BluetoothPttProtocol.isKnownBlePttCharacteristic(it.uuid.toString()) }
+                if (known.isNotEmpty()) known else allChars.filterNot { BluetoothPttProtocol.isIgnoredBleCharacteristic(it.uuid.toString()) }
+            }
+        }
+        val queue = ArrayDeque<Pair<BluetoothGattCharacteristic, ByteArray>>()
+        for (char in preferredChars) {
+            val props = char.properties
+            val canNotify = (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+            val canIndicate = (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+            if (!canNotify && !canIndicate) continue
+            val cccd = char.getDescriptor(CCCD_UUID) ?: continue
+            val value = if (canNotify) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            runCatching { gatt.setCharacteristicNotification(char, true) }
+            queue.add(char to value)
+        }
+        if (queue.isNotEmpty()) {
+            gattSubscribingAtMs[address] = System.currentTimeMillis()
+            gattDescriptorQueues[address] = queue
+            writeNextDescriptor(gatt, address)
         }
     }
 
@@ -865,11 +1120,16 @@ class BluetoothPttController private constructor(private val appContext: Context
         val binding = currentBinding
         if (binding.btTransport == BluetoothPttTransport.BLE_GATT &&
             binding.btDeviceAddress.equals(address, ignoreCase = true) &&
-            binding.btCharacteristicUuid.equals(charUuid, ignoreCase = true)
+            (binding.btCharacteristicUuid.isNullOrBlank() || binding.btCharacteristicUuid.equals(charUuid, ignoreCase = true))
         ) {
             val matched = BluetoothPttProtocol.matchPayload(binding, hex)
+                ?: BluetoothPttProtocol.inferBlePressState(deviceName, bytes)
             if (matched != null) {
-                dispatchBluetoothPtt(matched)
+                dispatchNativeBtPttState(matched)
+            }
+        } else if (BluetoothPttProtocol.isKnownBlePttCharacteristic(charUuid)) {
+            BluetoothPttProtocol.inferBlePressState(deviceName, bytes)?.let { inferred ->
+                dispatchNativeBtPttState(inferred)
             }
         }
     }
@@ -1086,7 +1346,7 @@ class BluetoothPttController private constructor(private val appContext: Context
     }
 
     @SuppressLint("MissingPermission")
-    private fun startBleScanInternal(adapter: BluetoothAdapter) {
+    private fun startBleScanInternal(adapter: BluetoothAdapter, durationMs: Long = BLE_LEARNING_SCAN_MS) {
         if (bleScanning || !hasScanPermission()) return
         val scanner = runCatching { adapter.bluetoothLeScanner }.getOrNull() ?: return
         val settings = ScanSettings.Builder()
@@ -1098,18 +1358,30 @@ class BluetoothPttController private constructor(private val appContext: Context
         }.getOrDefault(false)
         if (ok) {
             bleScanning = true
+            _status.value = _status.value.copy(bleScanning = true)
             mainHandler.removeCallbacks(stopBleScanRunnable)
-            mainHandler.postDelayed(stopBleScanRunnable, BLE_LEARNING_SCAN_MS)
+            mainHandler.postDelayed(stopBleScanRunnable, durationMs)
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun stopBleScanInternal() {
-        if (!bleScanning) return
+        val wasScanning = bleScanning
         bleScanning = false
-        if (!hasScanPermission()) return
+        manualBleScanActive = false
+        if (wasScanning) {
+            _status.value = _status.value.copy(bleScanning = false)
+        }
+        if (!wasScanning || !hasScanPermission()) return
         val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         runCatching { adapter.bluetoothLeScanner?.stopScan(bleScanCallback) }
+    }
+
+    private fun publishDiscoveredBleDevices() {
+        val sorted = discoveredBleMap.values
+            .sortedWith(compareByDescending<DiscoveredBleDevice> { it.likelyPtt }.thenByDescending { it.rssi })
+            .take(20)
+        _status.value = _status.value.copy(discoveredBleDevices = sorted)
     }
 
     private fun registerBluetoothReceiver() {
@@ -1173,6 +1445,7 @@ class BluetoothPttController private constructor(private val appContext: Context
         gattDeviceNames.remove(address)
         gattSubscribingAtMs.remove(address)
         gattDescriptorQueues.remove(address)
+        gattPendingVerifyEnable.remove(address)
         if (gatt != null) {
             runCatching {
                 gatt.disconnect()
@@ -1254,8 +1527,11 @@ class BluetoothPttController private constructor(private val appContext: Context
         val lowerName = name.orEmpty().lowercase(Locale.ROOT)
         if (PTT_DEVICE_KEYWORDS.any { lowerName.contains(it) }) return true
         return serviceUuids.any { uuid ->
-            uuid.startsWith("0000ffe0") ||
+            BluetoothPttProtocol.isKnownBlePttService(uuid) ||
+                uuid.startsWith("00004100") ||
+                uuid.startsWith("0000ffe0") ||
                 uuid.startsWith("0000fff0") ||
+                uuid.startsWith("0000ff01") ||
                 uuid.startsWith("00001812") ||
                 uuid.startsWith("6e400001")
         }
@@ -1297,10 +1573,14 @@ class BluetoothPttController private constructor(private val appContext: Context
         private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
         private const val BLE_LEARNING_SCAN_MS = 12_000L
+        private const val BLE_MANUAL_SCAN_MS = 25_000L
         private const val RELEASE_REFINEMENT_WINDOW_MS = 3_500L
         private const val BT_RECONNECT_REFRESH_EARLY_MS = 350L
         private const val BT_RECONNECT_REFRESH_LATE_MS = 1_500L
         private const val SILENT_KICK_THROTTLE_MS = 1_000L
+        private const val SPP_RETRY_COOLDOWN_MS = 15_000L
+        private const val NATIVE_PTT_DEDUP_MS = 600L
+        private const val MEDIA_TOGGLE_STOP_GUARD_MS = 700L
         private const val MEDIA_BUTTON_REQUEST_CODE = 99
         private const val MAX_LEARNING_SPP_PROBES = 4
         private const val MAX_LEARNING_GATT_PROBES = 4
@@ -1350,6 +1630,7 @@ class BluetoothPttController private constructor(private val appContext: Context
             "hytera", "sm27", "sm25", "poa47", "poa121", "ehw",
             "ptt", "rsm", "mic", "b01", "b02", "inrico", "hys",
             "zello", "poc", "aina", "pryme", "klein", "dellking",
+            "elet-ptt", "btctr", "ptt-z", "yy-bt", "njx", "airtws",
         )
 
         @Volatile private var instance: BluetoothPttController? = null

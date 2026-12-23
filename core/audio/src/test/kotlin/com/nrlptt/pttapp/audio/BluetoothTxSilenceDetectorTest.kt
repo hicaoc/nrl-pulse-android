@@ -71,4 +71,29 @@ class BluetoothTxSilenceDetectorTest {
         }
         assertTrue(released)
     }
+
+    @Test fun releasesAfterSpeechEvenWithElevatedSteadyHfpAgcNoise() {
+        val detector = BluetoothTxSilenceDetector(startedAtMs = 0L, silenceHoldMs = 1_500L)
+        var t = 0L
+        // User speaks at 0.20 RMS for 1.0s
+        repeat(50) { t += 20L; assertFalse(detector.onLevel(0.20f, t)) }
+        // User stops speaking, but HFP mic/AGC leaves steady elevated noise at 0.045 (> 0.022 min threshold)
+        var released = false
+        repeat(150) { // up to 3.0s after speech
+            t += 20L
+            if (detector.onLevel(0.045f, t)) released = true
+        }
+        assertTrue("Should adapt to elevated steady HFP noise and release", released)
+    }
+
+    @Test fun releasesOnElevatedSteadyHfpNoiseWithoutSpeech() {
+        val detector = BluetoothTxSilenceDetector(startedAtMs = 0L, silenceHoldMs = 1_500L, noSpeechTimeoutMs = 3_500L)
+        var t = 0L
+        var released = false
+        repeat(200) { // up to 4.0s
+            t += 20L
+            if (detector.onLevel(0.040f, t)) released = true
+        }
+        assertTrue("Should not stay pinned for 60s on steady 0.040 HFP noise", released)
+    }
 }

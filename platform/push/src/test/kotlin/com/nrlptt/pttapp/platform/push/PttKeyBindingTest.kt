@@ -139,4 +139,46 @@ class PttKeyBindingTest {
         assertFalse(mediaBinding.matchesKey(85))
         assertEquals("蓝牙媒体键 (键值 87/88) · Hytera RSM", mediaBinding.bluetoothSummary())
     }
+
+    @Test fun smartPttSppNulTerminatedAndAtDialectsAreDecoded() {
+        assertEquals(listOf("C:BRGIN*"), BluetoothPttProtocol.parseSppChunk("C:BRGIN*\u0000".toByteArray()))
+        assertEquals(listOf("C:END*"), BluetoothPttProtocol.parseSppChunk("C:END*\u0000".toByteArray()))
+        assertEquals(true, BluetoothPttProtocol.inferSppPressState("C:BRGIN*"))
+        assertEquals(false, BluetoothPttProtocol.inferSppPressState("C:END*"))
+        assertEquals("C:END*", BluetoothPttProtocol.inferReleasePayload("C:BRGIN*"))
+
+        assertEquals(true, BluetoothPttProtocol.inferSppPressState("AT+P=P"))
+        assertEquals(false, BluetoothPttProtocol.inferSppPressState("AT+R=R"))
+        assertEquals("AT+R=R", BluetoothPttProtocol.inferReleasePayload("AT+P=P"))
+    }
+
+    @Test fun smartPttHfpXeventSingleArgPttDownUpAreDecoded() {
+        val down = BluetoothPttProtocol.parseHfpVendorEvent("+XEVENT", listOf("PTT_DOWN"))
+        assertNotNull(down)
+        assertEquals(true, down?.isDown)
+        assertEquals("+XEVENT=PTT_DOWN", down?.payload)
+        assertEquals("+XEVENT=PTT_UP", BluetoothPttProtocol.inferReleasePayload(down!!.payload))
+
+        val up = BluetoothPttProtocol.parseHfpVendorEvent("+XEVENT", listOf("PTT_UP"))
+        assertEquals(false, up?.isDown)
+    }
+
+    @Test fun smartPttBlePttZVerifyAndVendorPayloadsAreDecoded() {
+        // MAC: 12:34:56:78:9A:BC
+        // Expected: 23 02 67 01 22 03, (0x12|0x23)=0x33, (0x34&0x67)=0x24, (0x56^0x22)=0x74, (0x78+0x9A+0xBC)&0xFF=0xCE
+        val verify = BluetoothPttProtocol.buildPttZVerifyPayload("12:34:56:78:9A:BC")
+        assertNotNull(verify)
+        assertEquals("230267012203332474CE", BluetoothPttProtocol.encodeHex(verify!!))
+
+        assertTrue(BluetoothPttProtocol.isKnownBlePttService("00004100-0000-1000-8000-00805f9b34fb"))
+        assertTrue(BluetoothPttProtocol.isKnownBlePttCharacteristic("00004102-0000-1000-8000-00805f9b34fb"))
+        assertTrue(BluetoothPttProtocol.isKnownBlePttCharacteristic("14c56166-6888-4089-b0ce-269d098fe528"))
+
+        assertEquals(true, BluetoothPttProtocol.inferBlePressState("ELET-PTT-01", "ELET1".toByteArray()))
+        assertEquals(false, BluetoothPttProtocol.inferBlePressState("ELET-PTT-01", "ELET2".toByteArray()))
+        assertEquals(true, BluetoothPttProtocol.inferBlePressState("BTctr_01", byteArrayOf(0x00, 0x00, 0x01)))
+        assertEquals(false, BluetoothPttProtocol.inferBlePressState("BTctr_01", byteArrayOf(0x00, 0x00, 0x00)))
+        assertEquals(true, BluetoothPttProtocol.inferBlePressState("PTT-Z", byteArrayOf(0x01)))
+        assertEquals(false, BluetoothPttProtocol.inferBlePressState("PTT-Z", byteArrayOf(0x00)))
+    }
 }

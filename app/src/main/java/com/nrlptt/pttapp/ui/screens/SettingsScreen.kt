@@ -558,6 +558,17 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         Text(btDesc, color = NrlSecondary, fontSize = 11.sp)
                     }
                 }
+                val connectedNative = buildList {
+                    btPttStatus.connectedSppDevices.forEach { add("SPP: $it") }
+                    btPttStatus.connectedBleDevices.forEach { add("BLE: $it") }
+                }
+                if (connectedNative.isNotEmpty()) {
+                    Text(
+                        "已连上蓝牙原生通道（HFP 下支持精准松手）：${connectedNative.joinToString("、")}",
+                        color = NrlGreen,
+                        fontSize = 11.sp,
+                    )
+                }
                 if (btPttStatus.lastEventSummary.isNotBlank()) {
                     Text(
                         "最近蓝牙信号：${btPttStatus.lastEventSummary}",
@@ -595,13 +606,84 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 )
             }
         }
+        val blePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            if (grants.values.all { it }) {
+                bluetoothPtt.startBleDeviceScan()
+            }
+        }
+        SettingsSection("BLE 低功耗蓝牙手咪 / PTT 按键直连") {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "兼容 PTT-Z、ELET-PTT、BTctr、海能达 POA47 及各类 BLE 无线手咪/指环按键；直连 BLE 通道不受 HFP 通话模式干扰，松手即停。",
+                    color = NrlSecondary,
+                    fontSize = 11.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (btPttStatus.bleScanning) {
+                                bluetoothPtt.stopBleDeviceScan()
+                            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                blePermLauncher.launch(
+                                    arrayOf(
+                                        android.Manifest.permission.BLUETOOTH_CONNECT,
+                                        android.Manifest.permission.BLUETOOTH_SCAN,
+                                    ),
+                                )
+                            } else {
+                                bluetoothPtt.startBleDeviceScan()
+                            }
+                        },
+                    ) {
+                        Text(if (btPttStatus.bleScanning) "停止扫描 BLE" else "扫描并选择 BLE 手咪")
+                    }
+                }
+                if (btPttStatus.bleScanning) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                if (btPttStatus.discoveredBleDevices.isNotEmpty()) {
+                    btPttStatus.discoveredBleDevices.forEach { dev ->
+                        val isBoundDev = state.pttKeyBinding.btDeviceAddress.equals(dev.address, ignoreCase = true)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { bluetoothPtt.connectAndBindBleDevice(dev.address, dev.name) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (dev.likelyPtt) "${dev.name}（推荐）" else dev.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (dev.likelyPtt || isBoundDev) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isBoundDev) NrlGreen else Color.Unspecified,
+                                )
+                                Text(
+                                    text = "${dev.address}  ·  ${dev.rssi} dBm",
+                                    color = NrlSecondary,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Text(
+                                text = if (isBoundDev) "已绑定" else "连接",
+                                color = if (isBoundDev) NrlGreen else NrlBlue,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         SettingsSection("蓝牙 HFP 发射自动松开") {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("讲话结束静音自动松开 PTT", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "仅在蓝牙媒体键（如海能达 87/88）+ HFP 模式下生效：说完停顿指定时长后自动结束发射，避免硬件屏蔽松开键导致卡发。",
+                            "仅在纯蓝牙媒体键（如 87/88）+ HFP 模式下作为兜底生效（也支持再次按手咪 PTT 停发）；走 SPP / BLE / HFP AT 通道时由手咪松开信号直接精准控制。",
                             color = NrlSecondary,
                             fontSize = 11.sp,
                         )
