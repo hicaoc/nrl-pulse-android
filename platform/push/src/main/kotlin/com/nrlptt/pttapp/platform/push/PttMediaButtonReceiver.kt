@@ -67,12 +67,16 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
             event.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE &&
             event.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY &&
             event.keyCode != KeyEvent.KEYCODE_MEDIA_PAUSE &&
+            event.keyCode != KeyEvent.KEYCODE_MEDIA_NEXT &&
+            event.keyCode != KeyEvent.KEYCODE_MEDIA_PREVIOUS &&
             event.keyCode != PttKeyBinding.HYTERA_P60_KEY_CODE &&
             !binding.matchesKey(event.keyCode)
         ) return
         val down = when {
             event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && event.action == KeyEvent.ACTION_DOWN -> true
             event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && event.action == KeyEvent.ACTION_DOWN -> false
+            event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT && event.action == KeyEvent.ACTION_DOWN -> true
+            event.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS && event.action == KeyEvent.ACTION_DOWN -> false
             event.action == KeyEvent.ACTION_DOWN -> true
             event.action == KeyEvent.ACTION_UP -> false
             else -> return

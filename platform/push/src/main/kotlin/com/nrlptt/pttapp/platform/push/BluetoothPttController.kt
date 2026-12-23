@@ -2,6 +2,8 @@ package com.nrlptt.pttapp.platform.push
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
@@ -21,13 +23,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
@@ -79,8 +87,16 @@ class BluetoothPttController private constructor(private val appContext: Context
 
     @Volatile private var mediaSession: MediaSession? = null
     private var receiverRegistered = false
+    private var audioDeviceCallbackRegistered = false
     @Volatile private var bleScanning = false
     private val stopBleScanRunnable = Runnable { stopBleScanInternal() }
+    private val mediaRefreshEarlyRunnable = Runnable { refreshMediaSessionInternal(reassertPriority = true) }
+    private val mediaRefreshLateRunnable = Runnable { refreshMediaSessionInternal(reassertPriority = true) }
+    @Volatile private var lastAudioKickAtMs = 0L
+    @Volatile private var lastMediaKeyCode = KeyEvent.KEYCODE_UNKNOWN
+    @Volatile private var lastMediaKeyAtMs = 0L
+    @Volatile private var lastDispatchedPttDown: Boolean? = null
+    @Volatile private var lastDispatchedPttAtMs = 0L
 
     private val sppSockets = ConcurrentHashMap<String, BluetoothSocket>()
     private val sppDeviceNames = ConcurrentHashMap<String, String>()
@@ -102,21 +118,31 @@ class BluetoothPttController private constructor(private val appContext: Context
         }
 
         override fun onPlay() {
-            if (learning) {
-                captureMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE)
-            } else if (currentBinding.btTransport == BluetoothPttTransport.MEDIA_BUTTON || sessionActive) {
-                recordLastEvent("媒体键: PLAY (按下)")
-                dispatchBluetoothPtt(true)
-            }
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_PLAY, fallbackDown = true)
         }
 
         override fun onPause() {
-            if (learning) {
-                refineMediaReleaseKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
-            } else if (currentBinding.btTransport == BluetoothPttTransport.MEDIA_BUTTON || sessionActive) {
-                recordLastEvent("媒体键: PAUSE (松开)")
-                dispatchBluetoothPtt(false)
-            }
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_PAUSE, fallbackDown = false)
+        }
+
+        override fun onStop() {
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_STOP, fallbackDown = false)
+        }
+
+        override fun onSkipToNext() {
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_NEXT, fallbackDown = true)
+        }
+
+        override fun onSkipToPrevious() {
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_PREVIOUS, fallbackDown = false)
+        }
+
+        override fun onFastForward() {
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, fallbackDown = true)
+        }
+
+        override fun onRewind() {
+            handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_REWIND, fallbackDown = false)
         }
     }
 
@@ -124,32 +150,79 @@ class BluetoothPttController private constructor(private val appContext: Context
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 BluetoothHeadset.ACTION_VENDOR_SPECIFIC_HEADSET_EVENT -> handleHfpVendorIntent(intent)
+                BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+                BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)
+                    val device = extractBluetoothDevice(intent)
+                    if (state == BluetoothProfile.STATE_CONNECTED && started) {
+                        Log.i(TAG, "BT profile connected (${intent.action}) device=${device?.let(::safeDeviceName)}; refreshing MediaSession & bindings")
+                        scheduleMediaSessionReconnectRefresh()
+                        if (device != null) {
+                            handleBluetoothDeviceConnected(device)
+                        }
+                    } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                        lastDispatchedPttDown = null
+                        dispatchBluetoothPtt(false)
+                    }
+                }
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
                     val device = extractBluetoothDevice(intent) ?: return
                     if (started) {
-                        val binding = currentBinding
-                        if (binding.btDeviceAddress.equals(device.address, ignoreCase = true)) {
-                            when (binding.btTransport) {
-                                BluetoothPttTransport.SPP -> connectSppDevice(device)
-                                BluetoothPttTransport.BLE_GATT -> connectGattDevice(device, autoConnect = true)
-                                else -> Unit
-                            }
-                        } else if (learning) {
-                            probeDeviceForLearning(device)
-                        }
+                        scheduleMediaSessionReconnectRefresh()
+                        handleBluetoothDeviceConnected(device)
                     }
                 }
                 BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                     val device = extractBluetoothDevice(intent) ?: return
                     val addr = device.address
                     if (currentBinding.btDeviceAddress.equals(addr, ignoreCase = true) ||
+                        currentBinding.btTransport == BluetoothPttTransport.MEDIA_BUTTON ||
                         sppSockets.containsKey(addr) || gattClients.containsKey(addr)
                     ) {
+                        lastDispatchedPttDown = null
                         dispatchBluetoothPtt(false)
                     }
                     closeSppDevice(addr)
                 }
             }
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            if (!started) return
+            val hasBluetooth = addedDevices.any { isBluetoothAudioDevice(it) }
+            if (hasBluetooth) {
+                Log.i(TAG, "Bluetooth audio device added; scheduling MediaSession refresh")
+                scheduleMediaSessionReconnectRefresh()
+            }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            val hadBluetooth = removedDevices.any { isBluetoothAudioDevice(it) }
+            if (hadBluetooth) {
+                lastDispatchedPttDown = null
+                dispatchBluetoothPtt(false)
+            }
+        }
+    }
+
+    private fun isBluetoothAudioDevice(info: AudioDeviceInfo): Boolean =
+        info.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            info.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (info.type == AudioDeviceInfo.TYPE_BLE_HEADSET || info.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+
+    private fun handleBluetoothDeviceConnected(device: BluetoothDevice) {
+        val binding = currentBinding
+        if (binding.btDeviceAddress.equals(device.address, ignoreCase = true)) {
+            when (binding.btTransport) {
+                BluetoothPttTransport.SPP -> connectSppDevice(device)
+                BluetoothPttTransport.BLE_GATT -> connectGattDevice(device, autoConnect = true)
+                else -> Unit
+            }
+        } else if (learning) {
+            probeDeviceForLearning(device)
         }
     }
 
@@ -173,6 +246,7 @@ class BluetoothPttController private constructor(private val appContext: Context
         started = true
         currentBinding = store.load()
         registerBluetoothReceiver()
+        registerAudioDeviceCallback()
         updateMediaSessionState()
         reconnectSavedBinding()
     }
@@ -182,9 +256,13 @@ class BluetoothPttController private constructor(private val appContext: Context
         learning = false
         sessionActive = false
         pendingRefinement = null
+        lastDispatchedPttDown = null
         mainHandler.removeCallbacks(stopBleScanRunnable)
+        mainHandler.removeCallbacks(mediaRefreshEarlyRunnable)
+        mainHandler.removeCallbacks(mediaRefreshLateRunnable)
         stopBleScanInternal()
         unregisterBluetoothReceiver()
+        unregisterAudioDeviceCallback()
         releaseMediaSession()
         closeAllSpp()
         closeAllGatt()
@@ -192,10 +270,18 @@ class BluetoothPttController private constructor(private val appContext: Context
     }
 
     fun setSessionActive(active: Boolean) {
+        val wasActive = sessionActive
         sessionActive = active
         if (active && !started) start()
-        updateMediaSessionState()
+        updateMediaSessionState(reassertPriority = active && !wasActive)
         if (active) reconnectSavedBinding()
+    }
+
+    fun refreshMediaSession() {
+        if (!started) return
+        if (shouldHoldMediaSession()) {
+            refreshMediaSessionInternal(reassertPriority = true)
+        }
     }
 
     fun onBindingChanged(binding: PttKeyBinding) {
@@ -223,7 +309,7 @@ class BluetoothPttController private constructor(private val appContext: Context
             learning = enabled,
             missingBluetoothPermission = missingPerm,
         )
-        updateMediaSessionState()
+        updateMediaSessionState(reassertPriority = enabled)
         if (enabled) {
             pendingRefinement = null
             startLearningProbes()
@@ -245,13 +331,16 @@ class BluetoothPttController private constructor(private val appContext: Context
         val isUp = event.action == KeyEvent.ACTION_UP
         if (!isDown && !isUp) return false
 
+        val now = SystemClock.elapsedRealtime()
+        if (isDown && event.repeatCount == 0) {
+            lastMediaKeyCode = code
+            lastMediaKeyAtMs = now
+        }
+
         val label = KeyEvent.keyCodeToString(code)
         if (learning) {
             if (isDown && event.repeatCount == 0) {
-                val inferredRelease = when (code) {
-                    KeyEvent.KEYCODE_MEDIA_PLAY -> KeyEvent.KEYCODE_MEDIA_PAUSE
-                    else -> null
-                }
+                val inferredRelease = inferSplitReleaseKeyCode(code)
                 captureMediaKey(code, inferredRelease)
             }
             return true
@@ -269,26 +358,74 @@ class BluetoothPttController private constructor(private val appContext: Context
 
         recordLastEvent("媒体键: $label (${if (isDown) "按下" else "松开"})")
 
-        // Split-key mode (e.g. KEYCODE_MEDIA_PLAY on press, KEYCODE_MEDIA_PAUSE on release)
+        // Split-key mode (e.g. KEYCODE_MEDIA_NEXT 87 on press, KEYCODE_MEDIA_PREVIOUS 88 on release;
+        // or KEYCODE_MEDIA_PLAY 126 on press, KEYCODE_MEDIA_PAUSE 127 on release)
         val splitDownCode = binding.keyCode.takeIf { binding.releaseKeyCode != null }
-            ?: if (code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE) KeyEvent.KEYCODE_MEDIA_PLAY else null
+            ?: when (code) {
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyEvent.KEYCODE_MEDIA_NEXT
+                else -> null
+            }
         val splitUpCode = binding.releaseKeyCode
-            ?: if (code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE) KeyEvent.KEYCODE_MEDIA_PAUSE else null
+            ?: when (code) {
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                else -> null
+            }
 
         if (splitDownCode != null && splitUpCode != null && (code == splitDownCode || code == splitUpCode)) {
             if (isDown && event.repeatCount == 0) {
-                dispatchBluetoothPtt(code == splitDownCode)
+                dispatchMediaPttState(code == splitDownCode)
             }
             return true
         }
 
         // Hold-style media key (ACTION_DOWN -> PTT on, ACTION_UP -> PTT off)
         if (isDown && event.repeatCount == 0) {
-            dispatchBluetoothPtt(true)
+            dispatchMediaPttState(true)
         } else if (isUp) {
-            dispatchBluetoothPtt(false)
+            dispatchMediaPttState(false)
         }
         return true
+    }
+
+    private fun handleTransportControlFallback(keyCode: Int, fallbackDown: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        // If onMediaButtonEvent already processed this key within 80ms, skip duplicate callback
+        if (lastMediaKeyCode == keyCode && now - lastMediaKeyAtMs < 80L) return
+        lastMediaKeyCode = keyCode
+        lastMediaKeyAtMs = now
+
+        if (learning) {
+            captureMediaKey(keyCode, inferSplitReleaseKeyCode(keyCode))
+            return
+        }
+        if (refineMediaReleaseKey(keyCode)) return
+
+        val binding = currentBinding
+        val down = when {
+            binding.releaseKeyCode != null && binding.keyCode == keyCode -> true
+            binding.releaseKeyCode == keyCode -> false
+            binding.btTransport == BluetoothPttTransport.MEDIA_BUTTON || binding.matchesKey(keyCode) || sessionActive -> fallbackDown
+            else -> return
+        }
+        recordLastEvent("媒体控制: ${KeyEvent.keyCodeToString(keyCode)} (${if (down) "按下" else "松开"})")
+        dispatchMediaPttState(down)
+    }
+
+    private fun dispatchMediaPttState(down: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastDispatchedPttDown == down && now - lastDispatchedPttAtMs < 60L) return
+        lastDispatchedPttDown = down
+        lastDispatchedPttAtMs = now
+        dispatchBluetoothPtt(down)
+    }
+
+    private fun inferSplitReleaseKeyCode(downKeyCode: Int): Int? = when (downKeyCode) {
+        KeyEvent.KEYCODE_MEDIA_PLAY -> KeyEvent.KEYCODE_MEDIA_PAUSE
+        KeyEvent.KEYCODE_MEDIA_NEXT -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_MEDIA_REWIND
+        else -> null
     }
 
     private fun captureMediaKey(downKeyCode: Int, releaseKeyCode: Int?) {
@@ -757,45 +894,152 @@ class BluetoothPttController private constructor(private val appContext: Context
         PttKeyBindingBus.bindings.tryEmit(binding)
     }
 
-    private fun updateMediaSessionState() {
-        val needSession = started && (learning || sessionActive || currentBinding.btTransport == BluetoothPttTransport.MEDIA_BUTTON)
+    private fun shouldHoldMediaSession(): Boolean {
+        if (!started) return false
+        val b = currentBinding
+        return learning ||
+            sessionActive ||
+            b.btTransport == BluetoothPttTransport.MEDIA_BUTTON ||
+            (b.keyCode != null && isMediaKeyCode(b.keyCode!!)) ||
+            (b.releaseKeyCode != null && isMediaKeyCode(b.releaseKeyCode!!))
+    }
+
+    private fun updateMediaSessionState(reassertPriority: Boolean = false) {
+        val needSession = shouldHoldMediaSession()
         mainHandler.post {
             if (needSession) {
-                ensureMediaSessionActive()
+                ensureMediaSessionActive(reassertPriority = reassertPriority)
             } else {
                 releaseMediaSession()
             }
         }
     }
 
-    private fun ensureMediaSessionActive() {
+    private fun scheduleMediaSessionReconnectRefresh() {
+        if (!shouldHoldMediaSession()) return
+        mainHandler.removeCallbacks(mediaRefreshEarlyRunnable)
+        mainHandler.removeCallbacks(mediaRefreshLateRunnable)
+        mainHandler.postDelayed(mediaRefreshEarlyRunnable, BT_RECONNECT_REFRESH_EARLY_MS)
+        mainHandler.postDelayed(mediaRefreshLateRunnable, BT_RECONNECT_REFRESH_LATE_MS)
+    }
+
+    private fun refreshMediaSessionInternal(reassertPriority: Boolean) {
+        if (!shouldHoldMediaSession()) return
+        ensureMediaSessionActive(reassertPriority = reassertPriority)
+    }
+
+    private fun ensureMediaSessionActive(reassertPriority: Boolean = false) {
+        val activePlayback = learning || sessionActive
         if (mediaSession == null) {
             val session = runCatching {
                 MediaSession(appContext, "nrl-ptt-bt").apply {
                     @Suppress("DEPRECATION")
                     setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
                     setCallback(mediaCallback, mainHandler)
-                    setPlaybackState(
-                        PlaybackState.Builder()
-                            .setActions(
-                                PlaybackState.ACTION_PLAY or
-                                    PlaybackState.ACTION_PAUSE or
-                                    PlaybackState.ACTION_PLAY_PAUSE or
-                                    PlaybackState.ACTION_STOP,
-                            )
-                            .setState(PlaybackState.STATE_PAUSED, 0L, 0f)
+                    setMetadata(
+                        MediaMetadata.Builder()
+                            .putString(MediaMetadata.METADATA_KEY_TITLE, "NRL PTT")
+                            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Bluetooth PTT")
+                            .putLong(MediaMetadata.METADATA_KEY_DURATION, -1L)
                             .build(),
                     )
+                    val mbIntent = Intent(appContext, PttMediaButtonReceiver::class.java)
+                        .setAction(Intent.ACTION_MEDIA_BUTTON)
+                    val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                    val pi = PendingIntent.getBroadcast(appContext, MEDIA_BUTTON_REQUEST_CODE, mbIntent, piFlags)
+                    @Suppress("DEPRECATION")
+                    setMediaButtonReceiver(pi)
+                    setPlaybackState(buildPlaybackState(active = activePlayback))
                     isActive = true
                 }
             }.onFailure { err ->
                 Log.w(TAG, "Failed to create MediaSession: ${err.message}")
             }.getOrNull()
             mediaSession = session
+            if (session != null) {
+                playSilentMediaSessionKick()
+            }
         } else {
-            runCatching { mediaSession?.isActive = true }
+            runCatching {
+                mediaSession?.apply {
+                    if (reassertPriority) {
+                        isActive = false
+                    }
+                    setPlaybackState(buildPlaybackState(active = activePlayback))
+                    isActive = true
+                }
+            }
+            if (reassertPriority) {
+                playSilentMediaSessionKick()
+            }
         }
         _status.value = _status.value.copy(mediaSessionActive = mediaSession?.isActive == true)
+    }
+
+    private fun buildPlaybackState(active: Boolean): PlaybackState =
+        PlaybackState.Builder()
+            .setActions(
+                PlaybackState.ACTION_PLAY or
+                    PlaybackState.ACTION_PAUSE or
+                    PlaybackState.ACTION_PLAY_PAUSE or
+                    PlaybackState.ACTION_STOP or
+                    PlaybackState.ACTION_SKIP_TO_NEXT or
+                    PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                    PlaybackState.ACTION_FAST_FORWARD or
+                    PlaybackState.ACTION_REWIND,
+            )
+            .setState(
+                if (active) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                if (active) 1.0f else 0.0f,
+                SystemClock.elapsedRealtime(),
+            )
+            .build()
+
+    /**
+     * Plays a 40ms zero-amplitude silent frame on USAGE_MEDIA without taking audio focus.
+     * Android's MediaSessionService only keeps Bluetooth AVRCP media button routing (e.g.
+     * KEYCODE_MEDIA_NEXT 87 / KEYCODE_MEDIA_PREVIOUS 88) attached to a MediaSession after BT
+     * disconnect/reconnect when that app has recent USAGE_MEDIA playback activity.
+     */
+    private fun playSilentMediaSessionKick() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAudioKickAtMs < SILENT_KICK_THROTTLE_MS) return
+        lastAudioKickAtMs = now
+        ioExecutor.execute {
+            val sampleRate = 8_000
+            val silence = ShortArray(320) // 40ms of exact zeros
+            val bufferBytes = silence.size * 2
+            var track: AudioTrack? = null
+            try {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+                val format = AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    track.write(silence, 0, silence.size)
+                    track.play()
+                    Thread.sleep(50L)
+                    track.stop()
+                }
+            } catch (t: Throwable) {
+                Log.d(TAG, "Silent MediaSession kick skipped: ${t.message}")
+            } finally {
+                runCatching { track?.release() }
+            }
+        }
     }
 
     private fun releaseMediaSession() {
@@ -841,6 +1085,8 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (receiverRegistered) return
         val filter = IntentFilter().apply {
             addAction(BluetoothHeadset.ACTION_VENDOR_SPECIFIC_HEADSET_EVENT)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             HFP_COMPANY_IDS.forEach { companyId ->
@@ -859,6 +1105,22 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (!receiverRegistered) return
         receiverRegistered = false
         runCatching { appContext.unregisterReceiver(bluetoothReceiver) }
+    }
+
+    private fun registerAudioDeviceCallback() {
+        if (audioDeviceCallbackRegistered) return
+        val am = appContext.getSystemService(AudioManager::class.java) ?: return
+        runCatching {
+            am.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
+            audioDeviceCallbackRegistered = true
+        }
+    }
+
+    private fun unregisterAudioDeviceCallback() {
+        if (!audioDeviceCallbackRegistered) return
+        audioDeviceCallbackRegistered = false
+        val am = appContext.getSystemService(AudioManager::class.java) ?: return
+        runCatching { am.unregisterAudioDeviceCallback(audioDeviceCallback) }
     }
 
     private fun closeSppDevice(address: String) {
@@ -1005,6 +1267,10 @@ class BluetoothPttController private constructor(private val appContext: Context
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
         private const val BLE_LEARNING_SCAN_MS = 12_000L
         private const val RELEASE_REFINEMENT_WINDOW_MS = 3_500L
+        private const val BT_RECONNECT_REFRESH_EARLY_MS = 350L
+        private const val BT_RECONNECT_REFRESH_LATE_MS = 1_500L
+        private const val SILENT_KICK_THROTTLE_MS = 1_000L
+        private const val MEDIA_BUTTON_REQUEST_CODE = 99
         private const val MAX_LEARNING_SPP_PROBES = 4
         private const val MAX_LEARNING_GATT_PROBES = 4
 
@@ -1029,8 +1295,25 @@ class BluetoothPttController private constructor(private val appContext: Context
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
             PttKeyBinding.HYTERA_P60_KEY_CODE,
         )
+
+        private val ALL_MEDIA_KEY_CODES = setOf(
+            KeyEvent.KEYCODE_HEADSETHOOK,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_VOICE_ASSIST,
+        )
+
+        fun isMediaKeyCode(keyCode: Int): Boolean = keyCode in ALL_MEDIA_KEY_CODES
 
         private val PTT_DEVICE_KEYWORDS = listOf(
             "hytera", "sm27", "sm25", "poa47", "poa121", "ehw",

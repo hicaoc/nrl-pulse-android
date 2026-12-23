@@ -202,7 +202,11 @@ class MainActivity : ComponentActivity() {
         if (state.isLearningPttKey && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             event.keyCode !in setOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_APP_SWITCH)
         ) {
-            viewModel.dispatch(AppAction.CapturePttKey(com.nrlptt.pttapp.model.PttKeyBinding(event.keyCode)))
+            if (BluetoothPttController.isMediaKeyCode(event.keyCode)) {
+                BluetoothPttController.getInstance(this).handleMediaKeyEvent(event)
+            } else {
+                viewModel.dispatch(AppAction.CapturePttKey(com.nrlptt.pttapp.model.PttKeyBinding(event.keyCode)))
+            }
             return true
         }
         if (state.pttKeyBinding.matchesKey(event.keyCode)) {

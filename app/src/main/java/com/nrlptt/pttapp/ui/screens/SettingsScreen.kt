@@ -148,7 +148,7 @@ fun SettingsScreen(
             )
             SettingsRow(
                 Icons.Rounded.Radio, NrlOrange, stringResource(R.string.learn_ptt_key),
-                when {
+                state.pttKeyBinding.bluetoothSummary() ?: when {
                     state.pttKeyBinding.keyCode != null -> stringResource(R.string.bound_keycode, state.pttKeyBinding.keyCode ?: 0)
                     state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
                     else -> stringResource(R.string.no_ptt_binding)

@@ -125,4 +125,18 @@ class PttKeyBindingTest {
         assertEquals(false, BluetoothPttProtocol.matchPayload(bleBinding, "00"))
         assertTrue(bleBinding.bluetoothSummary()!!.contains("FFE1"))
     }
+
+    @Test fun hyteraMediaNextPreviousSplitBindingMatchesBothKeyCodes() {
+        val mediaBinding = PttKeyBinding(
+            keyCode = 87,
+            releaseKeyCode = 88,
+            btTransport = BluetoothPttTransport.MEDIA_BUTTON,
+            btDeviceName = "Hytera RSM",
+        )
+        assertTrue(mediaBinding.isBound)
+        assertTrue(mediaBinding.matchesKey(87))
+        assertTrue(mediaBinding.matchesKey(88))
+        assertFalse(mediaBinding.matchesKey(85))
+        assertEquals("蓝牙媒体键 (键值 87/88) · Hytera RSM", mediaBinding.bluetoothSummary())
+    }
 }

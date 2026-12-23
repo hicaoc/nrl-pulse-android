@@ -4540,6 +4540,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (isShutdown) return
         isAppInBackground = false
         hyteraPdc.setAppForeground(true)
+        bluetoothPtt.refreshMediaSession()
         backgroundCoordinator.foreground()
         idleRelease?.cancel()
         backgroundKeepAlive?.close()
