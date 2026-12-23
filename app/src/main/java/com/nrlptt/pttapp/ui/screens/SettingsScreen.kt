@@ -79,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.nrlptt.pttapp.platform.push.BluetoothPttController
 import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -476,6 +477,8 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
     val context = LocalContext.current
     val hyteraPdc = remember(context) { HyteraPdcController.getInstance(context) }
     val pdcStatus by hyteraPdc.status.collectAsState()
+    val bluetoothPtt = remember(context) { BluetoothPttController.getInstance(context) }
+    val btPttStatus by bluetoothPtt.status.collectAsState()
     var showManual by remember { mutableStateOf(false) }
     var manualCode by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -510,10 +513,40 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 TextButton(onClick = { dispatch(if (state.isLearningPttKey) AppAction.CancelPttKeyLearning else AppAction.StartPttKeyLearning) }, modifier = Modifier.testTag("learn-ptt-key")) {
                     Text(stringResource(if (state.isLearningPttKey) R.string.cancel_learning else R.string.learn_ptt_key))
                 }
-                if (state.isLearningPttKey) Text(stringResource(R.string.learning_ptt_hint), color = NrlOrange)
+                if (state.isLearningPttKey) {
+                    Text(
+                        "请按下机身或蓝牙手咪 PTT 按键（同时监听按键/广播、蓝牙媒体键、HFP AT、串口 SPP 与 BLE 低功耗手咪）",
+                        color = NrlOrange,
+                        fontSize = 12.sp,
+                    )
+                    if (btPttStatus.missingBluetoothPermission) {
+                        Text(
+                            "未授予“附近设备”蓝牙权限，无法监听蓝牙串口 SPP / BLE 手咪，请允许蓝牙权限后重试。",
+                            color = NrlRed,
+                            fontSize = 11.sp,
+                        )
+                    } else {
+                        val btDevices = (btPttStatus.connectedSppDevices + btPttStatus.connectedBleDevices).distinct()
+                        val btDesc = if (btDevices.isNotEmpty()) {
+                            "已接入蓝牙监听：${btDevices.joinToString("、")}"
+                        } else {
+                            "正在监听蓝牙媒体键 / HFP AT / 已配对 SPP 与 BLE 手咪..."
+                        }
+                        Text(btDesc, color = NrlSecondary, fontSize = 11.sp)
+                    }
+                }
+                if (btPttStatus.lastEventSummary.isNotBlank()) {
+                    Text(
+                        "最近蓝牙信号：${btPttStatus.lastEventSummary}",
+                        color = NrlBlue,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showManual = !showManual }) { Text(stringResource(R.string.manual_ptt_keycode)) }
-                    if (state.pttKeyBinding.keyCode != null || state.pttKeyBinding.downAction != null) {
+                    if (state.pttKeyBinding.isBound) {
                         TextButton(onClick = { dispatch(AppAction.ClearPttKeyBinding) }) { Text(stringResource(R.string.clear_ptt_binding)) }
                     }
                 }
@@ -530,12 +563,12 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                     }
                 }
                 Text(
-                    when {
+                    state.pttKeyBinding.bluetoothSummary() ?: when {
                         state.pttKeyBinding.keyCode != null -> stringResource(R.string.bound_keycode, state.pttKeyBinding.keyCode ?: 0)
                         state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
                         else -> stringResource(R.string.no_ptt_binding)
                     },
-                    color = NrlSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = NrlSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
         }

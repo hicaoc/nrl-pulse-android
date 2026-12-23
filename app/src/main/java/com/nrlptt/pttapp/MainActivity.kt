@@ -39,6 +39,7 @@ import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppTab
 import com.nrlptt.pttapp.model.CompanionAction
 import com.nrlptt.pttapp.model.WidgetActionValidator
+import com.nrlptt.pttapp.platform.push.BluetoothPttController
 import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import com.nrlptt.pttapp.platform.push.PttSessionService
 import com.nrlptt.pttapp.widget.CompanionActionReceiver
@@ -72,6 +73,12 @@ class MainActivity : ComponentActivity() {
         pendingPtt = false
         if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
             startLocationUpdates()
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            (result[Manifest.permission.BLUETOOTH_CONNECT] == true || result[Manifest.permission.BLUETOOTH_SCAN] == true) &&
+            viewModel.state.value.isLearningPttKey
+        ) {
+            BluetoothPttController.getInstance(this).setLearning(true)
         }
     }
 
@@ -159,6 +166,13 @@ class MainActivity : ComponentActivity() {
                         }
                         permissionLauncher.launch(permissions)
                     } else {
+                        if (action == AppAction.StartPttKeyLearning && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            val missingBt = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+                                .filter { ActivityCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+                            if (missingBt.isNotEmpty()) {
+                                permissionLauncher.launch(missingBt.toTypedArray())
+                            }
+                        }
                         viewModel.dispatch(action)
                     }
                 }
@@ -192,6 +206,14 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (state.pttKeyBinding.matchesKey(event.keyCode)) {
+            val binding = state.pttKeyBinding
+            val splitRelease = binding.releaseKeyCode
+            if (splitRelease != null && splitRelease != binding.keyCode) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    viewModel.handleSystemPttRequest(event.keyCode == binding.keyCode)
+                }
+                return true
+            }
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) viewModel.handleSystemPttRequest(true)
                 KeyEvent.ACTION_UP -> viewModel.handleSystemPttRequest(false)
@@ -298,6 +320,7 @@ class MainActivity : ComponentActivity() {
         runCatching { store.save(offlineSnapshot) }
         runCatching { com.nrlptt.pttapp.widget.NrlWidgetReceiver.refresh(this) }
         runCatching { stopService(Intent(this, PttSessionService::class.java)) }
+        BluetoothPttController.getInstance(this).stop()
         HyteraPdcController.getInstance(this).stopAndAwait()
         finishAndRemoveTask()
     }

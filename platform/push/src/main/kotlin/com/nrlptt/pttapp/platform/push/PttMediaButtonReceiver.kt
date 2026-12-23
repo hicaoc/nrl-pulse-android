@@ -39,6 +39,12 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED) return
         val store = PttKeyBindingStore(context)
         val event = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+        if (action == Intent.ACTION_MEDIA_BUTTON && event != null) {
+            if (BluetoothPttController.getInstance(context).handleMediaKeyEvent(event)) {
+                if (isOrderedBroadcast) runCatching { abortBroadcast() }
+                return
+            }
+        }
         if (store.isLearning() && action != Intent.ACTION_MEDIA_BUTTON) {
             store.save(PttKeyBinding.forBroadcast(action, event?.keyCode))
             PttKeyBindingBus.bindings.tryEmit(store.load())
@@ -57,12 +63,18 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
             return
         }
         if (action != Intent.ACTION_MEDIA_BUTTON || event == null) return
-        if (event.keyCode != KeyEvent.KEYCODE_HEADSETHOOK && event.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE &&
-            event.keyCode != PttKeyBinding.HYTERA_P60_KEY_CODE && !binding.matchesKey(event.keyCode)
+        if (event.keyCode != KeyEvent.KEYCODE_HEADSETHOOK &&
+            event.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE &&
+            event.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY &&
+            event.keyCode != KeyEvent.KEYCODE_MEDIA_PAUSE &&
+            event.keyCode != PttKeyBinding.HYTERA_P60_KEY_CODE &&
+            !binding.matchesKey(event.keyCode)
         ) return
-        val down = when (event.action) {
-            KeyEvent.ACTION_DOWN -> true
-            KeyEvent.ACTION_UP -> false
+        val down = when {
+            event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && event.action == KeyEvent.ACTION_DOWN -> true
+            event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && event.action == KeyEvent.ACTION_DOWN -> false
+            event.action == KeyEvent.ACTION_DOWN -> true
+            event.action == KeyEvent.ACTION_UP -> false
             else -> return
         }
         startPttService(context, down, event)

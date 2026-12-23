@@ -26,6 +26,7 @@ import com.nrlptt.pttapp.platform.push.PttKeyBindingStore
 import com.nrlptt.pttapp.platform.push.PttKeyBindingBus
 import com.nrlptt.pttapp.platform.push.PttSessionStore
 import com.nrlptt.pttapp.platform.push.ChannelStateController
+import com.nrlptt.pttapp.platform.push.BluetoothPttController
 import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import com.nrlptt.pttapp.platform.push.ChannelDescriptor
 import com.nrlptt.pttapp.platform.push.ChannelIds
@@ -319,6 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val hyteraPdc = HyteraPdcController.getInstance(application).apply {
         onAudioRouteRefreshRequested = { restorePlaybackAfterTransmission() }
     }
+    private val bluetoothPtt = BluetoothPttController.getInstance(application)
     private val channelController = ChannelStateController(object : ChannelStateController.Delegate {
         override suspend fun stopTransmission() {
             if (_state.value.isTransmitting) finishTransmission()
@@ -673,6 +675,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (isShutdown) return@launch
             runCatching { app.audioRoutes.ensureApplied() }
             runCatching { hyteraPdc.start() }
+            runCatching {
+                bluetoothPtt.start()
+                bluetoothPtt.onBindingChanged(pttKeyStore.load())
+            }
             val fcmToken = runCatching { FcmTokenStore(application).token }.getOrDefault("")
             if (fcmToken.isNotBlank()) syncPushRegistration(fcmToken)
 
@@ -900,10 +906,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repositories.settings.save(reduced)
         audio.microphoneGain = reduced.microphoneVolume
         when (action) {
-            AppAction.StartPttKeyLearning -> pttKeyStore.setLearning(true)
-            AppAction.CancelPttKeyLearning -> pttKeyStore.setLearning(false)
-            is AppAction.CapturePttKey -> pttKeyStore.save(action.binding)
-            AppAction.ClearPttKeyBinding -> pttKeyStore.clearBinding()
+            AppAction.StartPttKeyLearning -> {
+                pttKeyStore.setLearning(true)
+                bluetoothPtt.setLearning(true)
+            }
+            AppAction.CancelPttKeyLearning -> {
+                pttKeyStore.setLearning(false)
+                bluetoothPtt.setLearning(false)
+            }
+            is AppAction.CapturePttKey -> {
+                pttKeyStore.save(action.binding)
+                bluetoothPtt.setLearning(false)
+                bluetoothPtt.onBindingChanged(action.binding)
+            }
+            AppAction.ClearPttKeyBinding -> {
+                pttKeyStore.clearBinding()
+                bluetoothPtt.setLearning(false)
+                bluetoothPtt.onBindingChanged(com.nrlptt.pttapp.model.PttKeyBinding())
+            }
             is AppAction.SetSoftwarePttEnabled -> pttKeyStore.setSoftwarePttEnabled(action.enabled)
             is AppAction.SelectTab -> {
                 if (action.tab == AppTab.CONNECTIONS) {
@@ -4682,6 +4702,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (!companionGate.shouldUpdate(snapshot, now)) return
         hyteraPdc.updateSnapshot(snapshot)
+        bluetoothPtt.setSessionActive(state.connectionStatus == ConnectionStatus.CONNECTED || state.connectionStatus == ConnectionStatus.CONNECTING)
         runCatching {
             companionSaveExecutor.execute {
                 if (isShutdown) return@execute
@@ -4769,6 +4790,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         persistHistory()
         hyteraPdc.onAudioRouteRefreshRequested = null
         hyteraPdc.stop()
+        bluetoothPtt.stop()
     }
 
     private fun buildDisconnectedCompanionSnapshot(): CompanionSnapshot {

@@ -89,6 +89,7 @@ class PttSessionService : Service() {
                 abandonAudioFocus()
                 releaseKeepAliveLocks()
                 runCatching { HyteraPdcController.getInstance(this).stop() }
+                runCatching { BluetoothPttController.getInstance(this).stop() }
                 if (isForeground) {
                     runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                     isForeground = false
@@ -141,6 +142,9 @@ class PttSessionService : Service() {
                     start()
                     updateSnapshot(snapshot)
                 }
+            }
+            runCatching {
+                BluetoothPttController.getInstance(this).setSessionActive(true)
             }
         }
         val contentIntent = PendingIntent.getActivity(this, 10,

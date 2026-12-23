@@ -1,26 +1,63 @@
 package com.nrlptt.pttapp.platform.push
 
 import android.content.Context
+import com.nrlptt.pttapp.model.BluetoothPttTransport
 import com.nrlptt.pttapp.model.PttKeyBinding
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 class PttKeyBindingStore(context: Context) {
     private val preferences = context.getSharedPreferences("ptt_key_binding", Context.MODE_PRIVATE)
 
-    fun load(): PttKeyBinding = PttKeyBinding(
-        keyCode = preferences.getInt("keyCode", 0).takeIf { it > 0 },
-        downAction = preferences.getString("downAction", null),
-        upAction = preferences.getString("upAction", null),
-    )
+    fun load(): PttKeyBinding {
+        val transportName = preferences.getString("btTransport", null)
+        val transport = runCatching {
+            if (transportName.isNullOrBlank()) BluetoothPttTransport.NONE
+            else BluetoothPttTransport.valueOf(transportName)
+        }.getOrDefault(BluetoothPttTransport.NONE)
+        return PttKeyBinding(
+            keyCode = preferences.getInt("keyCode", 0).takeIf { it > 0 },
+            downAction = preferences.getString("downAction", null),
+            upAction = preferences.getString("upAction", null),
+            releaseKeyCode = preferences.getInt("releaseKeyCode", 0).takeIf { it > 0 },
+            btTransport = transport,
+            btDeviceAddress = preferences.getString("btDeviceAddress", null),
+            btDeviceName = preferences.getString("btDeviceName", null),
+            btCharacteristicUuid = preferences.getString("btCharacteristicUuid", null),
+            btDownPayload = preferences.getString("btDownPayload", null),
+            btUpPayload = preferences.getString("btUpPayload", null),
+        )
+    }
 
     fun save(binding: PttKeyBinding) {
-        preferences.edit().putInt("keyCode", binding.keyCode ?: 0)
-            .putString("downAction", binding.downAction).putString("upAction", binding.upAction)
-            .putBoolean("learning", false).commit()
+        preferences.edit()
+            .putInt("keyCode", binding.keyCode ?: 0)
+            .putString("downAction", binding.downAction)
+            .putString("upAction", binding.upAction)
+            .putInt("releaseKeyCode", binding.releaseKeyCode ?: 0)
+            .putString("btTransport", binding.btTransport.name)
+            .putString("btDeviceAddress", binding.btDeviceAddress)
+            .putString("btDeviceName", binding.btDeviceName)
+            .putString("btCharacteristicUuid", binding.btCharacteristicUuid)
+            .putString("btDownPayload", binding.btDownPayload)
+            .putString("btUpPayload", binding.btUpPayload)
+            .putBoolean("learning", false)
+            .commit()
     }
 
     fun clearBinding() {
-        preferences.edit().remove("keyCode").remove("downAction").remove("upAction").putBoolean("learning", false).commit()
+        preferences.edit()
+            .remove("keyCode")
+            .remove("downAction")
+            .remove("upAction")
+            .remove("releaseKeyCode")
+            .remove("btTransport")
+            .remove("btDeviceAddress")
+            .remove("btDeviceName")
+            .remove("btCharacteristicUuid")
+            .remove("btDownPayload")
+            .remove("btUpPayload")
+            .putBoolean("learning", false)
+            .commit()
     }
 
     fun setLearning(enabled: Boolean) { preferences.edit().putBoolean("learning", enabled).commit() }

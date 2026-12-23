@@ -10,7 +10,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -107,6 +109,14 @@
                 <action android:name="com.hytera.ptt.key.up" />
                 <action android:name="com.hytera.android.ptt.DOWN" />
                 <action android:name="com.hytera.android.ptt.UP" />
+                <action android:name="com.hytera.bt.ptt.DOWN" />
+                <action android:name="com.hytera.bt.ptt.UP" />
+                <action android:name="com.hytera.bt.ptt.down" />
+                <action android:name="com.hytera.bt.ptt.up" />
+                <action android:name="com.hytera.bluetooth.ptt.DOWN" />
+                <action android:name="com.hytera.bluetooth.ptt.UP" />
+                <action android:name="com.hytera.bluetooth.ptt.down" />
+                <action android:name="com.hytera.bluetooth.ptt.up" />
                 <action android:name="com.meigsmart.meigkeyaccessibility.onkeyevent" />
             </intent-filter>
         </receiver>
