@@ -184,6 +184,15 @@ class AudioRouteController(
                     }
                 }
             }
+            if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED && isTransmitting && preferAvrcpStandby && !lastScoTxUsedCommFallback) {
+                // Like SmartPTT MyDynamicBroadcastReceiver on SCO_AUDIO_STATE_CONNECTED:
+                // keep AudioManager in MODE_NORMAL so AVRCP 88 release keys stay unblocked.
+                runCatching {
+                    if (manager.mode != AudioManager.MODE_NORMAL) {
+                        manager.mode = AudioManager.MODE_NORMAL
+                    }
+                }
+            }
             if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED && !isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
                 val hasA2dp = availableRoutes().any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
                 if (!hasA2dp) {

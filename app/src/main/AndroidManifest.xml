@@ -96,7 +96,7 @@
         <receiver
             android:name="com.nrlptt.pttapp.platform.push.PttMediaButtonReceiver"
             android:exported="true">
-            <intent-filter android:priority="1000">
+            <intent-filter android:priority="2147483647">
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
                 <action android:name="PTT_DOWN" />
                 <action android:name="PTT_UP" />

@@ -170,7 +170,11 @@ private class AndroidPcmRecorder(
                 .build()
         }.getOrNull() ?: return null
         if (candidate.state == AudioRecord.STATE_INITIALIZED) {
-            if (preferredInputDevice != null) {
+            // On Android 7–11 (API < 31) with legacy startBluetoothSco(), match SmartPTT 9.7.4:
+            // let AudioRecord(MIC) route naturally via startBluetoothSco() without pinning preferredDevice.
+            val skipLegacyScoPreferred = android.os.Build.VERSION.SDK_INT < 31 &&
+                preferredInputDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            if (preferredInputDevice != null && !skipLegacyScoPreferred) {
                 runCatching { candidate.preferredDevice = preferredInputDevice }
             }
             return candidate

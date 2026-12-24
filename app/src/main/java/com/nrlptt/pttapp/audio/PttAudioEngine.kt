@@ -62,11 +62,11 @@ class PttAudioEngine(
     private fun startCapture(onFrame: (ByteArray) -> Unit, onLevel: (Float) -> Unit, encode: (ByteArray) -> ByteArray) {
         engine.setCaptureLevelListener(onLevel)
         focus.markTransmitting(true)
-        onTransmissionStateChanged?.invoke(true)
         if (!requestAudioFocusIfNeeded(force = true)) {
-            onTransmissionStateChanged?.invoke(false)
+            focus.markTransmitting(false)
             throw IllegalStateException("无法获取音频焦点")
         }
+        onTransmissionStateChanged?.invoke(true)
         try {
             engine.startTransmission { pcm -> onFrame(encode(pcm)) }
         } catch (t: Throwable) {
