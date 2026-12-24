@@ -29,10 +29,11 @@ class AndroidAudioEngine private constructor(
     mixer: UnifiedAudioMixer,
     closeMixerOnClose: Boolean,
     onError: (Throwable) -> Unit,
+    onDiagLog: (String) -> Unit = {},
 ) : ManagedAudioEngine(
-    recorderFactory = { rate -> AndroidPcmRecorder(context, rate, inputDeviceRef.get()) },
+    recorderFactory = { rate -> AndroidPcmRecorder(context, rate, inputDeviceRef.get(), onDiagLog) },
     playerFactory = { rate ->
-        AndroidPcmPlayer(rate, routingTargetRef.get()) { player ->
+        AndroidPcmPlayer(rate, routingTargetRef.get(), onDiagLog) { player ->
             activePlayerRef.compareAndSet(player, null)
         }.also { activePlayerRef.set(it) }
     },
@@ -49,6 +50,7 @@ class AndroidAudioEngine private constructor(
         ),
         closeMixerOnClose: Boolean = true,
         onError: (Throwable) -> Unit = {},
+        onDiagLog: (String) -> Unit = {},
     ) : this(
         context = context,
         routingTargetRef = AtomicReference(OutputRoutingTarget()),
@@ -57,6 +59,7 @@ class AndroidAudioEngine private constructor(
         mixer = mixer,
         closeMixerOnClose = closeMixerOnClose,
         onError = onError,
+        onDiagLog = onDiagLog,
     )
 
     fun setPreferredOutputDevice(device: AudioDeviceInfo?, useMediaStream: Boolean = false) {
@@ -77,6 +80,7 @@ private class AndroidPcmRecorder(
     private val context: Context,
     private val targetSampleRate: Int,
     private val preferredInputDevice: AudioDeviceInfo?,
+    private val onDiagLog: (String) -> Unit = {},
 ) : PcmRecorder {
     private data class CaptureCandidate(val audioSource: Int, val sampleRate: Int)
 
@@ -86,6 +90,8 @@ private class AndroidPcmRecorder(
     private var captureRate = targetSampleRate
     private var record: AudioRecord
     private var rawScratch = ShortArray(0)
+    private var readFrames = 0
+    private var peakSample = 0
     override var audioSessionId: Int
         private set
     override var needsSoftwareAgc: Boolean
@@ -189,7 +195,12 @@ private class AndroidPcmRecorder(
         while (true) {
             if (record.state == AudioRecord.STATE_INITIALIZED) {
                 val err = runCatching { record.startRecording() }.exceptionOrNull()
-                if (err == null) return
+                if (err == null) {
+                    val routed = runCatching { record.routedDevice?.let { "${it.type}:${it.productName}" } }.getOrNull()
+                    val cand = candidates[activeIndex]
+                    onDiagLog("AudioRecord.start src=${cand.audioSource} rate=${cand.sampleRate} pref=${preferredInputDevice?.type} routed=$routed")
+                    return
+                }
                 lastError = err
             } else {
                 lastError = IllegalStateException("AudioRecord could not be initialized")
@@ -208,38 +219,55 @@ private class AndroidPcmRecorder(
     }
 
     override fun read(output: ShortArray): Int {
-        if (captureRate == targetSampleRate) {
-            return record.read(output, 0, output.size, AudioRecord.READ_BLOCKING)
-        }
-        val needed = maxOf(1, (output.size.toLong() * captureRate / targetSampleRate).toInt())
-        if (rawScratch.size < needed) rawScratch = ShortArray(needed)
-        val readCount = record.read(rawScratch, 0, needed, AudioRecord.READ_BLOCKING)
-        if (readCount <= 0) return readCount
-        val outCount = minOf(output.size, maxOf(1, (readCount.toLong() * targetSampleRate / captureRate).toInt()))
-        if (captureRate % targetSampleRate == 0) {
-            val ratio = captureRate / targetSampleRate
-            for (i in 0 until outCount) {
-                val base = i * ratio
-                var sum = 0
-                val end = minOf(readCount, base + ratio)
-                for (j in base until end) sum += rawScratch[j].toInt()
-                output[i] = (sum / maxOf(1, end - base)).toShort()
-            }
+        val count = if (captureRate == targetSampleRate) {
+            record.read(output, 0, output.size, AudioRecord.READ_BLOCKING)
         } else {
-            val step = readCount.toDouble() / outCount.toDouble()
-            for (i in 0 until outCount) {
-                val pos = i * step
-                val i0 = pos.toInt().coerceIn(0, readCount - 1)
-                val i1 = (i0 + 1).coerceAtMost(readCount - 1)
-                val frac = pos - i0
-                val sample = rawScratch[i0] * (1.0 - frac) + rawScratch[i1] * frac
-                output[i] = sample.toInt().coerceIn(-32768, 32767).toShort()
+            val needed = maxOf(1, (output.size.toLong() * captureRate / targetSampleRate).toInt())
+            if (rawScratch.size < needed) rawScratch = ShortArray(needed)
+            val readCount = record.read(rawScratch, 0, needed, AudioRecord.READ_BLOCKING)
+            if (readCount <= 0) return readCount
+            val outCount = minOf(output.size, maxOf(1, (readCount.toLong() * targetSampleRate / captureRate).toInt()))
+            if (captureRate % targetSampleRate == 0) {
+                val ratio = captureRate / targetSampleRate
+                for (i in 0 until outCount) {
+                    val base = i * ratio
+                    var sum = 0
+                    val end = minOf(readCount, base + ratio)
+                    for (j in base until end) sum += rawScratch[j].toInt()
+                    output[i] = (sum / maxOf(1, end - base)).toShort()
+                }
+            } else {
+                val step = readCount.toDouble() / outCount.toDouble()
+                for (i in 0 until outCount) {
+                    val pos = i * step
+                    val i0 = pos.toInt().coerceIn(0, readCount - 1)
+                    val i1 = (i0 + 1).coerceAtMost(readCount - 1)
+                    val frac = pos - i0
+                    val sample = rawScratch[i0] * (1.0 - frac) + rawScratch[i1] * frac
+                    output[i] = sample.toInt().coerceIn(-32768, 32767).toShort()
+                }
+            }
+            outCount
+        }
+        if (count > 0) {
+            readFrames++
+            for (i in 0 until count) {
+                val a = kotlin.math.abs(output[i].toInt())
+                if (a > peakSample) peakSample = a
+            }
+            if (readFrames == 25) {
+                val routed = runCatching { record.routedDevice?.let { "${it.type}:${it.productName}" } }.getOrNull()
+                onDiagLog("AudioRecord 25frames peak=$peakSample routed=$routed")
             }
         }
-        return outCount
+        return count
     }
 
-    override fun stop() = record.stop()
+    override fun stop() {
+        val routed = runCatching { record.routedDevice?.let { "${it.type}:${it.productName}" } }.getOrNull()
+        onDiagLog("AudioRecord.stop frames=$readFrames peak=$peakSample routed=$routed")
+        record.stop()
+    }
     override fun close() {
         clearEffects()
         runCatching { record.release() }
@@ -249,6 +277,7 @@ private class AndroidPcmRecorder(
 private class AndroidPcmPlayer(
     private val sampleRate: Int,
     initialTarget: OutputRoutingTarget,
+    private val onDiagLog: (String) -> Unit = {},
     private val onClosed: (AndroidPcmPlayer) -> Unit,
 ) : PcmPlayer {
     private val lock = Any()
@@ -327,6 +356,7 @@ private class AndroidPcmPlayer(
         if (target.device != null) {
             runCatching { built.preferredDevice = target.device }
         }
+        onDiagLog("AudioTrack.create usage=${if (target.useMediaStream) "MEDIA" else "VOICE"} pref=${target.device?.type}")
         return built
     }
 

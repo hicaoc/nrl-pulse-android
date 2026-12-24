@@ -727,6 +727,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
                     setPocAudioStatusLocked(true)
                 }
                 if (enteringCall || phaseChanged) {
+                    BluetoothPttDiagLog.record("PDC", "setVoipState(true, type=${phase.callType}) suppressPoc=$suppressPocAudioStatus")
                     active.setVoipStateWithPriority(true, PRIORITY_NORMAL, phase.callType)
                 }
                 if (enteringCall || phaseChanged || speaker != lastSpeakerSent || contactChanged) {
@@ -768,6 +769,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private fun completeIdleTeardownLocked(active: HyteraTpCallBinderClient, contact: String) {
         cancelPendingIdleLocked()
         val wasTx = lastPhaseSent == HyteraPdcCallPhase.TX
+        BluetoothPttDiagLog.record("PDC", "setVoipState(false, IDLE) wasTx=$wasTx")
         active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
         setPocAudioStatusLocked(false)
         lastPhaseSent = HyteraPdcCallPhase.IDLE
@@ -794,6 +796,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         runCatching {
             am.setParameters(param)
             pocAudioStatusActive = effectiveActive
+            BluetoothPttDiagLog.record("PDC", "setParameters($param) suppress=$suppressPocAudioStatus")
             Log.d(TAG, "AudioManager.setParameters($param)")
         }.onFailure { err ->
             Log.w(TAG, "AudioManager.setParameters($param) failed: ${err.message}")

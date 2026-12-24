@@ -204,6 +204,16 @@ class MainActivity : ComponentActivity() {
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val state = viewModel.state.value
+        if (event.repeatCount == 0 && event.keyCode !in setOf(
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_APP_SWITCH,
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER,
+            )
+        ) {
+            com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog.record(
+                "KEY",
+                "Activity code=${event.keyCode}(${KeyEvent.keyCodeToString(event.keyCode)}) act=${event.action} dev=${event.device?.name}",
+            )
+        }
         if (state.isLearningPttKey && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             event.keyCode !in setOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_APP_SWITCH)
         ) {

@@ -40,6 +40,7 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
         val store = PttKeyBindingStore(context)
         val event = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
         if (action == Intent.ACTION_MEDIA_BUTTON && event != null) {
+            BluetoothPttDiagLog.record("MBR", "MEDIA_BUTTON code=${event.keyCode} act=${event.action} rep=${event.repeatCount}")
             if (BluetoothPttController.getInstance(context).handleMediaKeyEvent(event)) {
                 if (isOrderedBroadcast) runCatching { abortBroadcast() }
                 return

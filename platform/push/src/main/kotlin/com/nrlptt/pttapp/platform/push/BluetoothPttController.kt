@@ -137,34 +137,42 @@ class BluetoothPttController private constructor(private val appContext: Context
     private val mediaCallback = object : MediaSession.Callback() {
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             val event = extractKeyEvent(mediaButtonIntent) ?: return super.onMediaButtonEvent(mediaButtonIntent)
+            BluetoothPttDiagLog.record("MS", "onMediaButtonEvent code=${event.keyCode} act=${event.action} rep=${event.repeatCount}")
             return handleMediaKeyEvent(event)
         }
 
         override fun onPlay() {
+            BluetoothPttDiagLog.record("MS", "onPlay()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_PLAY, fallbackDown = true)
         }
 
         override fun onPause() {
+            BluetoothPttDiagLog.record("MS", "onPause()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_PAUSE, fallbackDown = false)
         }
 
         override fun onStop() {
+            BluetoothPttDiagLog.record("MS", "onStop()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_STOP, fallbackDown = false)
         }
 
         override fun onSkipToNext() {
+            BluetoothPttDiagLog.record("MS", "onSkipToNext()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_NEXT, fallbackDown = true)
         }
 
         override fun onSkipToPrevious() {
+            BluetoothPttDiagLog.record("MS", "onSkipToPrevious()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_PREVIOUS, fallbackDown = false)
         }
 
         override fun onFastForward() {
+            BluetoothPttDiagLog.record("MS", "onFastForward()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, fallbackDown = true)
         }
 
         override fun onRewind() {
+            BluetoothPttDiagLog.record("MS", "onRewind()")
             handleTransportControlFallback(KeyEvent.KEYCODE_MEDIA_REWIND, fallbackDown = false)
         }
     }
@@ -567,6 +575,7 @@ class BluetoothPttController private constructor(private val appContext: Context
         lastDispatchedPttDown = effectiveDown
         lastDispatchedPttAtMs = now
         if (effectiveDown) lastBluetoothMediaPttDownAtMs = now
+        BluetoothPttDiagLog.record("BT", "dispatchMediaPtt($effectiveDown) raw=$down appTx=$appTransmitting bind=${currentBinding.btTransport}:${currentBinding.keyCode}/${currentBinding.releaseKeyCode}")
         dispatchBluetoothPtt(effectiveDown)
     }
 
@@ -578,6 +587,7 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (lastDispatchedPttDown == down && now - lastDispatchedPttAtMs < 40L) return
         lastDispatchedPttDown = down
         lastDispatchedPttAtMs = now
+        BluetoothPttDiagLog.record("BT", "dispatchNativePtt($down)")
         dispatchBluetoothPtt(down)
     }
 
@@ -630,10 +640,15 @@ class BluetoothPttController private constructor(private val appContext: Context
             null -> emptyList()
             else -> listOf(rawArgs)
         }
-        val signal = BluetoothPttProtocol.parseHfpVendorEvent(command, argsList) ?: return
         val device = extractBluetoothDevice(intent)
         val address = device?.address
         val deviceName = device?.let(::safeDeviceName) ?: activeBluetoothAudioDeviceName()
+        val signal = BluetoothPttProtocol.parseHfpVendorEvent(command, argsList)
+        if (signal == null) {
+            BluetoothPttDiagLog.record("HFP", "ignored cmd=$command args=${argsList.joinToString(",")} dev=$deviceName")
+            return
+        }
+        BluetoothPttDiagLog.record("HFP", "at=${signal.payload} down=${signal.isDown} dev=$deviceName")
 
         Log.i(TAG, "HFP vendor AT from $deviceName ($address): ${signal.payload} inferredDown=${signal.isDown}")
         recordLastEvent("HFP AT: ${signal.payload}${deviceName?.let { " ($it)" }.orEmpty()}")
@@ -815,6 +830,7 @@ class BluetoothPttController private constructor(private val appContext: Context
                 }
                 sppDeviceNames[address] = name
                 refreshConnectedLists()
+                BluetoothPttDiagLog.record("SPP", "connected $name ($address)")
                 Log.i(TAG, "SPP connected to $name ($address)")
 
                 val buffer = ByteArray(1024)
@@ -873,6 +889,7 @@ class BluetoothPttController private constructor(private val appContext: Context
     }
 
     private fun handleSppFrame(address: String, deviceName: String, frame: String) {
+        BluetoothPttDiagLog.record("SPP", "rx($deviceName): $frame")
         Log.i(TAG, "SPP frame from $deviceName ($address): $frame")
         recordLastEvent("SPP($deviceName): $frame")
 
@@ -1333,6 +1350,7 @@ class BluetoothPttController private constructor(private val appContext: Context
      * Exact zeros often fail to wake noise-gated Bluetooth speaker-mic DACs (e.g. AIRTWS).
      */
     fun playA2dpWakePulse() {
+        BluetoothPttDiagLog.record("BT", "playA2dpWakePulse()")
         ioExecutor.execute {
             val sampleRate = 16_000
             val frames = ShortArray(2_560) { idx -> if (idx % 2 == 0) 1 else -1 } // 160ms at -90 dBFS

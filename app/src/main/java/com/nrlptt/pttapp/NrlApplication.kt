@@ -85,7 +85,12 @@ class NrlApplication : Application() {
             .fallbackToDestructiveMigrationOnDowngrade()
             .build()
     }
-    val audioEngine by lazy { AndroidAudioEngine(this) }
+    val audioEngine by lazy {
+        AndroidAudioEngine(
+            this,
+            onDiagLog = { com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog.record("ENGINE", it) },
+        )
+    }
     val audioRoutes by lazy {
         AudioRouteController(
             context = this,
@@ -105,6 +110,7 @@ class NrlApplication : Application() {
                 runCatching { audioEngine.recoverPlayback() }
                 runCatching { com.nrlptt.pttapp.platform.push.BluetoothPttController.getInstance(this).playA2dpWakePulse() }
             },
+            onDiagLog = { com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog.record("ROUTE", it) },
         ).apply {
             ensureApplied()
             registerDeviceCallback { refresh() }

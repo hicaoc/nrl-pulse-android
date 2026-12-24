@@ -713,6 +713,72 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 }
             }
         }
+        val diagLines by com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog.lines.collectAsState()
+        val appInstance = remember(context) { context.applicationContext as? com.nrlptt.pttapp.NrlApplication }
+        val diagHeader = remember(diagLines.size, state.pttKeyBinding, btPttStatus, pdcStatus) {
+            val routeSnap = runCatching { appInstance?.audioRoutes?.diagnosticSnapshot() }.getOrNull().orEmpty()
+            buildString {
+                appendLine("设备: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} | Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+                appendLine("音频: $routeSnap")
+                appendLine("绑定: ${state.pttKeyBinding.bluetoothSummary() ?: "key=${state.pttKeyBinding.keyCode}/${state.pttKeyBinding.releaseKeyCode}"}")
+                appendLine("蓝牙: ms=${btPttStatus.mediaSessionActive} spp=${btPttStatus.connectedSppDevices} ble=${btPttStatus.connectedBleDevices}")
+                if (pdcStatus.supported) {
+                    appendLine("PDC: bound=${pdcStatus.serviceBound} reg=${pdcStatus.registered} inCall=${pdcStatus.inCall} suppressPoc=${hyteraPdc.suppressPocAudioStatus}")
+                }
+            }.trim()
+        }
+        SettingsSection("蓝牙 PTT 调试日志") {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "请先回到对讲界面按住蓝牙手咪 PTT 讲话并松开，再回到此处点击“复制日志”发给开发者定位。",
+                    color = NrlSecondary,
+                    fontSize = 11.sp,
+                )
+                Text(
+                    text = diagHeader,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = NrlBlue,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = {
+                            val full = com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog.exportText(diagHeader)
+                            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("bt-ptt-log", full))
+                            android.widget.Toast.makeText(context, "已复制蓝牙调试日志（${diagLines.size} 条）", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Text("复制日志 (${diagLines.size})")
+                    }
+                    TextButton(
+                        onClick = { com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog.clear() },
+                    ) {
+                        Text("清空")
+                    }
+                }
+                if (diagLines.isNotEmpty()) {
+                    val preview = diagLines.takeLast(30).joinToString("\n")
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.08f))
+                            .padding(8.dp),
+                    ) {
+                        Text(
+                            text = preview,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                        )
+                    }
+                } else {
+                    Text("暂无日志，请操作蓝牙手咪 PTT 后查看。", color = NrlSecondary, fontSize = 11.sp)
+                }
+            }
+        }
     }
 }
 

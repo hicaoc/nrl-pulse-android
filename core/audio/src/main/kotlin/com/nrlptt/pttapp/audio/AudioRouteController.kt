@@ -91,6 +91,7 @@ class AudioRouteController(
     private val onInputDeviceChanged: (device: AudioDeviceInfo?) -> Unit = {},
     private val onMediaModeEntered: () -> Unit = {},
     private val onScoPlaybackReady: () -> Unit = {},
+    private val onDiagLog: (String) -> Unit = {},
 ) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val prefs = context.getSharedPreferences("nrl_audio_route", Context.MODE_PRIVATE)
@@ -146,6 +147,8 @@ class AudioRouteController(
     private val postTxA2dpWakeRunnable = Runnable {
         if (!isTransmitting && needPostTxA2dpWake) {
             needPostTxA2dpWake = false
+            @Suppress("DEPRECATION")
+            onDiagLog("postTxA2dpWake fired amMode=${audioModeName(manager.mode)} sco=${scoStateName(currentScoState)} a2dpOn=${manager.isBluetoothA2dpOn}")
             onScoPlaybackReady()
         }
     }
@@ -154,7 +157,15 @@ class AudioRouteController(
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) return
             val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+            val prevState = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_PREVIOUS_STATE, -1)
             currentScoState = state
+            @Suppress("DEPRECATION")
+            onDiagLog(
+                "SCO_STATE ${scoStateName(prevState)}->${scoStateName(state)} " +
+                    "tx=$isTransmitting amMode=${audioModeName(manager.mode)} " +
+                    "scoOn=${manager.isBluetoothScoOn} a2dpOn=${manager.isBluetoothA2dpOn} " +
+                    "pending=$pendingScoOp wake=$needPostTxA2dpWake",
+            )
             when (pendingScoOp) {
                 PENDING_SCO_START -> {
                     if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
@@ -201,6 +212,7 @@ class AudioRouteController(
             manager.startBluetoothSco()
             startScoCount++
             pendingScoOp = PENDING_SCO_NONE
+            onDiagLog("startBluetoothSco() count=$startScoCount amMode=${audioModeName(manager.mode)} curSco=${scoStateName(currentScoState)}")
         }
     }
 
@@ -216,6 +228,7 @@ class AudioRouteController(
             repeat(times) { manager.stopBluetoothSco() }
             startScoCount = 0
             pendingScoOp = PENDING_SCO_NONE
+            onDiagLog("stopBluetoothSco() x$times amMode=${audioModeName(manager.mode)} curSco=${scoStateName(currentScoState)}")
         }
     }
 
@@ -290,6 +303,7 @@ class AudioRouteController(
     fun setTransmitting(transmitting: Boolean) {
         val changed = isTransmitting != transmitting
         isTransmitting = transmitting
+        onDiagLog("setTransmitting($transmitting) changed=$changed route=${activeRoute.type} sel=$selectedMode avrcp=$preferAvrcpStandby")
         if (transmitting) {
             needPostTxA2dpWake = false
             lastScoTxUsedCommFallback = false
@@ -336,7 +350,8 @@ class AudioRouteController(
         if (activeRoute.type != AudioOutputRoute.BLUETOOTH_HFP) return
         val avrcpNormalScoTx = preferAvrcpStandby && isTransmitting
         val waitMs = if (avrcpNormalScoTx) SCO_NORMAL_CONNECT_WAIT_MS else SCO_CONNECT_WAIT_MS
-        val deadline = SystemClock.elapsedRealtime() + waitMs
+        val startedAt = SystemClock.elapsedRealtime()
+        val deadline = startedAt + waitMs
         while (SystemClock.elapsedRealtime() < deadline) {
             if (!isTransmitting) return
             val ready = if (Build.VERSION.SDK_INT >= 31 && !avrcpNormalScoTx) {
@@ -350,13 +365,17 @@ class AudioRouteController(
                         (Build.VERSION.SDK_INT < 31 && manager.isBluetoothScoOn)
                 }.getOrDefault(false)
             }
-            if (ready) return
+            if (ready) {
+                onDiagLog("waitForSco READY in ${SystemClock.elapsedRealtime() - startedAt}ms sco=${scoStateName(currentScoState)} amMode=${audioModeName(manager.mode)} scoOn=${manager.isBluetoothScoOn}")
+                return
+            }
             try {
                 Thread.sleep(25L)
             } catch (_: InterruptedException) {
                 return
             }
         }
+        onDiagLog("waitForSco timeout(${SystemClock.elapsedRealtime() - startedAt}ms) sco=${scoStateName(currentScoState)} amMode=${audioModeName(manager.mode)} scoOn=${manager.isBluetoothScoOn}")
         if (avrcpNormalScoTx && currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTING) {
             val extraDeadline = SystemClock.elapsedRealtime() + SCO_CONNECTING_GRACE_MS
             while (SystemClock.elapsedRealtime() < extraDeadline && isTransmitting) {
@@ -663,6 +682,12 @@ class AudioRouteController(
         }
         val effectiveOutputUseMedia = if (keepA2dpPlaybackTrack) true else useMediaStream
         val inputDeviceInfo = if (useMediaStream) null else findInputDevice(effectiveType)
+        onDiagLog(
+            "select($route->$effectiveType) tx=$isTransmitting rx=$isReceivingAudio avrcp=$preferAvrcpStandby " +
+                "hasA2dp=$hasA2dp useMedia=$useMediaStream outMedia=$effectiveOutputUseMedia " +
+                "outDev=${effectiveOutputDevice?.type} inDev=${inputDeviceInfo?.type} " +
+                "amMode=${audioModeName(manager.mode)} scoOn=${manager.isBluetoothScoOn} a2dpOn=${manager.isBluetoothA2dpOn}",
+        )
         onInputDeviceChanged(inputDeviceInfo)
         onOutputDeviceChanged(effectiveOutputDevice, effectiveOutputUseMedia)
         if (useMediaStream) {
@@ -834,6 +859,32 @@ class AudioRouteController(
             this == AudioOutputRoute.BLUETOOTH_A2DP ||
             this == AudioOutputRoute.BLUETOOTH_BLE_AUDIO ||
             this == AudioOutputRoute.BLUETOOTH_HEARING_AID
+
+    @Suppress("DEPRECATION")
+    fun diagnosticSnapshot(): String {
+        val commDev = if (Build.VERSION.SDK_INT >= 31) runCatching { manager.communicationDevice?.type }.getOrNull() else null
+        return "route=${activeRoute.type}(${activeRoute.name}) sel=$selectedMode btPref=${settings.bluetoothMode()} " +
+            "proto=${currentProtocol()} amMode=${audioModeName(manager.mode)} " +
+            "sco=${scoStateName(currentScoState)} scoOn=${manager.isBluetoothScoOn} " +
+            "a2dpOn=${manager.isBluetoothA2dpOn} spkOn=${manager.isSpeakerphoneOn} " +
+            "avrcp=$preferAvrcpStandby tx=$isTransmitting commDev=$commDev"
+    }
+
+    private fun scoStateName(state: Int): String = when (state) {
+        AudioManager.SCO_AUDIO_STATE_CONNECTED -> "CONNECTED"
+        AudioManager.SCO_AUDIO_STATE_CONNECTING -> "CONNECTING"
+        AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> "DISCONNECTED"
+        AudioManager.SCO_AUDIO_STATE_ERROR -> "ERROR"
+        else -> state.toString()
+    }
+
+    private fun audioModeName(mode: Int): String = when (mode) {
+        AudioManager.MODE_NORMAL -> "NORMAL"
+        AudioManager.MODE_RINGTONE -> "RINGTONE"
+        AudioManager.MODE_IN_CALL -> "IN_CALL"
+        AudioManager.MODE_IN_COMMUNICATION -> "IN_COMM"
+        else -> mode.toString()
+    }
 
     companion object {
         private const val RX_SCO_HANG_MS = 1_200L
