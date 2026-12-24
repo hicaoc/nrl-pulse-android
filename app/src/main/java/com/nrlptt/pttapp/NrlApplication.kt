@@ -103,6 +103,7 @@ class NrlApplication : Application() {
             },
             onScoPlaybackReady = {
                 runCatching { audioEngine.recoverPlayback() }
+                runCatching { com.nrlptt.pttapp.platform.push.BluetoothPttController.getInstance(this).playA2dpWakePulse() }
             },
         ).apply {
             ensureApplied()

@@ -1328,6 +1328,53 @@ class BluetoothPttController private constructor(private val appContext: Context
             .build()
 
     /**
+     * Wakes up a Bluetooth A2DP speaker amplifier after HFP SCO teardown by writing 160ms of
+     * inaudible (-90 dBFS) ±1 LSB dither on USAGE_MEDIA directly to the A2DP output device.
+     * Exact zeros often fail to wake noise-gated Bluetooth speaker-mic DACs (e.g. AIRTWS).
+     */
+    fun playA2dpWakePulse() {
+        ioExecutor.execute {
+            val sampleRate = 16_000
+            val frames = ShortArray(2_560) { idx -> if (idx % 2 == 0) 1 else -1 } // 160ms at -90 dBFS
+            val bufferBytes = frames.size * 2
+            var track: AudioTrack? = null
+            try {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+                val format = AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    val am = appContext.getSystemService(AudioManager::class.java)
+                    val a2dp = am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                        ?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+                    if (a2dp != null) {
+                        runCatching { track.preferredDevice = a2dp }
+                    }
+                    track.write(frames, 0, frames.size)
+                    track.play()
+                    Thread.sleep(170L)
+                    track.stop()
+                }
+            } catch (t: Throwable) {
+                Log.d(TAG, "A2DP wake pulse skipped: ${t.message}")
+            } finally {
+                runCatching { track?.release() }
+            }
+        }
+    }
+
+    /**
      * Plays a 40ms zero-amplitude silent frame on USAGE_MEDIA without taking audio focus.
      * Android's MediaSessionService only keeps Bluetooth AVRCP media button routing (e.g.
      * KEYCODE_MEDIA_NEXT 87 / KEYCODE_MEDIA_PREVIOUS 88) attached to a MediaSession after BT

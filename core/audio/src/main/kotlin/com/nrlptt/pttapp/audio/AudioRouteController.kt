@@ -131,8 +131,21 @@ class AudioRouteController(
     @Volatile
     private var startScoCount: Int = 0
 
+    @Volatile
+    private var needPostTxA2dpWake: Boolean = false
+
+    @Volatile
+    private var lastScoTxUsedCommFallback: Boolean = false
+
     private val scoPlaybackWakeRunnable = Runnable {
-        if (!isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
+        if (!isTransmitting && (activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP || activeRoute.type == AudioOutputRoute.BLUETOOTH_A2DP)) {
+            onScoPlaybackReady()
+        }
+    }
+
+    private val postTxA2dpWakeRunnable = Runnable {
+        if (!isTransmitting && needPostTxA2dpWake) {
+            needPostTxA2dpWake = false
             onScoPlaybackReady()
         }
     }
@@ -163,6 +176,11 @@ class AudioRouteController(
             if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED && !isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
                 mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
                 mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_DELAY_MS)
+            } else if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED && !isTransmitting && needPostTxA2dpWake) {
+                // Bluetooth SCO just finished tearing down and A2DP is unsuspending:
+                // wait 180ms for A2DP sink to resume, then recover AudioTrack & wake speaker amp.
+                mainHandler.removeCallbacks(postTxA2dpWakeRunnable)
+                mainHandler.postDelayed(postTxA2dpWakeRunnable, A2DP_POST_SCO_WAKE_DELAY_MS)
             }
         }
     }
@@ -209,10 +227,16 @@ class AudioRouteController(
         if (scoStateReceiverRegistered) return
         val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
         runCatching {
-            if (Build.VERSION.SDK_INT >= 33) {
-                context.registerReceiver(scoStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            val sticky = if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(scoStateReceiver, filter, Context.RECEIVER_EXPORTED)
             } else {
                 context.registerReceiver(scoStateReceiver, filter)
+            }
+            if (sticky != null) {
+                currentScoState = sticky.getIntExtra(
+                    AudioManager.EXTRA_SCO_AUDIO_STATE,
+                    AudioManager.SCO_AUDIO_STATE_DISCONNECTED,
+                )
             }
             scoStateReceiverRegistered = true
         }
@@ -267,7 +291,10 @@ class AudioRouteController(
         val changed = isTransmitting != transmitting
         isTransmitting = transmitting
         if (transmitting) {
+            needPostTxA2dpWake = false
+            lastScoTxUsedCommFallback = false
             mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+            mainHandler.removeCallbacks(postTxA2dpWakeRunnable)
             if (changed && preferAvrcpStandby) {
                 select(selectedMode)
             }
@@ -276,11 +303,16 @@ class AudioRouteController(
             val hasA2dp = availableRoutes().any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
             if (changed && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP && preferAvrcpStandby && hasA2dp) {
                 // Like SmartPTT AudioRecordManager$1: dual-mode A2DP+HFP headsets (e.g. AIRTWS)
-                // close SCO immediately on TX release and return straight to A2DP MODE_NORMAL.
+                // close SCO immediately on TX release, then recover/wake A2DP playback once SCO
+                // finishes tearing down so incoming voice never stays silent.
                 isReceivingAudio = false
+                needPostTxA2dpWake = true
                 mainHandler.removeCallbacks(rxIdleCheckRunnable)
                 mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+                mainHandler.removeCallbacks(postTxA2dpWakeRunnable)
                 select(selectedMode)
+                mainHandler.postDelayed(postTxA2dpWakeRunnable, A2DP_POST_SCO_FALLBACK_MS)
+                mainHandler.postDelayed(scoPlaybackWakeRunnable, A2DP_POST_SCO_RETRY_MS)
             } else if (changed && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
                 // HFP-only headsets without A2DP keep SCO alive briefly after TX release so
                 // incoming replies bind cleanly onto the active Bluetooth SCO speaker path.
@@ -303,8 +335,10 @@ class AudioRouteController(
         if (Looper.myLooper() == Looper.getMainLooper()) return
         if (activeRoute.type != AudioOutputRoute.BLUETOOTH_HFP) return
         val avrcpNormalScoTx = preferAvrcpStandby && isTransmitting
-        val deadline = SystemClock.elapsedRealtime() + SCO_CONNECT_WAIT_MS
+        val waitMs = if (avrcpNormalScoTx) SCO_NORMAL_CONNECT_WAIT_MS else SCO_CONNECT_WAIT_MS
+        val deadline = SystemClock.elapsedRealtime() + waitMs
         while (SystemClock.elapsedRealtime() < deadline) {
+            if (!isTransmitting) return
             val ready = if (Build.VERSION.SDK_INT >= 31 && !avrcpNormalScoTx) {
                 runCatching {
                     manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
@@ -323,11 +357,21 @@ class AudioRouteController(
                 return
             }
         }
-        // Fallback for strict Android 12+ ROMs that refuse startBluetoothSco() while in MODE_NORMAL:
-        // promote to MODE_IN_COMMUNICATION + setCommunicationDevice(SCO) so the BT mic never records silence.
+        if (avrcpNormalScoTx && currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTING) {
+            val extraDeadline = SystemClock.elapsedRealtime() + SCO_CONNECTING_GRACE_MS
+            while (SystemClock.elapsedRealtime() < extraDeadline && isTransmitting) {
+                if (currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED) return
+                try {
+                    Thread.sleep(25L)
+                } catch (_: InterruptedException) {
+                    return
+                }
+            }
+        }
         if (avrcpNormalScoTx && Build.VERSION.SDK_INT >= 31 && isTransmitting &&
-            currentScoState != AudioManager.SCO_AUDIO_STATE_CONNECTED
+            currentScoState == AudioManager.SCO_AUDIO_STATE_DISCONNECTED
         ) {
+            lastScoTxUsedCommFallback = true
             synchronized(routeLock) {
                 if (!isTransmitting) return
                 runCatching { manager.mode = AudioManager.MODE_IN_COMMUNICATION }
@@ -430,7 +474,12 @@ class AudioRouteController(
     fun hasBluetoothConnected(): Boolean = connectedBluetoothModes().isNotEmpty()
 
     fun currentProtocol(): String = when (activeRoute.type) {
-        AudioOutputRoute.BLUETOOTH_HFP -> if (preferAvrcpStandby && !isTransmitting && !isReceivingAudio) "HFP (按需SCO·按键待机)" else "HFP (SCO)"
+        AudioOutputRoute.BLUETOOTH_HFP -> when {
+            preferAvrcpStandby && isTransmitting && lastScoTxUsedCommFallback -> "HFP (通话SCO)"
+            preferAvrcpStandby && isTransmitting -> "HFP (音乐SCO)"
+            preferAvrcpStandby && !isTransmitting -> "HFP (A2DP放音·按需SCO)"
+            else -> "HFP (SCO)"
+        }
         AudioOutputRoute.BLUETOOTH_A2DP -> "A2DP"
         AudioOutputRoute.BLUETOOTH_BLE_AUDIO -> "LE Audio (LC3)"
         AudioOutputRoute.BLUETOOTH_HEARING_AID -> "助听器 (ASHA)"
@@ -601,9 +650,21 @@ class AudioRouteController(
         }
 
         // Update AudioTrack.preferredDevice, AudioRecord.preferredDevice & stream usage immediately!
+        // For dual-mode A2DP+HFP headsets in AVRCP music-player mode (e.g. AIRTWS): keep AudioTrack
+        // on USAGE_MEDIA + A2DP even during half-duplex TX so we never spin up a VoIP playback
+        // stream (which triggers call-mode AVRCP suppression) or break A2DP playback after TX.
+        val keepA2dpPlaybackTrack = effectiveType == AudioOutputRoute.BLUETOOTH_HFP &&
+            preferAvrcpStandby &&
+            hasA2dp
+        val effectiveOutputDevice = if (keepA2dpPlaybackTrack) {
+            findOutputDevice(AudioOutputRoute.BLUETOOTH_A2DP, preferredDeviceId = null) ?: outputDeviceInfo
+        } else {
+            outputDeviceInfo
+        }
+        val effectiveOutputUseMedia = if (keepA2dpPlaybackTrack) true else useMediaStream
         val inputDeviceInfo = if (useMediaStream) null else findInputDevice(effectiveType)
         onInputDeviceChanged(inputDeviceInfo)
-        onOutputDeviceChanged(outputDeviceInfo, useMediaStream)
+        onOutputDeviceChanged(effectiveOutputDevice, effectiveOutputUseMedia)
         if (useMediaStream) {
             mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
             onMediaModeEntered()
@@ -778,9 +839,14 @@ class AudioRouteController(
         private const val RX_SCO_HANG_MS = 1_200L
         private const val TX_SCO_HANG_MS = 1_500L
         private const val SCO_CONNECT_WAIT_MS = 350L
+        private const val SCO_NORMAL_CONNECT_WAIT_MS = 850L
+        private const val SCO_CONNECTING_GRACE_MS = 400L
         private const val SCO_FALLBACK_WAIT_MS = 250L
         private const val SCO_PLAYBACK_WAKE_DELAY_MS = 120L
         private const val SCO_PLAYBACK_WAKE_RETRY_MS = 420L
+        private const val A2DP_POST_SCO_WAKE_DELAY_MS = 180L
+        private const val A2DP_POST_SCO_FALLBACK_MS = 550L
+        private const val A2DP_POST_SCO_RETRY_MS = 1_100L
         private const val PENDING_SCO_NONE = 0
         private const val PENDING_SCO_START = 1
         private const val PENDING_SCO_STOP = 2
