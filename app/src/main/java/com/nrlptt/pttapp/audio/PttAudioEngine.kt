@@ -8,6 +8,7 @@ class PttAudioEngine(
     context: Context,
     private val engine: AndroidAudioEngine = AndroidAudioEngine(context),
     private val closeEngineOnClose: Boolean = true,
+    private val useMediaFocus: () -> Boolean = { false },
 ) {
     private val g711 = G711Codec()
     private val context = context.applicationContext
@@ -190,6 +191,7 @@ class PttAudioEngine(
                     engine.mixer.setDuckMultiplier(if (ducked) 0.2f else 1f, source)
                 }
             },
+            useMediaFocus = useMediaFocus,
         )
     }
 }

@@ -240,6 +240,9 @@ class AudioRouteController(
         select(selectedMode)
     }
 
+    fun shouldUseMediaFocus(): Boolean =
+        preferAvrcpStandby || activeRoute.type == AudioOutputRoute.BLUETOOTH_A2DP
+
     fun notifyPlaybackActivity() {
         lastRxActivityAtMs = SystemClock.elapsedRealtime()
         if (isReceivingAudio) return

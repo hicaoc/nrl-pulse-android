@@ -19,6 +19,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -330,7 +331,22 @@ class BluetoothPttController private constructor(private val appContext: Context
         if (!transmitting) {
             lastDispatchedPttDown = false
         }
+        // Keep MediaSession firmly in STATE_PLAYING during TX so Bluetooth AVRCP headsets
+        // (e.g. AIRTWS Next/Previous track keys 87/88) keep treating the app as an active
+        // music player and deliver the release skip key immediately.
+        if (started && shouldHoldMediaSession()) {
+            mainHandler.post {
+                runCatching {
+                    mediaSession?.apply {
+                        setPlaybackState(buildPlaybackState(active = true))
+                        isActive = true
+                    }
+                }
+            }
+        }
     }
+
+    fun mediaSessionToken(): MediaSession.Token? = mediaSession?.sessionToken
 
     fun isNativePttConnected(): Boolean = sppSockets.isNotEmpty() || gattDeviceNames.isNotEmpty()
 
@@ -1220,18 +1236,23 @@ class BluetoothPttController private constructor(private val appContext: Context
     }
 
     private fun ensureMediaSessionActive(reassertPriority: Boolean = false) {
-        val activePlayback = learning || sessionActive
+        val activePlayback = learning || sessionActive || appTransmitting
+        val mediaAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
         if (mediaSession == null) {
             val session = runCatching {
                 MediaSession(appContext, "nrl-ptt-bt").apply {
                     @Suppress("DEPRECATION")
                     setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+                    setPlaybackToLocal(mediaAttrs)
                     setCallback(mediaCallback, mainHandler)
                     setMetadata(
                         MediaMetadata.Builder()
                             .putString(MediaMetadata.METADATA_KEY_TITLE, "NRL PTT")
                             .putString(MediaMetadata.METADATA_KEY_ARTIST, "Bluetooth PTT")
-                            .putLong(MediaMetadata.METADATA_KEY_DURATION, -1L)
+                            .putLong(MediaMetadata.METADATA_KEY_DURATION, 3_600_000L)
                             .build(),
                     )
                     val mbIntent = Intent(appContext, PttMediaButtonReceiver::class.java)
@@ -1249,6 +1270,7 @@ class BluetoothPttController private constructor(private val appContext: Context
             }.getOrNull()
             mediaSession = session
             if (session != null) {
+                registerLegacyMediaButtonReceiver()
                 playSilentMediaSessionKick()
             }
         } else {
@@ -1262,10 +1284,27 @@ class BluetoothPttController private constructor(private val appContext: Context
                 }
             }
             if (reassertPriority) {
+                registerLegacyMediaButtonReceiver()
                 playSilentMediaSessionKick()
             }
         }
         _status.value = _status.value.copy(mediaSessionActive = mediaSession?.isActive == true)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun registerLegacyMediaButtonReceiver() {
+        runCatching {
+            val am = appContext.getSystemService(AudioManager::class.java) ?: return
+            am.registerMediaButtonEventReceiver(ComponentName(appContext, PttMediaButtonReceiver::class.java))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun unregisterLegacyMediaButtonReceiver() {
+        runCatching {
+            val am = appContext.getSystemService(AudioManager::class.java) ?: return
+            am.unregisterMediaButtonEventReceiver(ComponentName(appContext, PttMediaButtonReceiver::class.java))
+        }
     }
 
     private fun buildPlaybackState(active: Boolean): PlaybackState =
@@ -1282,7 +1321,7 @@ class BluetoothPttController private constructor(private val appContext: Context
             )
             .setState(
                 if (active) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                1_000L,
                 if (active) 1.0f else 0.0f,
                 SystemClock.elapsedRealtime(),
             )
@@ -1334,6 +1373,7 @@ class BluetoothPttController private constructor(private val appContext: Context
     }
 
     private fun releaseMediaSession() {
+        unregisterLegacyMediaButtonReceiver()
         val existing = mediaSession
         mediaSession = null
         if (existing != null) {

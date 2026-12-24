@@ -2,6 +2,7 @@ package com.nrlptt.pttapp.platform.push
 
 import android.annotation.SuppressLint
 import android.annotation.TargetApi
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -159,16 +160,46 @@ class PttSessionService : Service() {
                 PendingIntent.getService(this, requestCode, intent, flags)
             }
         }
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle(snapshot.title.ifBlank { "NRL 互联" })
-            .setContentText(snapshot.subtitle.ifBlank { "正在保持通联连接" }).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentIntent(contentIntent).setOngoing(true).setColor(when (snapshot.network) {
-                CompanionNetwork.NRL -> 0xff16856b.toInt()
-                CompanionNetwork.DMR -> 0xffd38b26.toInt()
-                CompanionNetwork.FMO -> 0xff2688c9.toInt()
-            })
-        if (!snapshot.isTransmitting) builder.addAction(0, "Talk", serviceIntent(ACTION_TALK, 11))
-        builder.addAction(0, "End", serviceIntent(ACTION_PTT_STOP, 12))
-        val notification = builder.build()
+        val color = when (snapshot.network) {
+            CompanionNetwork.NRL -> 0xff16856b.toInt()
+            CompanionNetwork.DMR -> 0xffd38b26.toInt()
+            CompanionNetwork.FMO -> 0xff2688c9.toInt()
+        }
+        val mediaToken = runCatching { BluetoothPttController.getInstance(this).mediaSessionToken() }.getOrNull()
+        val notification = if (mediaToken != null) {
+            // Attach platform MediaStyle + MediaSession.Token so Android SystemUI & MediaSessionService
+            // officially treat NRL Pulse as the active music player for AVRCP Next/Previous (87/88) keys.
+            val platformBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            platformBuilder
+                .setContentTitle(snapshot.title.ifBlank { "NRL 互联" })
+                .setContentText(snapshot.subtitle.ifBlank { "正在保持通联连接" })
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .setColor(color)
+                .setStyle(Notification.MediaStyle().setMediaSession(mediaToken))
+            if (!snapshot.isTransmitting) {
+                platformBuilder.addAction(
+                    Notification.Action.Builder(android.R.drawable.ic_btn_speak_now, "Talk", serviceIntent(ACTION_TALK, 11)).build(),
+                )
+            }
+            platformBuilder.addAction(
+                Notification.Action.Builder(android.R.drawable.ic_media_pause, "End", serviceIntent(ACTION_PTT_STOP, 12)).build(),
+            )
+            platformBuilder.build()
+        } else {
+            val builder = NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle(snapshot.title.ifBlank { "NRL 互联" })
+                .setContentText(snapshot.subtitle.ifBlank { "正在保持通联连接" }).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(contentIntent).setOngoing(true).setColor(color)
+            if (!snapshot.isTransmitting) builder.addAction(0, "Talk", serviceIntent(ACTION_TALK, 11))
+            builder.addAction(0, "End", serviceIntent(ACTION_PTT_STOP, 12))
+            builder.build()
+        }
         return if (Build.VERSION.SDK_INT >= 34) {
             val microphone = ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val bluetooth = ContextCompat.checkSelfPermission(this, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -213,7 +244,7 @@ class PttSessionService : Service() {
                 manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             } else {
                 @Suppress("DEPRECATION")
-                manager.requestAudioFocus(focusListener, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) ==
+                manager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) ==
                     AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
         }.getOrDefault(false)
@@ -309,9 +340,14 @@ class PttSessionService : Service() {
 @TargetApi(Build.VERSION_CODES.O)
 private object AudioManagerCompat {
     fun focusRequest(listener: AudioManager.OnAudioFocusChangeListener): android.media.AudioFocusRequest =
-        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setOnAudioFocusChangeListener(listener)
-            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setWillPauseWhenDucked(true).build()
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setWillPauseWhenDucked(false)
+            .build()
 }

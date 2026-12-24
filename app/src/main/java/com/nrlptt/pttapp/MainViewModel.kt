@@ -256,7 +256,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var yaesuSavedCodec: AudioCodec? = null
     private val wearBridge = WearBridge(application)
     private var wearTxJob: Job? = null
-    private val audio = PttAudioEngine(application, (application as NrlApplication).audioEngine, closeEngineOnClose = false).apply {
+    private val audio = PttAudioEngine(
+        application,
+        (application as NrlApplication).audioEngine,
+        closeEngineOnClose = false,
+        useMediaFocus = { (application as NrlApplication).audioRoutes.shouldUseMediaFocus() },
+    ).apply {
         onTransmissionStateChanged = { transmitting ->
             runCatching { (application as NrlApplication).audioRoutes.setTransmitting(transmitting) }
             runCatching { bluetoothPtt.setAppTransmitting(transmitting) }
