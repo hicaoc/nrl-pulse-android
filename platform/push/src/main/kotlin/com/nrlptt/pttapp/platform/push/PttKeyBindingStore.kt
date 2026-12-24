@@ -14,6 +14,14 @@ class PttKeyBindingStore(context: Context) {
             if (transportName.isNullOrBlank()) BluetoothPttTransport.NONE
             else BluetoothPttTransport.valueOf(transportName)
         }.getOrDefault(BluetoothPttTransport.NONE)
+        val charUuid = preferences.getString("btCharacteristicUuid", null)
+        // Auto-clear bogus HFP battery/telemetry bindings (e.g. +IPHONEACCEV from AIRTWS)
+        if (transport == BluetoothPttTransport.HFP_AT &&
+            com.nrlptt.pttapp.model.BluetoothPttProtocol.isIgnoredHfpVendorCommand(charUuid)
+        ) {
+            clearBinding()
+            return PttKeyBinding()
+        }
         return PttKeyBinding(
             keyCode = preferences.getInt("keyCode", 0).takeIf { it > 0 },
             downAction = preferences.getString("downAction", null),
@@ -22,7 +30,7 @@ class PttKeyBindingStore(context: Context) {
             btTransport = transport,
             btDeviceAddress = preferences.getString("btDeviceAddress", null),
             btDeviceName = preferences.getString("btDeviceName", null),
-            btCharacteristicUuid = preferences.getString("btCharacteristicUuid", null),
+            btCharacteristicUuid = charUuid,
             btDownPayload = preferences.getString("btDownPayload", null),
             btUpPayload = preferences.getString("btUpPayload", null),
         )

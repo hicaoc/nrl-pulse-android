@@ -141,6 +141,21 @@ object BluetoothPttProtocol {
         "+XEVENT", "+HYTERA", "+HYT", "+KEY", "+BTN", "+CSIP",
     )
 
+    private val IGNORED_HFP_VENDOR_COMMANDS = setOf(
+        "+IPHONEACCEV", "IPHONEACCEV", // Apple HFP battery / dock telemetry (e.g. AIRTWS +IPHONEACCEV=1,1,9)
+        "+XAPL", "XAPL",               // Apple accessory identification
+        "+APLSIRI", "APLSIRI",         // Apple Siri status
+        "+BIEV", "BIEV",               // Bluetooth HFP HF indicator (battery/signal)
+        "+BIND", "BIND", "+BIA", "BIA",
+        "+CSRSF", "CSRSF",             // CSR supported features
+        "+ANDROID", "ANDROID",
+        "+CGMI", "+CGMM", "+CIND",
+    )
+
+    private val IGNORED_XEVENT_SUBEVENTS = setOf(
+        "BATTERY", "USER-AGENT", "AUDIO", "SENSOR", "DON", "DOFF", "DOCK", "SIGNAL",
+    )
+
     private val IGNORED_BLE_SHORT_UUIDS = setOf(
         "2a19", // Battery Level
         "2a00", // Device Name
@@ -240,7 +255,19 @@ object BluetoothPttProtocol {
         return shortId in IGNORED_BLE_SHORT_UUIDS
     }
 
+    fun isIgnoredHfpVendorCommand(command: String?, args: List<Any?> = emptyList()): Boolean {
+        val normalizedCmd = command?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        if (normalizedCmd.isEmpty()) return true
+        if (normalizedCmd in IGNORED_HFP_VENDOR_COMMANDS) return true
+        if (normalizedCmd == "+XEVENT" || normalizedCmd == "XEVENT") {
+            val firstArg = args.firstOrNull()?.toString()?.trim()?.uppercase(Locale.ROOT).orEmpty()
+            if (firstArg in IGNORED_XEVENT_SUBEVENTS) return true
+        }
+        return false
+    }
+
     fun parseHfpVendorEvent(command: String?, args: List<Any?>): BluetoothPttSignal? {
+        if (isIgnoredHfpVendorCommand(command, args)) return null
         val normalizedCmd = command?.trim()?.uppercase(Locale.ROOT).orEmpty()
         if (normalizedCmd.isEmpty()) return null
         val joinedArgs = args.filterNotNull().joinToString(",") { it.toString().trim() }.uppercase(Locale.ROOT)

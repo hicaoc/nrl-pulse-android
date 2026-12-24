@@ -4559,6 +4559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun syncAvrcpStandbyMode(binding: com.nrlptt.pttapp.model.PttKeyBinding, learning: Boolean) {
         val needsAvrcp = learning ||
             binding.btTransport == com.nrlptt.pttapp.model.BluetoothPttTransport.MEDIA_BUTTON ||
+            (binding.btTransport == com.nrlptt.pttapp.model.BluetoothPttTransport.NONE && !bluetoothPtt.isNativePttConnected()) ||
             (binding.keyCode != null && BluetoothPttController.isMediaKeyCode(binding.keyCode!!)) ||
             (binding.releaseKeyCode != null && BluetoothPttController.isMediaKeyCode(binding.releaseKeyCode!!))
         runCatching { (getApplication<Application>() as NrlApplication).audioRoutes.setPreferAvrcpStandby(needsAvrcp) }

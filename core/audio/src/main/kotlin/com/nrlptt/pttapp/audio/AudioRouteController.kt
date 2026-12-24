@@ -59,7 +59,11 @@ internal object AudioRoutePolicy {
         if (preferAvrcpStandby) {
             when (effectiveType) {
                 AudioOutputRoute.BLUETOOTH_HFP -> {
-                    if (!isTransmitting && !isReceivingAudio) {
+                    // Like SmartPTT's BluetoothUtil.needKeepSco = !isBluetoothA2dpOn:
+                    // Dual-mode headsets with A2DP (e.g. AIRTWS) keep both IDLE and RX playback
+                    // on A2DP (MODE_NORMAL, SCO closed) so AVRCP 87/88 PTT keys stay responsive;
+                    // HFP-only headsets without A2DP open SCO on RX as well as TX.
+                    if (!isTransmitting && (hasA2dp || !isReceivingAudio)) {
                         val playbackType = if (hasA2dp) AudioOutputRoute.BLUETOOTH_A2DP else AudioOutputRoute.BLUETOOTH_HFP
                         return AudioStreamDecision(playbackType, useMediaStream = true)
                     }
@@ -266,10 +270,17 @@ class AudioRouteController(
             }
             waitForScoIfNeeded()
         } else {
-            // Keep HFP SCO alive briefly after TX release so incoming replies & AudioTrack
-            // recovery bind cleanly onto the active Bluetooth SCO output without needing a
-            // manual keypad beep to re-open the Bluetooth speaker path.
-            if (changed && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
+            val hasA2dp = availableRoutes().any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
+            if (changed && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP && preferAvrcpStandby && hasA2dp) {
+                // Like SmartPTT AudioRecordManager$1: dual-mode A2DP+HFP headsets (e.g. AIRTWS)
+                // close SCO immediately on TX release and return straight to A2DP MODE_NORMAL.
+                isReceivingAudio = false
+                mainHandler.removeCallbacks(rxIdleCheckRunnable)
+                mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+                select(selectedMode)
+            } else if (changed && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
+                // HFP-only headsets without A2DP keep SCO alive briefly after TX release so
+                // incoming replies bind cleanly onto the active Bluetooth SCO speaker path.
                 lastRxActivityAtMs = SystemClock.elapsedRealtime()
                 isReceivingAudio = true
                 mainHandler.removeCallbacks(rxIdleCheckRunnable)
@@ -288,16 +299,18 @@ class AudioRouteController(
     private fun waitForScoIfNeeded() {
         if (Looper.myLooper() == Looper.getMainLooper()) return
         if (activeRoute.type != AudioOutputRoute.BLUETOOTH_HFP) return
+        val avrcpNormalScoTx = preferAvrcpStandby && isTransmitting
         val deadline = SystemClock.elapsedRealtime() + SCO_CONNECT_WAIT_MS
         while (SystemClock.elapsedRealtime() < deadline) {
-            val ready = if (Build.VERSION.SDK_INT >= 31) {
+            val ready = if (Build.VERSION.SDK_INT >= 31 && !avrcpNormalScoTx) {
                 runCatching {
                     manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                         currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED
                 }.getOrDefault(false)
             } else {
                 runCatching {
-                    currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED || manager.isBluetoothScoOn
+                    currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED ||
+                        (Build.VERSION.SDK_INT < 31 && manager.isBluetoothScoOn)
                 }.getOrDefault(false)
             }
             if (ready) return
@@ -305,6 +318,34 @@ class AudioRouteController(
                 Thread.sleep(25L)
             } catch (_: InterruptedException) {
                 return
+            }
+        }
+        // Fallback for strict Android 12+ ROMs that refuse startBluetoothSco() while in MODE_NORMAL:
+        // promote to MODE_IN_COMMUNICATION + setCommunicationDevice(SCO) so the BT mic never records silence.
+        if (avrcpNormalScoTx && Build.VERSION.SDK_INT >= 31 && isTransmitting &&
+            currentScoState != AudioManager.SCO_AUDIO_STATE_CONNECTED
+        ) {
+            synchronized(routeLock) {
+                if (!isTransmitting) return
+                runCatching { manager.mode = AudioManager.MODE_IN_COMMUNICATION }
+                val commDevices = runCatching { manager.availableCommunicationDevices }.getOrDefault(emptyList())
+                val scoDevice = findCommunicationDevice(commDevices, AudioOutputRoute.BLUETOOTH_HFP, preferredDeviceId = null)
+                if (scoDevice != null) {
+                    runCatching { manager.setCommunicationDevice(scoDevice) }
+                }
+            }
+            val fallbackDeadline = SystemClock.elapsedRealtime() + SCO_FALLBACK_WAIT_MS
+            while (SystemClock.elapsedRealtime() < fallbackDeadline) {
+                val ready = runCatching {
+                    manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED
+                }.getOrDefault(false)
+                if (ready) return
+                try {
+                    Thread.sleep(25L)
+                } catch (_: InterruptedException) {
+                    return
+                }
             }
         }
     }
@@ -509,42 +550,49 @@ class AudioRouteController(
             // and AudioManager in MODE_NORMAL so Bluetooth AVRCP PTT keys (e.g. 87/88) are not blocked.
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { manager.clearCommunicationDevice() }
-            } else {
-                stopLegacyScoLocked()
-                runCatching { manager.isSpeakerphoneOn = false }
             }
-            runCatching { manager.mode = AudioManager.MODE_NORMAL }
+            if (Build.VERSION.SDK_INT < 31 || startScoCount > 0 || runCatching { manager.isBluetoothScoOn }.getOrDefault(false)) {
+                stopLegacyScoLocked()
+            }
+            runCatching {
+                manager.isSpeakerphoneOn = false
+                manager.mode = AudioManager.MODE_NORMAL
+            }
         } else {
-            // Like SmartPTT's AndroidUtil.updateAudioMode: on legacy Android (< API 31), keep
-            // MODE_NORMAL during Bluetooth SCO TX so AVRCP media release keys (87/88) have the
-            // best chance to pass through while SCO audio is active.
-            val legacyScoNormalTx = Build.VERSION.SDK_INT < 31 &&
-                effectiveType == AudioOutputRoute.BLUETOOTH_HFP &&
+            // Like SmartPTT's AndroidUtil.updateAudioMode (which lets AIRTWS 87/88 release keys
+            // pass through while recording over HFP SCO): when AVRCP media-key PTT is active on
+            // HFP TX, keep AudioManager in MODE_NORMAL and open SCO via startBluetoothSco().
+            // If a strict Android 12+ ROM refuses SCO in MODE_NORMAL, waitForScoIfNeeded()
+            // automatically promotes to MODE_IN_COMMUNICATION + setCommunicationDevice(SCO).
+            val avrcpNormalScoTx = effectiveType == AudioOutputRoute.BLUETOOTH_HFP &&
                 isTransmitting &&
                 preferAvrcpStandby
-            runCatching {
-                manager.mode = if (legacyScoNormalTx) AudioManager.MODE_NORMAL else AudioManager.MODE_IN_COMMUNICATION
-            }
-            if (Build.VERSION.SDK_INT >= 31) {
-                val commDevices = runCatching { manager.availableCommunicationDevices }.getOrDefault(emptyList())
-                val commDevice = findCommunicationDevice(commDevices, effectiveType, preferredDeviceId)
-                val setOk = commDevice != null && runCatching { manager.setCommunicationDevice(commDevice) }.getOrDefault(false)
-                if (!setOk) {
-                    runCatching { manager.clearCommunicationDevice() }
+            if (avrcpNormalScoTx) {
+                runCatching { manager.mode = AudioManager.MODE_NORMAL }
+                startLegacyScoLocked()
+            } else {
+                runCatching { manager.mode = AudioManager.MODE_IN_COMMUNICATION }
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val commDevices = runCatching { manager.availableCommunicationDevices }.getOrDefault(emptyList())
+                    val commDevice = findCommunicationDevice(commDevices, effectiveType, preferredDeviceId)
+                    val setOk = commDevice != null && runCatching { manager.setCommunicationDevice(commDevice) }.getOrDefault(false)
+                    if (!setOk) {
+                        runCatching { manager.clearCommunicationDevice() }
+                        if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
+                            startLegacyScoLocked()
+                        } else {
+                            stopLegacyScoLocked()
+                            runCatching { manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER) }
+                        }
+                    }
+                } else {
+                    // Legacy Android 7–11 routing with SmartPTT SCO state machine
                     if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
                         startLegacyScoLocked()
                     } else {
                         stopLegacyScoLocked()
                         runCatching { manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER) }
                     }
-                }
-            } else {
-                // Legacy Android 7–11 routing with SmartPTT SCO state machine
-                if (effectiveType == AudioOutputRoute.BLUETOOTH_HFP) {
-                    startLegacyScoLocked()
-                } else {
-                    stopLegacyScoLocked()
-                    runCatching { manager.isSpeakerphoneOn = (effectiveType == AudioOutputRoute.SPEAKER) }
                 }
             }
         }
@@ -727,6 +775,7 @@ class AudioRouteController(
         private const val RX_SCO_HANG_MS = 1_200L
         private const val TX_SCO_HANG_MS = 1_500L
         private const val SCO_CONNECT_WAIT_MS = 350L
+        private const val SCO_FALLBACK_WAIT_MS = 250L
         private const val SCO_PLAYBACK_WAKE_DELAY_MS = 120L
         private const val SCO_PLAYBACK_WAKE_RETRY_MS = 420L
         private const val PENDING_SCO_NONE = 0

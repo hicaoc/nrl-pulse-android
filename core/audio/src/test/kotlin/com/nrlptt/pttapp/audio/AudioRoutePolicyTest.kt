@@ -26,8 +26,10 @@ class AudioRoutePolicyTest {
             isTransmitting = false,
             isReceivingAudio = true,
         )
-        assertEquals(AudioOutputRoute.BLUETOOTH_HFP, receiving.playbackRouteType)
-        assertFalse(receiving.useMediaStream)
+        // Dual-mode A2DP+HFP headsets (e.g. AIRTWS) stay on A2DP during RX to keep SCO closed
+        // and AVRCP 87/88 PTT keys responsive, matching SmartPTT's needKeepSco = !hasA2dp.
+        assertEquals(AudioOutputRoute.BLUETOOTH_A2DP, receiving.playbackRouteType)
+        assertTrue(receiving.useMediaStream)
 
         val receivingHfpOnly = AudioRoutePolicy.resolveStreamDecision(
             effectiveType = AudioOutputRoute.BLUETOOTH_HFP,

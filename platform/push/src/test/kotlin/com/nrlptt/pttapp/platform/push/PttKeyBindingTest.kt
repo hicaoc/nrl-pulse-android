@@ -161,6 +161,13 @@ class PttKeyBindingTest {
 
         val up = BluetoothPttProtocol.parseHfpVendorEvent("+XEVENT", listOf("PTT_UP"))
         assertEquals(false, up?.isDown)
+
+        // Apple HFP battery / accessory telemetry (e.g. AIRTWS +IPHONEACCEV=1,1,9) must be ignored
+        assertNull(BluetoothPttProtocol.parseHfpVendorEvent("+IPHONEACCEV", listOf(1, 1, 9)))
+        assertNull(BluetoothPttProtocol.parseHfpVendorEvent("+IPHONEACCEV", listOf(1, 1, 1)))
+        assertNull(BluetoothPttProtocol.parseHfpVendorEvent("+XAPL", listOf("0000-0000-0100", 2)))
+        assertNull(BluetoothPttProtocol.parseHfpVendorEvent("+XEVENT", listOf("BATTERY", 5, 5, 0, 0)))
+        assertTrue(BluetoothPttProtocol.isIgnoredHfpVendorCommand("+IPHONEACCEV"))
     }
 
     @Test fun smartPttBlePttZVerifyAndVendorPayloadsAreDecoded() {
