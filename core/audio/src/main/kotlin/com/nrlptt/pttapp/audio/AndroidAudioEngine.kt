@@ -31,7 +31,15 @@ class AndroidAudioEngine private constructor(
     onError: (Throwable) -> Unit,
     onDiagLog: (String) -> Unit = {},
 ) : ManagedAudioEngine(
-    recorderFactory = { rate -> AndroidPcmRecorder(context, rate, inputDeviceRef.get(), onDiagLog) },
+    recorderFactory = { rate ->
+        AndroidPcmRecorder(
+            context = context,
+            targetSampleRate = rate,
+            preferredInputDevice = inputDeviceRef.get(),
+            preferNormalMic = routingTargetRef.get().useMediaStream,
+            onDiagLog = onDiagLog,
+        )
+    },
     playerFactory = { rate ->
         AndroidPcmPlayer(rate, routingTargetRef.get(), onDiagLog) { player ->
             activePlayerRef.compareAndSet(player, null)
@@ -80,6 +88,7 @@ private class AndroidPcmRecorder(
     private val context: Context,
     private val targetSampleRate: Int,
     private val preferredInputDevice: AudioDeviceInfo?,
+    private val preferNormalMic: Boolean = false,
     private val onDiagLog: (String) -> Unit = {},
 ) : PcmRecorder {
     private data class CaptureCandidate(val audioSource: Int, val sampleRate: Int)
@@ -103,9 +112,10 @@ private class AndroidPcmRecorder(
         }
         val rates = listOf(targetSampleRate, 16_000, 48_000, 44_100).distinct()
         // Like SmartPTT's AudioRecordManager.getTargetAudioSource(): prefer AudioSource.MIC on
-        // Bluetooth HFP SCO links to avoid aggressive call-mode DSP / AGC noise-floor boosting.
+        // Bluetooth HFP SCO links and in MODE_NORMAL/A2DP media mode (e.g. Hytera PDC690 mutes
+        // VOICE_COMMUNICATION when AudioManager is in MODE_NORMAL + poc_status=off).
         val isBluetoothScoInput = preferredInputDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-        val sources = if (isBluetoothScoInput) {
+        val sources = if (isBluetoothScoInput || preferNormalMic) {
             listOf(
                 MediaRecorder.AudioSource.MIC,
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,

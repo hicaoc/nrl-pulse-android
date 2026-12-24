@@ -422,7 +422,15 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             if (field == value) return
             field = value
             if (value && supported) {
-                worker.execute { setPocAudioStatusLocked(active = false, force = true) }
+                worker.execute {
+                    val active = client
+                    if (active != null && voipCallStateActive) {
+                        BluetoothPttDiagLog.record("PDC", "setVoipState(false, IDLE) reason=suppress")
+                        runCatching { active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType) }
+                        voipCallStateActive = false
+                    }
+                    setPocAudioStatusLocked(active = false, force = true)
+                }
             }
         }
     @Volatile private var started = false
@@ -439,6 +447,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private var lastSpeakerSent: String? = null
     private var lastPhaseSent: HyteraPdcCallPhase = HyteraPdcCallPhase.IDLE
     private var pocAudioStatusActive = false
+    private var voipCallStateActive = false
     private var pendingIdleFuture: ScheduledFuture<*>? = null
 
     private val listener = HyteraPocCallListenerStub(
@@ -607,6 +616,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             lastContactSent = null
             lastSpeakerSent = null
             lastPhaseSent = HyteraPdcCallPhase.IDLE
+            voipCallStateActive = false
             _status.value = HyteraPdcStatus(supported = true)
             if (awaitTimeoutMs <= 0L) {
                 mainHandler.post {
@@ -664,8 +674,9 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         val shouldRegister = appForeground || snapshot.connection != CompanionConnection.DISCONNECTED
         if (!shouldRegister) {
             cancelPendingIdleLocked()
-            if (lastPhaseSent != HyteraPdcCallPhase.IDLE || pocAudioStatusActive) {
+            if (lastPhaseSent != HyteraPdcCallPhase.IDLE || pocAudioStatusActive || voipCallStateActive) {
                 active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+                voipCallStateActive = false
                 active.setPocCallingContact("", "", HyteraPdcCallPhase.IDLE.callType)
                 setPocAudioStatusLocked(active = false, force = true)
                 lastPhaseSent = HyteraPdcCallPhase.IDLE
@@ -723,19 +734,31 @@ class HyteraPdcController private constructor(private val appContext: Context) {
                 cancelPendingIdleLocked()
                 val enteringCall = lastPhaseSent == HyteraPdcCallPhase.IDLE
                 val phaseChanged = phase != lastPhaseSent
-                if (enteringCall || !pocAudioStatusActive) {
-                    setPocAudioStatusLocked(true)
-                }
-                if (enteringCall || phaseChanged) {
-                    BluetoothPttDiagLog.record("PDC", "setVoipState(true, type=${phase.callType}) suppressPoc=$suppressPocAudioStatus")
-                    active.setVoipStateWithPriority(true, PRIORITY_NORMAL, phase.callType)
+                if (!suppressPocAudioStatus) {
+                    if (enteringCall || !pocAudioStatusActive) {
+                        setPocAudioStatusLocked(true)
+                    }
+                    if (enteringCall || phaseChanged || !voipCallStateActive) {
+                        BluetoothPttDiagLog.record("PDC", "setVoipState(true, type=${phase.callType}) suppressPoc=false")
+                        active.setVoipStateWithPriority(true, PRIORITY_NORMAL, phase.callType)
+                        voipCallStateActive = true
+                    }
+                } else {
+                    if (voipCallStateActive) {
+                        BluetoothPttDiagLog.record("PDC", "setVoipState(false, IDLE) reason=suppress")
+                        active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+                        voipCallStateActive = false
+                    }
+                    if (pocAudioStatusActive) {
+                        setPocAudioStatusLocked(false)
+                    }
                 }
                 if (enteringCall || phaseChanged || speaker != lastSpeakerSent || contactChanged) {
                     active.setPocCallingContact(speaker, contact, phase.callType)
                     lastPhaseSent = phase
                     lastSpeakerSent = speaker
                 }
-                if (phase == HyteraPdcCallPhase.RX && (enteringCall || phaseChanged)) {
+                if (phase == HyteraPdcCallPhase.RX && (enteringCall || phaseChanged) && !suppressPocAudioStatus) {
                     onAudioRouteRefreshRequested?.invoke()
                 }
             }
@@ -769,8 +792,11 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private fun completeIdleTeardownLocked(active: HyteraTpCallBinderClient, contact: String) {
         cancelPendingIdleLocked()
         val wasTx = lastPhaseSent == HyteraPdcCallPhase.TX
-        BluetoothPttDiagLog.record("PDC", "setVoipState(false, IDLE) wasTx=$wasTx")
-        active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+        if (voipCallStateActive) {
+            BluetoothPttDiagLog.record("PDC", "setVoipState(false, IDLE) wasTx=$wasTx")
+            active.setVoipStateWithPriority(false, 0, HyteraPdcCallPhase.IDLE.callType)
+            voipCallStateActive = false
+        }
         setPocAudioStatusLocked(false)
         lastPhaseSent = HyteraPdcCallPhase.IDLE
         lastSpeakerSent = ""
@@ -782,7 +808,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             lastSpeaker = "",
             inCall = false,
         )
-        if (wasTx) {
+        if (wasTx && !suppressPocAudioStatus) {
             onAudioRouteRefreshRequested?.invoke()
         }
     }

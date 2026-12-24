@@ -1345,15 +1345,20 @@ class BluetoothPttController private constructor(private val appContext: Context
             .build()
 
     /**
-     * Wakes up a Bluetooth A2DP speaker amplifier after HFP SCO teardown by writing 160ms of
-     * inaudible (-90 dBFS) ±1 LSB dither on USAGE_MEDIA directly to the A2DP output device.
-     * Exact zeros often fail to wake noise-gated Bluetooth speaker-mic DACs (e.g. AIRTWS).
+     * Wakes up a Bluetooth A2DP speaker amplifier after HFP SCO teardown by writing 220ms of a
+     * smooth, Hann-windowed low-frequency tone (-38 dBFS, 45 Hz) on USAGE_MEDIA directly to the
+     * A2DP output device. Exact zeros and ±1 LSB dither are quantized to silence by Bluetooth
+     * SBC/AAC codecs and fail to wake noise-gated speaker-mic DACs (e.g. AIRTWS).
      */
     fun playA2dpWakePulse() {
-        BluetoothPttDiagLog.record("BT", "playA2dpWakePulse()")
         ioExecutor.execute {
             val sampleRate = 16_000
-            val frames = ShortArray(2_560) { idx -> if (idx % 2 == 0) 1 else -1 } // 160ms at -90 dBFS
+            val count = 3_520 // 220ms
+            val frames = ShortArray(count) { idx ->
+                val window = 0.5 * (1.0 - kotlin.math.cos(2.0 * Math.PI * idx / (count - 1)))
+                val carrier = kotlin.math.sin(2.0 * Math.PI * 45.0 * idx / sampleRate)
+                (400.0 * window * carrier).toInt().coerceIn(-32768, 32767).toShort()
+            }
             val bufferBytes = frames.size * 2
             var track: AudioTrack? = null
             try {
@@ -1381,10 +1386,14 @@ class BluetoothPttController private constructor(private val appContext: Context
                     }
                     track.write(frames, 0, frames.size)
                     track.play()
-                    Thread.sleep(170L)
+                    Thread.sleep(60L)
+                    val routed = runCatching { track.routedDevice?.let { "${it.type}:${it.productName}" } }.getOrNull()
+                    BluetoothPttDiagLog.record("BT", "playA2dpWakePulse() pref=${a2dp?.type} routed=$routed")
+                    Thread.sleep(180L)
                     track.stop()
                 }
             } catch (t: Throwable) {
+                BluetoothPttDiagLog.record("BT", "playA2dpWakePulse() err=${t.message}")
                 Log.d(TAG, "A2DP wake pulse skipped: ${t.message}")
             } finally {
                 runCatching { track?.release() }

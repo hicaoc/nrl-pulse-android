@@ -95,10 +95,23 @@ class NrlApplication : Application() {
         AudioRouteController(
             context = this,
             settings = audioSettings,
+            onChanged = { route ->
+                val isBtRoute = route.type == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_HFP ||
+                    route.type == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_A2DP ||
+                    route.type == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_BLE_AUDIO ||
+                    route.type == com.nrlptt.pttapp.audio.AudioOutputRoute.BLUETOOTH_HEARING_AID
+                com.nrlptt.pttapp.platform.push.HyteraPdcController.getInstance(this).suppressPocAudioStatus = isBtRoute
+            },
             onOutputDeviceChanged = { device, useMediaStream ->
                 audioEngine.setPreferredOutputDevice(device, useMediaStream)
-                com.nrlptt.pttapp.platform.push.HyteraPdcController.getInstance(this).suppressPocAudioStatus =
-                    useMediaStream && device?.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                val isBtDevice = device?.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    device?.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (android.os.Build.VERSION.SDK_INT >= 31 && (
+                        device?.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            device?.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER
+                        )) ||
+                    (android.os.Build.VERSION.SDK_INT >= 28 && device?.type == android.media.AudioDeviceInfo.TYPE_HEARING_AID)
+                com.nrlptt.pttapp.platform.push.HyteraPdcController.getInstance(this).suppressPocAudioStatus = isBtDevice
             },
             onInputDeviceChanged = { device ->
                 audioEngine.setPreferredInputDevice(device)

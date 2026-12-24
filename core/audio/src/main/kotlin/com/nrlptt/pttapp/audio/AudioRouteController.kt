@@ -185,11 +185,14 @@ class AudioRouteController(
                 }
             }
             if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED && !isTransmitting && activeRoute.type == AudioOutputRoute.BLUETOOTH_HFP) {
-                mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
-                mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_DELAY_MS)
+                val hasA2dp = availableRoutes().any { it.type == AudioOutputRoute.BLUETOOTH_A2DP }
+                if (!hasA2dp) {
+                    mainHandler.removeCallbacks(scoPlaybackWakeRunnable)
+                    mainHandler.postDelayed(scoPlaybackWakeRunnable, SCO_PLAYBACK_WAKE_DELAY_MS)
+                }
             } else if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED && !isTransmitting && needPostTxA2dpWake) {
                 // Bluetooth SCO just finished tearing down and A2DP is unsuspending:
-                // wait 180ms for A2DP sink to resume, then recover AudioTrack & wake speaker amp.
+                // wait 250ms for A2DP sink to resume, then recover AudioTrack & wake speaker amp.
                 mainHandler.removeCallbacks(postTxA2dpWakeRunnable)
                 mainHandler.postDelayed(postTxA2dpWakeRunnable, A2DP_POST_SCO_WAKE_DELAY_MS)
             }
@@ -220,6 +223,11 @@ class AudioRouteController(
     private fun stopLegacyScoLocked() {
         if (currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTING) {
             pendingScoOp = PENDING_SCO_STOP
+            return
+        }
+        val scoOn = runCatching { manager.isBluetoothScoOn }.getOrDefault(false)
+        if (startScoCount == 0 && currentScoState == AudioManager.SCO_AUDIO_STATE_DISCONNECTED && !scoOn) {
+            pendingScoOp = PENDING_SCO_NONE
             return
         }
         runCatching {
@@ -360,10 +368,7 @@ class AudioRouteController(
                         currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED
                 }.getOrDefault(false)
             } else {
-                runCatching {
-                    currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED ||
-                        (Build.VERSION.SDK_INT < 31 && manager.isBluetoothScoOn)
-                }.getOrDefault(false)
+                currentScoState == AudioManager.SCO_AUDIO_STATE_CONNECTED
             }
             if (ready) {
                 onDiagLog("waitForSco READY in ${SystemClock.elapsedRealtime() - startedAt}ms sco=${scoStateName(currentScoState)} amMode=${audioModeName(manager.mode)} scoOn=${manager.isBluetoothScoOn}")
@@ -895,9 +900,9 @@ class AudioRouteController(
         private const val SCO_FALLBACK_WAIT_MS = 250L
         private const val SCO_PLAYBACK_WAKE_DELAY_MS = 120L
         private const val SCO_PLAYBACK_WAKE_RETRY_MS = 420L
-        private const val A2DP_POST_SCO_WAKE_DELAY_MS = 180L
-        private const val A2DP_POST_SCO_FALLBACK_MS = 550L
-        private const val A2DP_POST_SCO_RETRY_MS = 1_100L
+        private const val A2DP_POST_SCO_WAKE_DELAY_MS = 250L
+        private const val A2DP_POST_SCO_FALLBACK_MS = 650L
+        private const val A2DP_POST_SCO_RETRY_MS = 1_200L
         private const val PENDING_SCO_NONE = 0
         private const val PENDING_SCO_START = 1
         private const val PENDING_SCO_STOP = 2
