@@ -214,6 +214,20 @@ class MainActivity : ComponentActivity() {
                 "Activity code=${event.keyCode}(${KeyEvent.keyCodeToString(event.keyCode)}) act=${event.action} dev=${event.device?.name}",
             )
         }
+        val learningShortcut = state.learningShortcutAction
+        if (learningShortcut != null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            event.keyCode !in setOf(
+                KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BACK,
+                KeyEvent.KEYCODE_APP_SWITCH, KeyEvent.KEYCODE_POWER,
+            )
+        ) {
+            val label = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
+            viewModel.captureShortcutTrigger(
+                learningShortcut,
+                com.nrlptt.pttapp.model.ShortcutTrigger.forKeyCode(event.keyCode, label),
+            )
+            return true
+        }
         if (state.isLearningPttKey && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             event.keyCode !in setOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_APP_SWITCH)
         ) {
@@ -239,6 +253,17 @@ class MainActivity : ComponentActivity() {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) viewModel.handleSystemPttRequest(true)
                 KeyEvent.ACTION_UP -> viewModel.handleSystemPttRequest(false)
+                else -> return super.dispatchKeyEvent(event)
+            }
+            return true
+        }
+        val matchedShortcut = state.shortcutKeyMap.actionForKeyCode(event.keyCode)
+        if (matchedShortcut != null) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                    viewModel.triggerShortcutAction(matchedShortcut, source = "KEY:${event.keyCode}")
+                }
+                KeyEvent.ACTION_UP -> Unit
                 else -> return super.dispatchKeyEvent(event)
             }
             return true

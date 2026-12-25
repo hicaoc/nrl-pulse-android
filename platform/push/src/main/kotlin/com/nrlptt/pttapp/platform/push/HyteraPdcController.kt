@@ -17,6 +17,8 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.nrlptt.pttapp.model.CompanionConnection
 import com.nrlptt.pttapp.model.CompanionSnapshot
+import com.nrlptt.pttapp.model.HyteraTopButtonDecoder
+import com.nrlptt.pttapp.model.ShortcutTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -334,6 +336,8 @@ private class HyteraPocCallListenerStub(
     private val onCallEndCallback: () -> Unit,
     private val onPttChanged: (Boolean) -> Unit,
     private val onChannelButtonChanged: (Int) -> Unit,
+    private val onTopButton: (Int) -> Unit,
+    private val onExtraTopButton: (Int, Int) -> Unit,
 ) : Binder() {
     init {
         attachInterface(null, DESCRIPTOR)
@@ -373,8 +377,9 @@ private class HyteraPocCallListenerStub(
             }
             TX_ON_TOP_BUTTON -> {
                 data.enforceInterface(DESCRIPTOR)
-                data.readInt()
+                val operation = data.readInt()
                 reply?.writeNoException()
+                onTopButton(operation)
                 true
             }
             TX_ON_CHANNEL_BUTTON_CHANGED -> {
@@ -386,9 +391,10 @@ private class HyteraPocCallListenerStub(
             }
             TX_ON_EXTRA_TOP_BUTTON -> {
                 data.enforceInterface(DESCRIPTOR)
-                data.readInt()
-                data.readInt()
+                val operation = data.readInt()
+                val key = data.readInt()
                 reply?.writeNoException()
+                onExtraTopButton(operation, key)
                 true
             }
             else -> super.onTransact(code, data, reply, flags)
@@ -485,6 +491,16 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             Log.i(TAG, "Physical channel knob event: step=$step")
             BluetoothPttDiagLog.record("PDC", "onChannelButtonChanged(step=$step)")
             dispatchHardwareChannelStep(step)
+        },
+        onTopButton = { operation ->
+            Log.i(TAG, "Physical top button event: op=$operation")
+            BluetoothPttDiagLog.record("PDC", "onTopButton(op=$operation)")
+            HyteraTopButtonDecoder.decodeTopButton(operation)?.let(::dispatchHardwareShortcutTrigger)
+        },
+        onExtraTopButton = { operation, key ->
+            Log.i(TAG, "Physical extra top button event: op=$operation key=$key")
+            BluetoothPttDiagLog.record("PDC", "onExtraTopButton(op=$operation, key=$key)")
+            HyteraTopButtonDecoder.decodeExtraTopButton(operation, key)?.let(::dispatchHardwareShortcutTrigger)
         },
     )
 
@@ -861,6 +877,12 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         if (step == 0) return
         if (SystemChannelBus.subscriptionCount.value > 0) {
             SystemChannelBus.steps.tryEmit(step)
+        }
+    }
+
+    private fun dispatchHardwareShortcutTrigger(trigger: ShortcutTrigger) {
+        if (SystemShortcutBus.subscriptionCount.value > 0) {
+            SystemShortcutBus.triggers.tryEmit(trigger)
         }
     }
 

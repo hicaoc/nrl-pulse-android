@@ -545,6 +545,9 @@ data class AppUiState(
     val pttKeyBinding: PttKeyBinding = PttKeyBinding(),
     val isLearningPttKey: Boolean = false,
     val isLearningBluetoothDirect: Boolean = false,
+    val shortcutKeyMap: ShortcutKeyMap = ShortcutKeyMap(),
+    val learningShortcutAction: ShortcutAction? = null,
+    val playbackMuted: Boolean = false,
     val softwarePttEnabled: Boolean = true,
     val appUpdate: AppUpdateState = AppUpdateState(),
 ) {

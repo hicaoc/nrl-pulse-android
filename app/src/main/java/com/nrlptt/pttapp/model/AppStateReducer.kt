@@ -18,6 +18,12 @@ sealed interface AppAction {
     data object CancelPttKeyLearning : AppAction
     data class CapturePttKey(val binding: PttKeyBinding) : AppAction
     data object ClearPttKeyBinding : AppAction
+    data class StartShortcutKeyLearning(val action: ShortcutAction) : AppAction
+    data object CancelShortcutKeyLearning : AppAction
+    data class BindShortcutKey(val action: ShortcutAction, val trigger: ShortcutTrigger) : AppAction
+    data class ClearShortcutKey(val action: ShortcutAction) : AppAction
+    data object ClearAllShortcutKeys : AppAction
+    data class SetPlaybackMuted(val muted: Boolean) : AppAction
     data class SetSoftwarePttEnabled(val enabled: Boolean) : AppAction
     data object ToggleVoiceStyle : AppAction
     data class SetPttEffect(val effect: PttEffectType) : AppAction
@@ -177,11 +183,29 @@ object AppStateReducer {
         is AppAction.SelectTab -> state.copy(selectedTab = action.tab)
         is AppAction.DraftChanged -> state.copy(draftMessage = action.text)
         AppAction.SendText -> sendText(state, state.draftMessage)
-        AppAction.StartPttKeyLearning -> state.copy(isLearningPttKey = true, isLearningBluetoothDirect = false)
-        AppAction.StartBluetoothDirectPttLearning -> state.copy(isLearningPttKey = true, isLearningBluetoothDirect = true)
+        AppAction.StartPttKeyLearning -> state.copy(isLearningPttKey = true, isLearningBluetoothDirect = false, learningShortcutAction = null)
+        AppAction.StartBluetoothDirectPttLearning -> state.copy(isLearningPttKey = true, isLearningBluetoothDirect = true, learningShortcutAction = null)
         AppAction.CancelPttKeyLearning -> state.copy(isLearningPttKey = false, isLearningBluetoothDirect = false)
         is AppAction.CapturePttKey -> state.copy(pttKeyBinding = action.binding, isLearningPttKey = false, isLearningBluetoothDirect = false)
         AppAction.ClearPttKeyBinding -> state.copy(pttKeyBinding = PttKeyBinding())
+        is AppAction.StartShortcutKeyLearning -> state.copy(
+            learningShortcutAction = action.action,
+            isLearningPttKey = false,
+            isLearningBluetoothDirect = false,
+        )
+        AppAction.CancelShortcutKeyLearning -> state.copy(learningShortcutAction = null)
+        is AppAction.BindShortcutKey -> state.copy(
+            shortcutKeyMap = state.shortcutKeyMap.withBinding(action.action, action.trigger),
+            learningShortcutAction = null,
+        )
+        is AppAction.ClearShortcutKey -> state.copy(
+            shortcutKeyMap = state.shortcutKeyMap.withoutBinding(action.action),
+        )
+        AppAction.ClearAllShortcutKeys -> state.copy(
+            shortcutKeyMap = ShortcutKeyMap(),
+            learningShortcutAction = null,
+        )
+        is AppAction.SetPlaybackMuted -> state.copy(playbackMuted = action.muted)
         is AppAction.SetSoftwarePttEnabled -> state.copy(softwarePttEnabled = action.enabled)
         AppAction.PttDown -> state.copy(isTransmitting = true, audioLevel = 0.65f)
         AppAction.PttUp -> state.copy(isTransmitting = false, audioLevel = 0f)

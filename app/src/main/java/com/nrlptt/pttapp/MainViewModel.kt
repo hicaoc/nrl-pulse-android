@@ -25,6 +25,7 @@ import com.nrlptt.pttapp.platform.push.PttSessionService
 import com.nrlptt.pttapp.platform.push.PttKeyBindingStore
 import com.nrlptt.pttapp.platform.push.PttKeyBindingBus
 import com.nrlptt.pttapp.platform.push.PttSessionStore
+import com.nrlptt.pttapp.platform.push.ShortcutKeyStore
 import com.nrlptt.pttapp.platform.push.ChannelStateController
 import com.nrlptt.pttapp.platform.push.BluetoothPttController
 import com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog
@@ -33,6 +34,7 @@ import com.nrlptt.pttapp.platform.push.ChannelDescriptor
 import com.nrlptt.pttapp.platform.push.ChannelIds
 import com.nrlptt.pttapp.platform.push.SystemChannelBus
 import com.nrlptt.pttapp.platform.push.SystemPttBus
+import com.nrlptt.pttapp.platform.push.SystemShortcutBus
 import com.nrlptt.pttapp.platform.push.FcmTokenBus
 import com.nrlptt.pttapp.platform.push.FcmTokenStore
 import com.nrlptt.pttapp.platform.push.PushRegistration
@@ -57,6 +59,8 @@ import com.nrlptt.pttapp.model.AppTab
 import com.nrlptt.pttapp.model.AppStateReducer
 import com.nrlptt.pttapp.model.ChannelSwitchPolicy
 import com.nrlptt.pttapp.model.ChannelSwitchTarget
+import com.nrlptt.pttapp.model.ShortcutAction
+import com.nrlptt.pttapp.model.ShortcutTrigger
 import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.CallRecord
@@ -339,6 +343,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pushStore = SharedPreferencesPushRegistrationStore(application)
     private val sessionStore = PttSessionStore(application)
     private val pttKeyStore = PttKeyBindingStore(application)
+    private val shortcutKeyStore = ShortcutKeyStore(application)
+    @Volatile private var lastShortcutTriggerAtMs = 0L
     private val hyteraPdc = HyteraPdcController.getInstance(application).apply {
         onAudioRouteRefreshRequested = { restorePlaybackAfterTransmission() }
     }
@@ -355,6 +361,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(repositories.settings.loadFast().copy(
         isRestoring = true,
         pttKeyBinding = pttKeyStore.load(),
+        shortcutKeyMap = shortcutKeyStore.load(),
         softwarePttEnabled = pttKeyStore.isSoftwarePttEnabled(),
     ))
     val state = _state.asStateFlow()
@@ -563,6 +570,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SystemChannelBus.steps.collect { delta ->
                 runCatching { handleSystemChannelStep(delta) }
                     .onFailure { android.util.Log.w("NRL", "System channel step failed", it) }
+            }
+        }
+        viewModelScope.launch {
+            SystemShortcutBus.triggers.collect { trigger ->
+                runCatching { handleSystemShortcutTrigger(trigger) }
+                    .onFailure { android.util.Log.w("NRL", "System shortcut trigger failed", it) }
             }
         }
         viewModelScope.launch {
@@ -938,11 +951,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         audio.microphoneGain = reduced.microphoneVolume
         when (action) {
             AppAction.StartPttKeyLearning -> {
+                shortcutKeyStore.setLearningAction(null)
                 pttKeyStore.setLearning(true)
                 syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = true)
                 bluetoothPtt.setLearning(true, ignoreMediaKeys = false)
             }
             AppAction.StartBluetoothDirectPttLearning -> {
+                shortcutKeyStore.setLearningAction(null)
                 pttKeyStore.setLearning(true)
                 syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = false)
                 bluetoothPtt.setLearning(true, ignoreMediaKeys = true)
@@ -964,6 +979,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 syncAvrcpStandbyMode(binding = empty, learning = false)
                 bluetoothPtt.setLearning(false)
                 bluetoothPtt.onBindingChanged(empty)
+            }
+            is AppAction.StartShortcutKeyLearning -> {
+                pttKeyStore.setLearning(false)
+                syncAvrcpStandbyMode(binding = reduced.pttKeyBinding, learning = false)
+                bluetoothPtt.setLearning(false)
+                shortcutKeyStore.setLearningAction(action.action)
+            }
+            AppAction.CancelShortcutKeyLearning -> {
+                shortcutKeyStore.setLearningAction(null)
+            }
+            is AppAction.BindShortcutKey -> {
+                shortcutKeyStore.save(reduced.shortcutKeyMap)
+            }
+            is AppAction.ClearShortcutKey -> {
+                shortcutKeyStore.save(reduced.shortcutKeyMap)
+            }
+            AppAction.ClearAllShortcutKeys -> {
+                shortcutKeyStore.clearAll()
+            }
+            is AppAction.SetPlaybackMuted -> {
+                audio.playbackMuted = action.muted
             }
             is AppAction.SetSoftwarePttEnabled -> pttKeyStore.setSoftwarePttEnabled(action.enabled)
             is AppAction.SelectTab -> {
@@ -2757,6 +2793,129 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else update { it.copy(connectionStatus = ConnectionStatus.DISCONNECTED, statusMessage = "") }
             }
             NetworkMode.FMO -> connectFmo()
+        }
+    }
+
+    fun captureShortcutTrigger(action: ShortcutAction, trigger: ShortcutTrigger) {
+        val current = _state.value
+        if (trigger.conflictsWithPtt(current.pttKeyBinding)) {
+            dispatch(AppAction.CancelShortcutKeyLearning)
+            showError("该按键已绑定为 PTT 键，请先清除 PTT 绑定或换用其他按键")
+            return
+        }
+        BluetoothPttDiagLog.record("KEY", "bindShortcut(${action.name}) -> ${trigger.displaySummary()}")
+        dispatch(AppAction.BindShortcutKey(action, trigger))
+        showShortcutToast("已绑定「${action.label}」：${trigger.displaySummary()}")
+    }
+
+    private fun handleSystemShortcutTrigger(trigger: ShortcutTrigger) {
+        val learning = _state.value.learningShortcutAction
+        if (learning != null) {
+            captureShortcutTrigger(learning, trigger)
+            return
+        }
+        val action = _state.value.shortcutKeyMap.actionForTrigger(trigger) ?: return
+        triggerShortcutAction(action, source = trigger.displaySummary())
+    }
+
+    fun triggerShortcutAction(action: ShortcutAction, source: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (action != ShortcutAction.CHANNEL_NEXT && action != ShortcutAction.CHANNEL_PREV &&
+            now - lastShortcutTriggerAtMs < 200L
+        ) {
+            return
+        }
+        lastShortcutTriggerAtMs = now
+        val current = _state.value
+        BluetoothPttDiagLog.record("KEY", "shortcut(${action.name}) src=$source net=${current.selectedNetwork} tx=${current.isTransmitting}")
+        when (action) {
+            ShortcutAction.CHANNEL_NEXT -> handleSystemChannelStep(+1)
+            ShortcutAction.CHANNEL_PREV -> handleSystemChannelStep(-1)
+            ShortcutAction.REPLAY_LAST_VOICE -> {
+                if (current.playingRecordId != null) {
+                    dispatch(AppAction.StopRecordPlayback)
+                    showShortcutToast("已停止语音回放")
+                } else {
+                    val playable = current.records.filter { !it.audioFile.isNullOrBlank() }
+                    val target = playable.lastOrNull { it.network == current.selectedNetwork && !it.isSelf }
+                        ?: playable.lastOrNull { it.network == current.selectedNetwork }
+                        ?: playable.lastOrNull { !it.isSelf }
+                        ?: playable.lastOrNull()
+                    if (target != null) {
+                        dispatch(AppAction.PlayRecord(target))
+                        showShortcutToast("重放：${target.callsign}")
+                    } else {
+                        showShortcutToast("暂无可回放的语音录音")
+                    }
+                }
+            }
+            ShortcutAction.SWITCH_NETWORK -> {
+                if (current.isTransmitting) return
+                val modes = NetworkMode.entries
+                val next = modes[(modes.indexOf(current.selectedNetwork) + 1) % modes.size]
+                dispatch(AppAction.SelectNetwork(next))
+                publishCompanionSnapshot()
+                showShortcutToast("已切换模式：${next.name}")
+            }
+            ShortcutAction.DMR_TOGGLE_SLOT -> {
+                if (current.isTransmitting || current.selectedNetwork != NetworkMode.DMR) return
+                val nextSlot = if (current.dmr.slot == 1) 2 else 1
+                dispatch(AppAction.SetDmrSlot(nextSlot))
+                val tg = current.dmr.talkgroupInfo(nextSlot).displayName
+                showShortcutToast("DMR 时隙：TS$nextSlot ($tg)")
+            }
+            ShortcutAction.AUDIO_CYCLE_ROUTE -> {
+                if (current.isTransmitting) return
+                val app = getApplication<Application>() as NrlApplication
+                val routes = app.audioRoutes.availableRoutes()
+                if (routes.size < 2) return
+                val currentType = app.audioRoutes.selectedMode
+                val idx = routes.indexOfFirst { it.type == currentType }
+                    .takeIf { it >= 0 }
+                    ?: routes.indexOfFirst { it.type == app.audioRoutes.activeRoute.type }
+                val next = routes[if (idx < 0) 0 else (idx + 1) % routes.size]
+                app.audioRoutes.select(next.type, next.deviceId)
+                showShortcutToast("音频输出：${next.name}")
+            }
+            ShortcutAction.TOGGLE_MUTE -> {
+                val nextMuted = !current.playbackMuted
+                dispatch(AppAction.SetPlaybackMuted(nextMuted))
+                showShortcutToast(if (nextMuted) "已静音守听" else "已恢复守听声音")
+            }
+            ShortcutAction.SEND_BEACON -> {
+                when (current.selectedNetwork) {
+                    NetworkMode.NRL -> {
+                        dispatch(AppAction.SendNrlAprsBeacon)
+                        showShortcutToast("正在发送 NRL APRS 信标")
+                    }
+                    NetworkMode.FMO -> {
+                        dispatch(AppAction.SendFmoBeacon(current.fmoBeacon))
+                        showShortcutToast("正在发送 FMO 信标")
+                    }
+                    NetworkMode.DMR -> showShortcutToast("DMR 模式暂不支持信标发送")
+                }
+            }
+            ShortcutAction.TOGGLE_CONNECTION -> {
+                if (current.isTransmitting) return
+                if (current.connectionStatus == ConnectionStatus.CONNECTED ||
+                    current.connectionStatus == ConnectionStatus.CONNECTING
+                ) {
+                    dispatch(AppAction.Disconnect)
+                    showShortcutToast("已断开宽带连接")
+                } else {
+                    dispatch(AppAction.Connect)
+                    showShortcutToast("正在连接...")
+                }
+            }
+        }
+    }
+
+    private fun showShortcutToast(message: String) {
+        if (isShutdown || isAppInBackground) return
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            runCatching {
+                android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

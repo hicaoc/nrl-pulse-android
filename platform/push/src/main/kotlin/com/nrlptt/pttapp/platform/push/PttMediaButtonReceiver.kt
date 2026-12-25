@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import com.nrlptt.pttapp.model.CompanionAction
 import com.nrlptt.pttapp.model.PttBroadcastDecoder
 import com.nrlptt.pttapp.model.PttKeyBinding
+import com.nrlptt.pttapp.model.ShortcutTrigger
 import com.nrlptt.pttapp.model.WidgetActionValidator
 import com.nrlptt.pttapp.widget.CompanionActionReceiver
 import com.nrlptt.pttapp.widget.SnapshotStore
@@ -57,6 +58,17 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
             if (isOrderedBroadcast) runCatching { abortBroadcast() }
             return
         }
+        val shortcutStore = ShortcutKeyStore(context)
+        if (shortcutStore.learningAction() != null && action != Intent.ACTION_MEDIA_BUTTON && action.isNotBlank()) {
+            val isExplicitRelease = (intent.hasExtra("pressed") && !intent.getBooleanExtra("pressed", true)) ||
+                (intent.hasExtra("isPressed") && !intent.getBooleanExtra("isPressed", true)) ||
+                (intent.hasExtra("state") && !intent.getBooleanExtra("state", true))
+            if (!isExplicitRelease && SystemShortcutBus.subscriptionCount.value > 0) {
+                SystemShortcutBus.triggers.tryEmit(ShortcutTrigger.forBroadcast(action))
+            }
+            if (isOrderedBroadcast) runCatching { abortBroadcast() }
+            return
+        }
         val binding = store.load()
         val state = when {
             binding.matchesBroadcast(action, true) -> true
@@ -65,6 +77,16 @@ class PttMediaButtonReceiver : BroadcastReceiver() {
         }
         if (state != null) {
             startPttService(context, state, event)
+            if (isOrderedBroadcast) runCatching { abortBroadcast() }
+            return
+        }
+        if (action != Intent.ACTION_MEDIA_BUTTON && shortcutStore.load().actionForBroadcast(action) != null) {
+            val isExplicitRelease = (intent.hasExtra("pressed") && !intent.getBooleanExtra("pressed", true)) ||
+                (intent.hasExtra("isPressed") && !intent.getBooleanExtra("isPressed", true)) ||
+                (intent.hasExtra("state") && !intent.getBooleanExtra("state", true))
+            if (!isExplicitRelease && SystemShortcutBus.subscriptionCount.value > 0) {
+                SystemShortcutBus.triggers.tryEmit(ShortcutTrigger.forBroadcast(action))
+            }
             if (isOrderedBroadcast) runCatching { abortBroadcast() }
             return
         }

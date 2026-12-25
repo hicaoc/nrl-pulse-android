@@ -27,6 +27,13 @@ class PttAudioEngine(
             field = value
             engine.setMicrophoneGain(value)
         }
+    var playbackMuted: Boolean = false
+        set(value) {
+            field = value
+            AudioSource.entries.filter { it != AudioSource.RECORD }.forEach { source ->
+                engine.mixer.setMuted(value, source)
+            }
+        }
 
     val isTransmitting: Boolean get() = engine.isTransmitting
     val canTransmit: Boolean get() = engine.isRunning && !engine.sessionState.isPlaybackOnly

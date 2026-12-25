@@ -108,6 +108,8 @@ import com.nrlptt.pttapp.model.DmrNetworkType
 import com.nrlptt.pttapp.model.DmrTalkgroup
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.PttKeyBinding
+import com.nrlptt.pttapp.model.ShortcutAction
+import com.nrlptt.pttapp.model.ShortcutTrigger
 import com.nrlptt.pttapp.model.VoiceStyle
 import com.nrlptt.pttapp.ui.components.PttEffectPicker
 import com.nrlptt.pttapp.ui.components.SpectrumStylePicker
@@ -146,13 +148,16 @@ fun SettingsScreen(
                 trailing = { Switch(checked = state.softwarePttEnabled, onCheckedChange = { dispatch(AppAction.SetSoftwarePttEnabled(it)) }, modifier = Modifier.testTag("software-ptt-switch")) },
                 onClick = { dispatch(AppAction.SetSoftwarePttEnabled(!state.softwarePttEnabled)) },
             )
+            val pttBaseSummary = state.pttKeyBinding.bluetoothSummary() ?: when {
+                state.pttKeyBinding.keyCode != null -> stringResource(R.string.bound_keycode, state.pttKeyBinding.keyCode ?: 0)
+                state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
+                else -> stringResource(R.string.no_ptt_binding)
+            }
+            val shortcutCount = state.shortcutKeyMap.bindings.size
+            val pttCombinedSummary = if (shortcutCount > 0) "$pttBaseSummary · 已绑定 $shortcutCount 个快捷键" else pttBaseSummary
             SettingsRow(
                 Icons.Rounded.Radio, NrlOrange, stringResource(R.string.learn_ptt_key),
-                state.pttKeyBinding.bluetoothSummary() ?: when {
-                    state.pttKeyBinding.keyCode != null -> stringResource(R.string.bound_keycode, state.pttKeyBinding.keyCode ?: 0)
-                    state.pttKeyBinding.downAction != null -> stringResource(R.string.bound_broadcast, state.pttKeyBinding.downAction ?: "")
-                    else -> stringResource(R.string.no_ptt_binding)
-                },
+                pttCombinedSummary,
                 selected = selectedRoute == "pttkeys",
                 modifier = Modifier.testTag("settings-ptt-key-learning"),
             ) { onOpen("pttkeys") }
@@ -484,6 +489,9 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
     var btHfpSilenceMs by remember { mutableStateOf(pttStore.btHfpSilenceReleaseMs()) }
     var showManual by remember { mutableStateOf(false) }
     var manualCode by remember { mutableStateOf("") }
+    var pdcTopPickerAction by remember { mutableStateOf<ShortcutAction?>(null) }
+    var manualShortcutAction by remember { mutableStateOf<ShortcutAction?>(null) }
+    var manualShortcutCode by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (pdcStatus.supported) {
             SettingsSection("海能达 PDC680 / PDC690 硬件联动") {
@@ -499,12 +507,12 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = "顶部点阵液晶屏与系统主屏卡片联动：已启用（仅在 PDC680/690 设备生效）",
+                        text = "音量旋钮切频道：宽带连接状态下按下音量旋钮再旋转，可切换 NRL 房间 / DMR TG 组 / FMO 已验证可连接服务器。",
                         color = NrlSecondary,
                         fontSize = 12.sp,
                     )
                     Text(
-                        text = "桌面小组件支持海能达同款卡片风格：可在主屏长按添加“NRL”小组件替换或并排显示 NRL / DMR / FMO 模式与来话呼号。",
+                        text = "顶部点阵屏与主屏卡片已联动；顶部键（短按/长按）默认不拦截，可在下方“常用功能按键映射”中按需绑定。",
                         color = NrlSecondary,
                         fontSize = 11.sp,
                     )
@@ -605,6 +613,173 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                     color = NrlSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        SettingsSection("常用功能按键映射（快捷键学习）") {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (pdcStatus.supported) {
+                        "可为常用功能学习机身侧键（P1/P2）、普通物理键、系统广播或海能达 PDC 顶部键（短按/长按）。PDC 顶部键与广播键支持后台/锁屏触发，普通按键在应用前台生效。"
+                    } else {
+                        "可为常用功能学习机身侧键、音量键、三防机自定义键或蓝牙键盘按键。系统广播键支持后台触发，普通物理键在应用前台生效。"
+                    },
+                    color = NrlSecondary,
+                    fontSize = 11.sp,
+                )
+                ShortcutAction.entries.forEachIndexed { index, action ->
+                    if (index > 0) HorizontalDivider(color = NrlBorder)
+                    val bound = state.shortcutKeyMap[action]
+                    val isLearningThis = state.learningShortcutAction == action
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(action.label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(action.description, color = NrlSecondary, fontSize = 11.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    dispatch(
+                                        if (isLearningThis) AppAction.CancelShortcutKeyLearning
+                                        else AppAction.StartShortcutKeyLearning(action),
+                                    )
+                                },
+                                modifier = Modifier.testTag("learn-shortcut-${action.name}"),
+                            ) {
+                                Text(if (isLearningThis) "取消学习" else "学习按键")
+                            }
+                        }
+                        if (isLearningThis) {
+                            Text(
+                                if (pdcStatus.supported) {
+                                    "等待按键：请按下目标物理键、广播键，或短按/长按 PDC 顶部键..."
+                                } else {
+                                    "等待按键：请按下要绑定的物理按键或侧键..."
+                                },
+                                color = NrlOrange,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = when {
+                                    bound == null -> "当前：未绑定"
+                                    bound.worksInBackground -> "已绑定：${bound.displaySummary()}（支持后台）"
+                                    else -> "已绑定：${bound.displaySummary()}（前台生效）"
+                                },
+                                color = if (bound != null) NrlGreen else NrlSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (pdcStatus.supported) {
+                                TextButton(onClick = { pdcTopPickerAction = action }) {
+                                    Text("PDC顶部键", fontSize = 11.sp)
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    manualShortcutAction = action
+                                    manualShortcutCode = bound?.keyCode?.toString().orEmpty()
+                                },
+                            ) {
+                                Text("键码", fontSize = 11.sp)
+                            }
+                            if (bound != null) {
+                                TextButton(onClick = { dispatch(AppAction.ClearShortcutKey(action)) }) {
+                                    Text("清除", color = NrlRed, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!state.shortcutKeyMap.isEmpty) {
+                    HorizontalDivider(color = NrlBorder)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { dispatch(AppAction.ClearAllShortcutKeys) }) {
+                            Text("清除全部快捷键", color = NrlRed)
+                        }
+                    }
+                }
+            }
+        }
+        pdcTopPickerAction?.let { targetAction ->
+            val options = listOf(
+                ShortcutTrigger.hyteraTopShort(),
+                ShortcutTrigger.hyteraTopLong(),
+                ShortcutTrigger.hyteraExtraTopShort(),
+                ShortcutTrigger.hyteraExtraTopLong(),
+            )
+            AlertDialog(
+                onDismissRequest = { pdcTopPickerAction = null },
+                title = { Text("为「${targetAction.label}」选择 PDC 顶部键", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("默认不拦截顶部键以免误触报警；绑定后在后台/锁屏也可触发。", color = NrlSecondary, fontSize = 11.sp)
+                        options.forEach { option ->
+                            val existingAction = state.shortcutKeyMap.actionForTrigger(option)
+                            val labelSuffix = if (existingAction != null && existingAction != targetAction) {
+                                "（当前：${existingAction.label}）"
+                            } else ""
+                            TextButton(
+                                onClick = {
+                                    dispatch(AppAction.BindShortcutKey(targetAction, option))
+                                    pdcTopPickerAction = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("${option.displaySummary()}$labelSuffix", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { pdcTopPickerAction = null }) { Text("关闭") }
+                },
+            )
+        }
+        manualShortcutAction?.let { targetAction ->
+            val parsedTrigger = ShortcutTrigger.fromManualKeyCode(manualShortcutCode)
+            val conflictsPtt = parsedTrigger?.conflictsWithPtt(state.pttKeyBinding) == true
+            AlertDialog(
+                onDismissRequest = { manualShortcutAction = null },
+                title = { Text("为「${targetAction.label}」输入 KeyCode", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("请输入 Android KeyEvent 键码（1–65535），例如音量上 24、音量下 25、相机键 27。", color = NrlSecondary, fontSize = 11.sp)
+                        OutlinedTextField(
+                            value = manualShortcutCode,
+                            onValueChange = { manualShortcutCode = it.filter(Char::isDigit).take(5) },
+                            label = { Text("KeyCode") },
+                            singleLine = true,
+                            isError = conflictsPtt,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (conflictsPtt) {
+                            Text("该键码已绑定为 PTT 键，请先清除 PTT 绑定或换用其他键码。", color = NrlRed, fontSize = 11.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            parsedTrigger?.let { trigger ->
+                                dispatch(AppAction.BindShortcutKey(targetAction, trigger))
+                                manualShortcutAction = null
+                            }
+                        },
+                        enabled = parsedTrigger != null && !conflictsPtt,
+                    ) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { manualShortcutAction = null }) { Text("取消") }
+                },
+            )
         }
         val blePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             if (grants.values.all { it }) {
