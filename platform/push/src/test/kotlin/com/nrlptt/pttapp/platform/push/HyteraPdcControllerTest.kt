@@ -136,4 +136,10 @@ class HyteraPdcControllerTest {
         assertFalse(HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(CompanionSnapshot(connection = CompanionConnection.DISCONNECTED)))
         assertFalse(HyteraPdcSnapshotPolicy.shouldResumeOnServiceStart(CompanionSnapshot(connection = CompanionConnection.ERROR)))
     }
+
+    @Test fun channelKnobDecoderMapsNextToPlusOneAndPreviousToMinusOne() {
+        assertEquals(1, HyteraChannelKnobDecoder.stepFor(1))
+        assertEquals(1, HyteraChannelKnobDecoder.stepFor(2))
+        assertEquals(-1, HyteraChannelKnobDecoder.stepFor(0))
+    }
 }

@@ -27,9 +27,11 @@ import com.nrlptt.pttapp.platform.push.PttKeyBindingBus
 import com.nrlptt.pttapp.platform.push.PttSessionStore
 import com.nrlptt.pttapp.platform.push.ChannelStateController
 import com.nrlptt.pttapp.platform.push.BluetoothPttController
+import com.nrlptt.pttapp.platform.push.BluetoothPttDiagLog
 import com.nrlptt.pttapp.platform.push.HyteraPdcController
 import com.nrlptt.pttapp.platform.push.ChannelDescriptor
 import com.nrlptt.pttapp.platform.push.ChannelIds
+import com.nrlptt.pttapp.platform.push.SystemChannelBus
 import com.nrlptt.pttapp.platform.push.SystemPttBus
 import com.nrlptt.pttapp.platform.push.FcmTokenBus
 import com.nrlptt.pttapp.platform.push.FcmTokenStore
@@ -53,6 +55,8 @@ import com.nrlptt.pttapp.location.AprsPacket
 import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppTab
 import com.nrlptt.pttapp.model.AppStateReducer
+import com.nrlptt.pttapp.model.ChannelSwitchPolicy
+import com.nrlptt.pttapp.model.ChannelSwitchTarget
 import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.CallRecord
@@ -208,6 +212,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var fmoRxTimeout: Job? = null
     @Volatile private var fmoBeaconSender: FmoBeaconSender? = null
     private var fmoServerSwitchJob: Job? = null
+    private var nrlKnobSwitchJob: Job? = null
+    private var nrlKnobRollbackGroup: PttGroup? = null
     private var lastAprsPersistMs = 0L
     private val fmoServerDirectory = FmoServerDirectory()
     private val fmoDirectoryStore = FmoServerDirectoryStore(application, viewModelScope)
@@ -551,6 +557,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SystemPttBus.actions.collect { action ->
                 runCatching { handleSystemPttRequest(action) }
                     .onFailure { android.util.Log.w("NRL", "System PTT request failed", it) }
+            }
+        }
+        viewModelScope.launch {
+            SystemChannelBus.steps.collect { delta ->
+                runCatching { handleSystemChannelStep(delta) }
+                    .onFailure { android.util.Log.w("NRL", "System channel step failed", it) }
             }
         }
         viewModelScope.launch {
@@ -1045,28 +1057,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppAction.PttDown -> startTransmission()
             AppAction.PttUp -> finishTransmission()
             is AppAction.JoinGroup -> {
-                roomSyncGeneration++
-                val requestGen = roomSyncGeneration
-                roomSyncJob?.cancel()
-                backgroundCoordinator.activity()
-                stopRecordPlayback()
-                pttToken?.let(nrlSession::stopPtt)
-                pttToken = null
-                finishReceiving()
-                receiver.reset()
-                sfuReceiver.reset()
-                sfuRecords.reset()
-                if (action.group.isSfu) sfuMixer.start() else sfuMixer.teardown()
-                connectCurrentNetwork()
-                if (reduced.isLoggedIn) {
-                    changeDeviceGroup(
-                        callsign = reduced.callsign,
-                        ssid = reduced.ssid,
-                        groupId = action.group.id,
-                        rollbackGroup = previous.currentGroup,
-                        requestGen = requestGen,
-                    )
-                }
+                nrlKnobSwitchJob?.cancel()
+                nrlKnobSwitchJob = null
+                nrlKnobRollbackGroup = null
+                commitNrlGroupSwitch(
+                    group = action.group,
+                    isLoggedIn = reduced.isLoggedIn,
+                    callsign = reduced.callsign,
+                    ssid = reduced.ssid,
+                    rollbackGroup = previous.currentGroup,
+                )
+                publishCompanionSnapshot()
             }
             AppAction.LeaveRoom -> stopAllConnections()
             is AppAction.ToggleSpeakerMute -> {
@@ -1113,6 +1114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dmrSession.configureSlots(
                     reduced.dmr.slot, reduced.dmr.slot1Talkgroup.toLong(), reduced.dmr.slot2Talkgroup.toLong(), reduced.dmr.dualSlotMonitor,
                 )
+                publishCompanionSnapshot()
             }
             AppAction.UpdateRadioId -> viewModelScope.launch {
                 (getApplication<Application>() as NrlApplication).radioIds.updateNow()
@@ -1137,6 +1139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     delay(400)
                     if (_state.value.fmoServer.id == action.server.id) switchFmoMqtt(action.server)
                 }
+                publishCompanionSnapshot()
             }
             is AppAction.RetryFmoServerProbe -> viewModelScope.launch(Dispatchers.IO) {
                 fmoServerDirectory.snapshot().firstOrNull { it.id == action.server.id }?.let {
@@ -2757,7 +2760,107 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun commitNrlGroupSwitch(
+        group: PttGroup,
+        isLoggedIn: Boolean,
+        callsign: String,
+        ssid: Int,
+        rollbackGroup: PttGroup?,
+    ) {
+        roomSyncGeneration++
+        val requestGen = roomSyncGeneration
+        roomSyncJob?.cancel()
+        backgroundCoordinator.activity()
+        stopRecordPlayback()
+        pttToken?.let(nrlSession::stopPtt)
+        pttToken = null
+        finishReceiving()
+        receiver.reset()
+        sfuReceiver.reset()
+        sfuRecords.reset()
+        if (group.isSfu) sfuMixer.start() else sfuMixer.teardown()
+        connectCurrentNetwork()
+        if (isLoggedIn) {
+            changeDeviceGroup(
+                callsign = callsign,
+                ssid = ssid,
+                groupId = group.id,
+                rollbackGroup = rollbackGroup,
+                requestGen = requestGen,
+            )
+        }
+    }
+
+    private fun handleSystemChannelStep(delta: Int) {
+        val current = _state.value
+        val target = ChannelSwitchPolicy.nextTarget(current, delta)
+        if (target == null) {
+            BluetoothPttDiagLog.record(
+                "PDC",
+                "channelStep($delta) ignored net=${current.selectedNetwork} conn=${current.connectionStatus} tx=${current.isTransmitting}",
+            )
+            return
+        }
+        when (target) {
+            is ChannelSwitchTarget.NrlGroupTarget -> {
+                BluetoothPttDiagLog.record("PDC", "channelStep($delta) -> NRL #${target.group.id} ${target.group.name}")
+                switchNrlGroupByKnob(target.group)
+            }
+            is ChannelSwitchTarget.DmrTalkgroupTarget -> {
+                BluetoothPttDiagLog.record("PDC", "channelStep($delta) -> DMR TS${target.slot} TG${target.talkgroup.id}")
+                dispatch(AppAction.SetDmrTalkgroup(slot = target.slot, id = target.talkgroup.id, name = target.talkgroup.name))
+            }
+            is ChannelSwitchTarget.FmoServerTarget -> {
+                BluetoothPttDiagLog.record("PDC", "channelStep($delta) -> FMO ${target.server.name} (${target.server.host})")
+                dispatch(AppAction.SelectFmoServer(target.server))
+            }
+        }
+    }
+
+    private fun switchNrlGroupByKnob(group: PttGroup) {
+        if (nrlKnobSwitchJob == null) {
+            nrlKnobRollbackGroup = _state.value.currentGroup
+        }
+        var previous = _state.value
+        val reduced = _state.updateAndGet { state ->
+            previous = state
+            AppStateReducer.reduce(state, AppAction.JoinGroup(group))
+        }
+        if (sessionIdentity(previous) != sessionIdentity(reduced)) companionGeneration++
+        repositories.settings.save(reduced)
+        stopRecordPlayback()
+        finishReceiving()
+        receiver.reset()
+        sfuReceiver.reset()
+        sfuRecords.reset()
+        publishCompanionSnapshot()
+
+        val rollback = nrlKnobRollbackGroup
+        nrlKnobSwitchJob?.cancel()
+        nrlKnobSwitchJob = viewModelScope.launch {
+            delay(350)
+            nrlKnobSwitchJob = null
+            nrlKnobRollbackGroup = null
+            val latest = _state.value
+            if (latest.selectedNetwork == NetworkMode.NRL &&
+                latest.connectionStatus == ConnectionStatus.CONNECTED &&
+                latest.currentGroup?.id == group.id
+            ) {
+                commitNrlGroupSwitch(
+                    group = group,
+                    isLoggedIn = latest.isLoggedIn,
+                    callsign = latest.callsign,
+                    ssid = latest.ssid,
+                    rollbackGroup = rollback,
+                )
+            }
+        }
+    }
+
     private fun stopAllConnections(clearRestoreFlag: Boolean = true) {
+        nrlKnobSwitchJob?.cancel()
+        nrlKnobSwitchJob = null
+        nrlKnobRollbackGroup = null
         companionGeneration++
         connectionJob?.cancel()
         connectionJob = null
@@ -4830,6 +4933,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { companionStore.save(offlineSnapshot) }
         runCatching { NrlWidgetReceiver.refresh(getApplication()) }
         roomSyncJob?.cancel()
+        nrlKnobSwitchJob?.cancel()
+        nrlKnobSwitchJob = null
+        nrlKnobRollbackGroup = null
         systemPttJob?.cancel()
         connectionJob?.cancel()
         updateCheckJob?.cancel()

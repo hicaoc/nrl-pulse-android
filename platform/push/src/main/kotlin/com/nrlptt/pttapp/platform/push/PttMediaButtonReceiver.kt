@@ -20,6 +20,11 @@ object SystemPttBus {
     val subscriptionCount = actions.subscriptionCount
 }
 
+object SystemChannelBus {
+    val steps = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+    val subscriptionCount = steps.subscriptionCount
+}
+
 object SessionRestoreBus {
     val requests = MutableSharedFlow<Boolean?>(extraBufferCapacity = 2)
 }

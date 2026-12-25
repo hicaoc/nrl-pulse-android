@@ -320,11 +320,20 @@ private class HyteraTpCallBinderClient(private val managerBinder: IBinder) {
     }
 }
 
+internal object HyteraChannelKnobDecoder {
+    /**
+     * `com.dream.callapi.IPocCallSrvListener.onChannelButtonChanged(boolean next)`:
+     * non-zero (`true`) = next channel (+1), zero (`false`) = previous channel (-1).
+     */
+    fun stepFor(rawNext: Int): Int = if (rawNext != 0) 1 else -1
+}
+
 private class HyteraPocCallListenerStub(
     private val onRssi: (Int) -> Unit,
     private val onIncoming: () -> Unit,
     private val onCallEndCallback: () -> Unit,
     private val onPttChanged: (Boolean) -> Unit,
+    private val onChannelButtonChanged: (Int) -> Unit,
 ) : Binder() {
     init {
         attachInterface(null, DESCRIPTOR)
@@ -370,8 +379,9 @@ private class HyteraPocCallListenerStub(
             }
             TX_ON_CHANNEL_BUTTON_CHANGED -> {
                 data.enforceInterface(DESCRIPTOR)
-                data.readInt()
+                val step = HyteraChannelKnobDecoder.stepFor(data.readInt())
                 reply?.writeNoException()
+                onChannelButtonChanged(step)
                 true
             }
             TX_ON_EXTRA_TOP_BUTTON -> {
@@ -400,6 +410,7 @@ private class HyteraPocCallListenerStub(
 /**
  * Hytera PDC680 / PDC690 hardware integration:
  * - Physical PTT capture via official `com.dream.call` (`TPCallService` / `IPocCallSrvListener.onPtt`)
+ * - Rotary channel knob capture via `IPocCallSrvListener.onChannelButtonChanged(boolean next)`
  * - Built-in home screen card & top dot-matrix LCD call status sync via `setPocContactName`,
  *   `setVoipStateWithPriority`, and `setPocCallingContact` (`HRCPP_WB_LaunchCall` / `HRCPP_WB_Broadcast_CallStatus`).
  *
@@ -469,6 +480,11 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             Log.i(TAG, "Physical PTT event: down=$down")
             hardwarePttDown = down
             dispatchHardwarePtt(down)
+        },
+        onChannelButtonChanged = { step ->
+            Log.i(TAG, "Physical channel knob event: step=$step")
+            BluetoothPttDiagLog.record("PDC", "onChannelButtonChanged(step=$step)")
+            dispatchHardwareChannelStep(step)
         },
     )
 
@@ -838,6 +854,13 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             SystemPttBus.actions.tryEmit(down)
         } else if (down) {
             SessionRestoreBus.requests.tryEmit(true)
+        }
+    }
+
+    private fun dispatchHardwareChannelStep(step: Int) {
+        if (step == 0) return
+        if (SystemChannelBus.subscriptionCount.value > 0) {
+            SystemChannelBus.steps.tryEmit(step)
         }
     }
 
