@@ -1,9 +1,11 @@
 package com.nrlptt.pttapp.platform.push
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -17,7 +19,10 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.nrlptt.pttapp.model.CompanionConnection
 import com.nrlptt.pttapp.model.CompanionSnapshot
+import com.nrlptt.pttapp.model.HyteraPdcKey
+import com.nrlptt.pttapp.model.HyteraPdcSideKeyDecoder
 import com.nrlptt.pttapp.model.HyteraTopButtonDecoder
+import com.nrlptt.pttapp.model.ShortcutPressType
 import com.nrlptt.pttapp.model.ShortcutTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -466,6 +471,63 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private var pocAudioStatusActive = false
     private var voipCallStateActive = false
     private var pendingIdleFuture: ScheduledFuture<*>? = null
+    private val sideKeyReceiverRegistered = AtomicBoolean(false)
+    @Volatile private var sk1LongPressFired = false
+    private var sk1LongPressFuture: ScheduledFuture<*>? = null
+
+    private val sideKeyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            when (action) {
+                HyteraPdcSideKeyDecoder.ACTION_THIRDPARTY_DEFINE -> {
+                    val rawKey = intent.getIntExtra("key", 0)
+                    val rawOp = intent.getIntExtra("operation", -1)
+                    val trigger = HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey, rawOp)
+                    Log.i(TAG, "PDC thirdpartyDefine: key=$rawKey op=$rawOp -> ${trigger?.displaySummary()}")
+                    BluetoothPttDiagLog.record("PDC", "thirdpartyDefine(key=$rawKey, op=$rawOp) -> ${trigger?.displaySummary() ?: "ignored"}")
+                    trigger?.let(::dispatchHardwareShortcutTrigger)
+                }
+                HyteraPdcSideKeyDecoder.ACTION_SIDE_KEY -> {
+                    val keyCode = intent.getIntExtra("keyCode", 0)
+                    val operator = intent.getIntExtra("operator", -1)
+                    val trigger = HyteraPdcSideKeyDecoder.decodeSideKeyAction(keyCode, operator)
+                    Log.i(TAG, "PDC side.key.action: keyCode=$keyCode op=$operator -> ${trigger?.displaySummary()}")
+                    BluetoothPttDiagLog.record("PDC", "sideKey(code=$keyCode, op=$operator) -> ${trigger?.displaySummary() ?: "ignored"}")
+                    trigger?.let(::dispatchHardwareShortcutTrigger)
+                }
+                HyteraPdcSideKeyDecoder.ACTION_SK1_DOWN -> {
+                    BluetoothPttDiagLog.record("PDC", "sk1_down")
+                    worker.execute {
+                        sk1LongPressFuture?.cancel(false)
+                        sk1LongPressFired = false
+                        sk1LongPressFuture = worker.schedule({
+                            sk1LongPressFired = true
+                            sk1LongPressFuture = null
+                            BluetoothPttDiagLog.record("PDC", "sk1 -> LONG")
+                            dispatchHardwareShortcutTrigger(
+                                ShortcutTrigger.forHyteraPdcKey(HyteraPdcKey.SK1, ShortcutPressType.LONG),
+                            )
+                        }, SK1_LONG_PRESS_MS, TimeUnit.MILLISECONDS)
+                    }
+                }
+                HyteraPdcSideKeyDecoder.ACTION_SK1_UP -> {
+                    BluetoothPttDiagLog.record("PDC", "sk1_up")
+                    worker.execute {
+                        val pending = sk1LongPressFuture
+                        sk1LongPressFuture = null
+                        pending?.cancel(false)
+                        if (!sk1LongPressFired) {
+                            BluetoothPttDiagLog.record("PDC", "sk1 -> SHORT")
+                            dispatchHardwareShortcutTrigger(
+                                ShortcutTrigger.forHyteraPdcKey(HyteraPdcKey.SK1, ShortcutPressType.SHORT),
+                            )
+                        }
+                        sk1LongPressFired = false
+                    }
+                }
+            }
+        }
+    }
 
     private val listener = HyteraPocCallListenerStub(
         onRssi = { rssi ->
@@ -576,6 +638,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         if (!supported) return
         if (started) return
         started = true
+        registerSideKeyReceiverIfNeeded()
         mainHandler.removeCallbacks(rebindRunnable)
         mainHandler.removeCallbacks(bindRunnable)
         mainHandler.post(bindRunnable)
@@ -628,10 +691,14 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         started = false
         appForeground = false
         hardwarePttDown = false
+        unregisterSideKeyReceiverIfNeeded()
         mainHandler.removeCallbacks(rebindRunnable)
         mainHandler.removeCallbacks(bindRunnable)
         val future = worker.submit {
             if (stopGen != lifecycleGen.get()) return@submit
+            sk1LongPressFuture?.cancel(false)
+            sk1LongPressFuture = null
+            sk1LongPressFired = false
             cancelPendingIdleLocked()
             latestSnapshot = CompanionSnapshot(
                 connection = CompanionConnection.DISCONNECTED,
@@ -679,6 +746,29 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         if (serviceBoundToContext.compareAndSet(true, false)) {
             runCatching { appContext.unbindService(connection) }
                 .onFailure { err -> Log.w(TAG, "unbindService(TPCallService) failed: ${err.message}") }
+        }
+    }
+
+    private fun registerSideKeyReceiverIfNeeded() {
+        if (!sideKeyReceiverRegistered.compareAndSet(false, true)) return
+        val filter = IntentFilter().apply {
+            addAction(HyteraPdcSideKeyDecoder.ACTION_THIRDPARTY_DEFINE)
+            addAction(HyteraPdcSideKeyDecoder.ACTION_SIDE_KEY)
+            addAction(HyteraPdcSideKeyDecoder.ACTION_SK1_DOWN)
+            addAction(HyteraPdcSideKeyDecoder.ACTION_SK1_UP)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(appContext, sideKeyReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        }.onFailure { err ->
+            sideKeyReceiverRegistered.set(false)
+            Log.w(TAG, "registerReceiver(sideKeyReceiver) failed: ${err.message}")
+        }
+    }
+
+    private fun unregisterSideKeyReceiverIfNeeded() {
+        if (sideKeyReceiverRegistered.compareAndSet(true, false)) {
+            runCatching { appContext.unregisterReceiver(sideKeyReceiver) }
+                .onFailure { err -> Log.w(TAG, "unregisterReceiver(sideKeyReceiver) failed: ${err.message}") }
         }
     }
 
@@ -893,6 +983,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         private const val REBIND_DELAY_MS = 3_000L
         private const val TX_IDLE_GRACE_MS = 350L
         private const val STOP_AWAIT_TIMEOUT_MS = 800L
+        private const val SK1_LONG_PRESS_MS = 600L
 
         @Volatile private var instance: HyteraPdcController? = null
 

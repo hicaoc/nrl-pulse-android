@@ -621,7 +621,7 @@ data class AppUiState(
                     "TS${call.slot} TG$tgId"
                 }
             }
-            return dmr.currentTalkgroupInfo.displayName
+            return "TS${dmr.slot} ${dmr.currentTalkgroupInfo.displayName}"
         }
 
     val dmrCompanionGroupLabel: String

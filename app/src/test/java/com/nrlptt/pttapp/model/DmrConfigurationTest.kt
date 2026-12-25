@@ -205,7 +205,7 @@ class DmrConfigurationTest {
         val idle = AppUiState(selectedNetwork = NetworkMode.DMR, dmr = dmr)
         assertEquals("TS2 · 全国中文（TG46001） · CC 1", idle.dmrLiveStatusPrimary)
         assertEquals("双时隙守听：TS1 中国（TG4601）", idle.dmrLiveStatusSecondary)
-        assertEquals("全国中文（TG46001）", idle.dmrCompanionDestination)
+        assertEquals("TS2 全国中文（TG46001）", idle.dmrCompanionDestination)
         assertEquals("BrandMeister · TS2", idle.dmrCompanionGroupLabel)
 
         // Incoming voice on a different TG (TG91) on TS2 while standby is TS2 TG46001

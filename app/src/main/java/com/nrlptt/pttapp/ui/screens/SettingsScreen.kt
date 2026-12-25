@@ -106,9 +106,11 @@ import com.nrlptt.pttapp.model.AudioCodec
 import com.nrlptt.pttapp.model.DmrConfiguration
 import com.nrlptt.pttapp.model.DmrNetworkType
 import com.nrlptt.pttapp.model.DmrTalkgroup
+import com.nrlptt.pttapp.model.HyteraPdcKey
 import com.nrlptt.pttapp.model.NetworkMode
 import com.nrlptt.pttapp.model.PttKeyBinding
 import com.nrlptt.pttapp.model.ShortcutAction
+import com.nrlptt.pttapp.model.ShortcutPressType
 import com.nrlptt.pttapp.model.ShortcutTrigger
 import com.nrlptt.pttapp.model.VoiceStyle
 import com.nrlptt.pttapp.ui.components.PttEffectPicker
@@ -512,7 +514,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         fontSize = 12.sp,
                     )
                     Text(
-                        text = "顶部点阵屏与主屏卡片已联动；顶部键（短按/长按）默认不拦截，可在下方“常用功能按键映射”中按需绑定。",
+                        text = "顶部点阵屏与主屏卡片已联动；顶部键、侧键 SK1–SK3、P1–P3 及前面板 P1/P2 均可在下方“常用功能按键映射”中选择或学习（默认不拦截）。",
                         color = NrlSecondary,
                         fontSize = 11.sp,
                     )
@@ -618,7 +620,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (pdcStatus.supported) {
-                        "可为常用功能学习机身侧键（P1/P2）、普通物理键、系统广播或海能达 PDC 顶部键（短按/长按）。PDC 顶部键与广播键支持后台/锁屏触发，普通按键在应用前台生效。"
+                        "可为常用功能直接选择或学习 PDC680 / PDC690 物理键（顶部键、侧键 SK1–SK3、P1–P3、前面板 P1/P2 及音量/蓝环键），也支持普通物理键与系统广播。PDC 物理键与广播键支持后台/锁屏触发，普通按键在前台生效。"
                     } else {
                         "可为常用功能学习机身侧键、音量键、三防机自定义键或蓝牙键盘按键。系统广播键支持后台触发，普通物理键在应用前台生效。"
                     },
@@ -653,7 +655,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         if (isLearningThis) {
                             Text(
                                 if (pdcStatus.supported) {
-                                    "等待按键：请按下目标物理键、广播键，或短按/长按 PDC 顶部键..."
+                                    "等待按键：请按下 PDC 顶部键、侧键 SK1–SK3、P1–P3、前面板 P1/P2，或任意物理键..."
                                 } else {
                                     "等待按键：请按下要绑定的物理按键或侧键..."
                                 },
@@ -679,7 +681,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                             )
                             if (pdcStatus.supported) {
                                 TextButton(onClick = { pdcTopPickerAction = action }) {
-                                    Text("PDC顶部键", fontSize = 11.sp)
+                                    Text("PDC按键", fontSize = 11.sp)
                                 }
                             }
                             TextButton(
@@ -709,31 +711,54 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
             }
         }
         pdcTopPickerAction?.let { targetAction ->
-            val options = listOf(
-                ShortcutTrigger.hyteraTopShort(),
-                ShortcutTrigger.hyteraTopLong(),
-                ShortcutTrigger.hyteraExtraTopShort(),
-                ShortcutTrigger.hyteraExtraTopLong(),
-            )
             AlertDialog(
                 onDismissRequest = { pdcTopPickerAction = null },
-                title = { Text("为「${targetAction.label}」选择 PDC 顶部键", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text("为「${targetAction.label}」选择 PDC 物理键", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("默认不拦截顶部键以免误触报警；绑定后在后台/锁屏也可触发。", color = NrlSecondary, fontSize = 11.sp)
-                        options.forEach { option ->
-                            val existingAction = state.shortcutKeyMap.actionForTrigger(option)
-                            val labelSuffix = if (existingAction != null && existingAction != targetAction) {
-                                "（当前：${existingAction.label}）"
-                            } else ""
-                            TextButton(
-                                onClick = {
-                                    dispatch(AppAction.BindShortcutKey(targetAction, option))
-                                    pdcTopPickerAction = null
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("${option.displaySummary()}$labelSuffix", modifier = Modifier.fillMaxWidth())
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "提示：PDC680 / PDC690 的侧键 SK2/SK3、P1–P3 及前面板 P1/P2 需在系统「按键设置」中设为「第三方自定义」后，即可在后台/锁屏响应；默认均不拦截系统原有功能。",
+                            color = NrlSecondary,
+                            fontSize = 11.sp,
+                        )
+                        HyteraPdcKey.entries.forEachIndexed { keyIdx, pdcKey ->
+                            if (keyIdx > 0) HorizontalDivider(color = NrlBorder)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(pdcKey.label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(pdcKey.subtitle, color = NrlSecondary, fontSize = 10.sp)
+                                val pressTypes = if (pdcKey.supportsDouble) {
+                                    listOf(ShortcutPressType.SHORT, ShortcutPressType.LONG, ShortcutPressType.DOUBLE)
+                                } else {
+                                    listOf(ShortcutPressType.SHORT, ShortcutPressType.LONG)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    pressTypes.forEach { pressType ->
+                                        val option = pdcKey.triggerFor(pressType)
+                                        val existingAction = state.shortcutKeyMap.actionForTrigger(option)
+                                        val isCurrent = existingAction == targetAction
+                                        val chipLabel = when {
+                                            isCurrent -> "${pressType.label} ✓"
+                                            existingAction != null -> "${pressType.label}·已占"
+                                            else -> pressType.label
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                dispatch(AppAction.BindShortcutKey(targetAction, option))
+                                                pdcTopPickerAction = null
+                                            },
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        ) {
+                                            Text(
+                                                chipLabel,
+                                                fontSize = 11.sp,
+                                                color = if (isCurrent) NrlGreen else NrlText,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
