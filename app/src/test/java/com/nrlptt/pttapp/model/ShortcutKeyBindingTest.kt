@@ -127,9 +127,10 @@ class ShortcutKeyBindingTest {
             HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey = 23, rawOperation = 2),
         )
 
-        // PTT / call-manager reserved keys must not be double-emitted from thirdpartyDefine
+        // PTT / call-manager reserved keys must not be double-emitted from thirdpartyDefine or dsp_service
         assertNull(HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey = 90, rawOperation = 0))
         assertNull(HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey = 93, rawOperation = 0))
+        assertNull(HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey = 125, rawOperation = 0))
         assertNull(HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey = 16, rawOperation = 0))
 
         // Unified com.dream.side.key.action codes & operator mapping (2=short, 4=long, 3=double)

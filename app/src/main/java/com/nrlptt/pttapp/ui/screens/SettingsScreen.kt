@@ -514,8 +514,8 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         fontSize = 12.sp,
                     )
                     Text(
-                        text = "顶部点阵屏与主屏卡片已联动；顶部键、侧键 SK1–SK3、P1–P3 及前面板 P1/P2 均可在下方“常用功能按键映射”中选择或学习（默认不拦截）。",
-                        color = NrlSecondary,
+                        text = "顶部点阵屏与主屏卡片已联动；DSP 物理键直连：${if (pdcStatus.dspKeyConnected) "已连接（无需额外配置即可响应顶部键、侧键、P1–P3、前面板键）" else "待连接（支持顶部键与第三方自定义广播）"}。",
+                        color = if (pdcStatus.dspKeyConnected) NrlGreen else NrlSecondary,
                         fontSize = 11.sp,
                     )
                 }
@@ -720,7 +720,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            "提示：PDC680 / PDC690 的侧键 SK2/SK3、P1–P3 及前面板 P1/P2 需在系统「按键设置」中设为「第三方自定义」后，即可在后台/锁屏响应；默认均不拦截系统原有功能。",
+                            "已直连海能达 DSP 硬件键服务（后台/锁屏均可触发），若部分系统默认功能仍同时响应，可在系统「按键设置」中将对应按键设为「无」或「第三方自定义」。",
                             color = NrlSecondary,
                             fontSize = 11.sp,
                         )
@@ -923,7 +923,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 appendLine("绑定: ${state.pttKeyBinding.bluetoothSummary() ?: "key=${state.pttKeyBinding.keyCode}/${state.pttKeyBinding.releaseKeyCode}"}")
                 appendLine("蓝牙: ms=${btPttStatus.mediaSessionActive} spp=${btPttStatus.connectedSppDevices} ble=${btPttStatus.connectedBleDevices}")
                 if (pdcStatus.supported) {
-                    appendLine("PDC: bound=${pdcStatus.serviceBound} reg=${pdcStatus.registered} inCall=${pdcStatus.inCall} suppressPoc=${hyteraPdc.suppressPocAudioStatus}")
+                    appendLine("PDC: bound=${pdcStatus.serviceBound} reg=${pdcStatus.registered} dspKey=${pdcStatus.dspKeyConnected} inCall=${pdcStatus.inCall} suppressPoc=${hyteraPdc.suppressPocAudioStatus}")
                 }
             }.trim()
         }

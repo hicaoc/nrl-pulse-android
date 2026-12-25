@@ -1,6 +1,7 @@
 plugins { id("com.nrlptt.android-library") }
 
 dependencies {
+    compileOnly(project(":platform:hytera-stub"))
     implementation(project(":core:model"))
     implementation(project(":platform:widget"))
     implementation(libs.androidx.core.ktx)

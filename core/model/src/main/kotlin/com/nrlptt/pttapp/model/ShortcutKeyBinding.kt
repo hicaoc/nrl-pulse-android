@@ -299,8 +299,8 @@ object HyteraPdcSideKeyDecoder {
     const val ACTION_SK1_UP = "com.dream.sk1_up"
 
     // Keys handled exclusively by com.dream.call (PTT / channel knob / top keys) — never re-emit
-    // from thirdpartyDefine to avoid double-triggering.
-    private val CALL_MANAGER_CONTROL_KEYS = setOf(16, 17, 90, 91, 92, 93, 94)
+    // from thirdpartyDefine or dsp_service to avoid double-triggering.
+    private val CALL_MANAGER_CONTROL_KEYS = setOf(16, 17, 90, 91, 92, 93, 94, 125)
 
     fun decodeThirdPartyDefine(rawKey: Int, rawOperation: Int): ShortcutTrigger? {
         if (rawKey <= 0 || rawKey in CALL_MANAGER_CONTROL_KEYS) return null

@@ -25,6 +25,6 @@ val modules = listOf(
     ":feature:shell", ":feature:auth", ":feature:nrl", ":feature:conference",
     ":feature:dmr", ":feature:fmo", ":feature:location", ":feature:devices",
     ":feature:admin", ":feature:yaesu", ":feature:settings",
-    ":platform:auto", ":platform:wear", ":platform:widget", ":platform:push",
+    ":platform:auto", ":platform:wear", ":platform:widget", ":platform:push", ":platform:hytera-stub",
 )
 modules.forEach { include(it) }

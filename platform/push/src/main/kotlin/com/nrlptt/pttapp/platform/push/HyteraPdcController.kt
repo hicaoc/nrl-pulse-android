@@ -37,6 +37,7 @@ data class HyteraPdcStatus(
     val supported: Boolean = false,
     val serviceBound: Boolean = false,
     val registered: Boolean = false,
+    val dspKeyConnected: Boolean = false,
     val nbRssi: Int = -1,
     val lastContact: String = "",
     val lastSpeaker: String = "",
@@ -474,6 +475,19 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private val sideKeyReceiverRegistered = AtomicBoolean(false)
     @Volatile private var sk1LongPressFired = false
     private var sk1LongPressFuture: ScheduledFuture<*>? = null
+    private val shortcutDedupLock = Any()
+    private var lastShortcutTrigger: ShortcutTrigger? = null
+    private var lastShortcutTriggerAtMs: Long = 0L
+
+    private val dspKeyBridge = HyteraDspKeyBridge(appContext) { rawKey, rawOp ->
+        // Skip noisy PTT press/release events (90/91/92) already handled via IPocCallSrvListener.onPtt
+        if (rawKey !in setOf(90, 91, 92)) {
+            val trigger = HyteraPdcSideKeyDecoder.decodeThirdPartyDefine(rawKey, rawOp)
+            Log.i(TAG, "PDC dsp.unsolKeyStatus: key=$rawKey op=$rawOp -> ${trigger?.displaySummary()}")
+            BluetoothPttDiagLog.record("PDC", "dsp.unsolKeyStatus(key=$rawKey, op=$rawOp) -> ${trigger?.displaySummary() ?: "ignored"}")
+            trigger?.let(::dispatchHardwareShortcutTrigger)
+        }
+    }
 
     private val sideKeyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -639,6 +653,11 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         if (started) return
         started = true
         registerSideKeyReceiverIfNeeded()
+        worker.execute {
+            if (!started) return@execute
+            val dspOk = dspKeyBridge.start()
+            _status.value = _status.value.copy(dspKeyConnected = dspOk)
+        }
         mainHandler.removeCallbacks(rebindRunnable)
         mainHandler.removeCallbacks(bindRunnable)
         mainHandler.post(bindRunnable)
@@ -696,6 +715,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         mainHandler.removeCallbacks(bindRunnable)
         val future = worker.submit {
             if (stopGen != lifecycleGen.get()) return@submit
+            dspKeyBridge.stop()
             sk1LongPressFuture?.cancel(false)
             sk1LongPressFuture = null
             sk1LongPressFired = false
@@ -971,6 +991,18 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     }
 
     private fun dispatchHardwareShortcutTrigger(trigger: ShortcutTrigger) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val duplicate = synchronized(shortcutDedupLock) {
+            val prev = lastShortcutTrigger
+            if (prev != null && prev.sameTriggerAs(trigger) && now - lastShortcutTriggerAtMs < SHORTCUT_DEDUP_MS) {
+                true
+            } else {
+                lastShortcutTrigger = trigger
+                lastShortcutTriggerAtMs = now
+                false
+            }
+        }
+        if (duplicate) return
         if (SystemShortcutBus.subscriptionCount.value > 0) {
             SystemShortcutBus.triggers.tryEmit(trigger)
         }
@@ -984,6 +1016,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         private const val TX_IDLE_GRACE_MS = 350L
         private const val STOP_AWAIT_TIMEOUT_MS = 800L
         private const val SK1_LONG_PRESS_MS = 600L
+        private const val SHORTCUT_DEDUP_MS = 250L
 
         @Volatile private var instance: HyteraPdcController? = null
 

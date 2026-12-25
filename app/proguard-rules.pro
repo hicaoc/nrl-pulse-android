@@ -6,3 +6,6 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+-dontwarn android.dsp.proxy.**
+-keep class com.nrlptt.pttapp.platform.push.HyteraDspKeyBridge { *; }
+-keep class com.nrlptt.pttapp.platform.push.HyteraDspCommonKeyListener { *; }
