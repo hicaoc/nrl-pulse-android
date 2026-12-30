@@ -33,11 +33,22 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+enum class HyteraPdcDisplayStyle(
+    val label: String,
+    val description: String,
+) {
+    COMPACT("精简完整（默认）", "单行去掉全角括号等冗余字符，如 DMR TS2 46001 全国中文"),
+    CODE_ONLY("仅时隙与组号", "单行防截断，如 DMR TS2 TG46001 / NRL #0 公共大厅"),
+    NAME_FIRST("优先显示名称", "省去模式前缀留出空间，如 TS2 全国中文 / 公共大厅"),
+    MULTILINE("多行分层（模式 / 组号 / 名称）", "将模式、组号与名称按换行分开显示（部分系统屏支持）"),
+}
+
 data class HyteraPdcStatus(
     val supported: Boolean = false,
     val serviceBound: Boolean = false,
     val registered: Boolean = false,
     val dspKeyConnected: Boolean = false,
+    val displayStyle: HyteraPdcDisplayStyle = HyteraPdcDisplayStyle.COMPACT,
     val nbRssi: Int = -1,
     val lastContact: String = "",
     val lastSpeaker: String = "",
@@ -101,6 +112,7 @@ object HyteraPdcDetector {
 
 object HyteraPdcDisplayFormatter {
     private const val MAX_LCD_TEXT_LEN = 24
+    private const val MAX_MULTILINE_TEXT_LEN = 48
 
     fun phase(snapshot: CompanionSnapshot): HyteraPdcCallPhase = when {
         snapshot.isTransmitting -> HyteraPdcCallPhase.TX
@@ -109,19 +121,82 @@ object HyteraPdcDisplayFormatter {
     }
 
     /**
-     * Concise contact/channel string displayed on both Hytera's top dot-matrix LCD
-     * (via HRCPP_WB_LaunchCall / HRCPP_WB_Broadcast_CallStatus) and built-in SessionWidget.
-     * Always prefixes the active mode (NRL / DMR / FMO).
+     * Formats contact/channel string displayed on Hytera's top dot-matrix LCD and built-in
+     * system home card (`setPocContactName` / `setPocCallingContact`).
      */
-    fun contactName(snapshot: CompanionSnapshot): String {
+    fun contactName(
+        snapshot: CompanionSnapshot,
+        style: HyteraPdcDisplayStyle = HyteraPdcDisplayStyle.COMPACT,
+    ): String {
         val mode = snapshot.network.name
         val rawDest = snapshot.destination.trim()
-        val cleaned = when {
-            rawDest.isEmpty() -> mode
-            rawDest.equals(mode, ignoreCase = true) -> mode
-            rawDest.startsWith("$mode ", ignoreCase = true) -> rawDest
-            rawDest.startsWith("$mode·", ignoreCase = true) || rawDest.startsWith("$mode ·", ignoreCase = true) -> rawDest
-            else -> "$mode $rawDest"
+        val code = snapshot.channelCode.trim()
+        val name = snapshot.channelName.trim()
+
+        if (style == HyteraPdcDisplayStyle.MULTILINE) {
+            val lines = buildList {
+                add(mode)
+                when (snapshot.network) {
+                    com.nrlptt.pttapp.model.CompanionNetwork.DMR -> {
+                        if (code.isNotEmpty()) add(code)
+                        if (name.isNotEmpty() && !code.contains(name)) add(name)
+                        if (code.isEmpty() && name.isEmpty() && rawDest.isNotEmpty()) add(stripModePrefix(rawDest, mode))
+                    }
+                    com.nrlptt.pttapp.model.CompanionNetwork.NRL -> {
+                        if (code.isNotEmpty()) add(code)
+                        if (name.isNotEmpty() && !code.equals(name, ignoreCase = true)) add(name)
+                        else if (rawDest.isNotEmpty()) add(stripModePrefix(rawDest, mode))
+                    }
+                    com.nrlptt.pttapp.model.CompanionNetwork.FMO -> {
+                        if (name.isNotEmpty()) add(name)
+                        else if (rawDest.isNotEmpty()) add(stripModePrefix(rawDest, mode))
+                        if (code.isNotEmpty() && !code.equals(name, ignoreCase = true)) add(code)
+                    }
+                }
+            }
+            return truncateMultiline(lines.joinToString("\n"), MAX_MULTILINE_TEXT_LEN)
+        }
+
+        val cleaned = when (style) {
+            HyteraPdcDisplayStyle.CODE_ONLY -> when (snapshot.network) {
+                com.nrlptt.pttapp.model.CompanionNetwork.DMR -> {
+                    if (code.isNotEmpty()) "$mode $code" else prefixMode(rawDest, mode)
+                }
+                com.nrlptt.pttapp.model.CompanionNetwork.NRL -> when {
+                    code.isNotEmpty() && name.isNotEmpty() -> "$mode $code $name"
+                    code.isNotEmpty() -> "$mode $code"
+                    else -> prefixMode(rawDest, mode)
+                }
+                com.nrlptt.pttapp.model.CompanionNetwork.FMO -> {
+                    if (code.isNotEmpty()) "$mode $code" else prefixMode(rawDest, mode)
+                }
+            }
+            HyteraPdcDisplayStyle.NAME_FIRST -> when (snapshot.network) {
+                com.nrlptt.pttapp.model.CompanionNetwork.DMR -> {
+                    val slotPrefix = code.substringBefore(' ', "").takeIf { it.startsWith("TS") }.orEmpty()
+                    when {
+                        name.isNotEmpty() && slotPrefix.isNotEmpty() -> "$slotPrefix $name"
+                        name.isNotEmpty() -> name
+                        code.isNotEmpty() -> code
+                        else -> stripModePrefix(rawDest, mode).ifEmpty { mode }
+                    }
+                }
+                com.nrlptt.pttapp.model.CompanionNetwork.NRL,
+                com.nrlptt.pttapp.model.CompanionNetwork.FMO,
+                -> name.ifEmpty { stripModePrefix(rawDest, mode).ifEmpty { mode } }
+            }
+            HyteraPdcDisplayStyle.COMPACT,
+            HyteraPdcDisplayStyle.MULTILINE,
+            -> when (snapshot.network) {
+                com.nrlptt.pttapp.model.CompanionNetwork.DMR -> when {
+                    code.isNotEmpty() && name.isNotEmpty() -> "$mode ${compactDmrCode(code)} $name"
+                    code.isNotEmpty() -> "$mode $code"
+                    else -> prefixMode(rawDest, mode)
+                }
+                com.nrlptt.pttapp.model.CompanionNetwork.NRL,
+                com.nrlptt.pttapp.model.CompanionNetwork.FMO,
+                -> prefixMode(rawDest, mode)
+            }
         }
         return truncate(cleaned, MAX_LCD_TEXT_LEN)
     }
@@ -138,8 +213,31 @@ object HyteraPdcDisplayFormatter {
         HyteraPdcCallPhase.IDLE -> ""
     }
 
+    private fun compactDmrCode(code: String): String =
+        code.replace(" TG", " ").replace("TG", "").trim()
+
+    private fun prefixMode(rawDest: String, mode: String): String = when {
+        rawDest.isEmpty() -> mode
+        rawDest.equals(mode, ignoreCase = true) -> mode
+        rawDest.startsWith("$mode ", ignoreCase = true) -> rawDest
+        rawDest.startsWith("$mode·", ignoreCase = true) || rawDest.startsWith("$mode ·", ignoreCase = true) -> rawDest
+        else -> "$mode $rawDest"
+    }
+
+    private fun stripModePrefix(rawDest: String, mode: String): String = when {
+        rawDest.startsWith("$mode ", ignoreCase = true) -> rawDest.drop(mode.length + 1).trim()
+        rawDest.startsWith("$mode·", ignoreCase = true) -> rawDest.drop(mode.length + 1).trim()
+        rawDest.startsWith("$mode ·", ignoreCase = true) -> rawDest.drop(mode.length + 2).trim()
+        else -> rawDest
+    }
+
     private fun truncate(value: String, maxLen: Int): String {
         val normalized = value.replace('\n', ' ').replace('\r', ' ').trim()
+        return if (normalized.length <= maxLen) normalized else normalized.take(maxLen)
+    }
+
+    private fun truncateMultiline(value: String, maxLen: Int): String {
+        val normalized = value.replace("\r\n", "\n").replace('\r', '\n').trim()
         return if (normalized.length <= maxLen) normalized else normalized.take(maxLen)
     }
 }
@@ -436,7 +534,9 @@ class HyteraPdcController private constructor(private val appContext: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val audioManager: AudioManager? =
         if (supported) appContext.getSystemService(AudioManager::class.java) else null
-    private val _status = MutableStateFlow(HyteraPdcStatus(supported = supported))
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    @Volatile private var displayStyle: HyteraPdcDisplayStyle = loadSavedDisplayStyle()
+    private val _status = MutableStateFlow(HyteraPdcStatus(supported = supported, displayStyle = displayStyle))
     val status: StateFlow<HyteraPdcStatus> = _status.asStateFlow()
 
     @Volatile var onAudioRouteRefreshRequested: (() -> Unit)? = null
@@ -648,6 +748,28 @@ class HyteraPdcController private constructor(private val appContext: Context) {
 
     fun isSupported(): Boolean = supported
 
+    fun getDisplayStyle(): HyteraPdcDisplayStyle = displayStyle
+
+    fun setDisplayStyle(style: HyteraPdcDisplayStyle) {
+        if (displayStyle == style) return
+        displayStyle = style
+        runCatching { prefs.edit().putString(KEY_DISPLAY_STYLE, style.name).apply() }
+        _status.value = _status.value.copy(displayStyle = style)
+        if (!supported || !started) return
+        val gen = lifecycleGen.get()
+        worker.execute {
+            if (!started || gen != lifecycleGen.get()) return@execute
+            lastContactSent = null
+            applySnapshotLocked(latestSnapshot)
+        }
+    }
+
+    private fun loadSavedDisplayStyle(): HyteraPdcDisplayStyle {
+        val raw = runCatching { prefs.getString(KEY_DISPLAY_STYLE, null) }.getOrNull()
+        return raw?.let { name -> runCatching { HyteraPdcDisplayStyle.valueOf(name) }.getOrNull() }
+            ?: HyteraPdcDisplayStyle.COMPACT
+    }
+
     fun start() {
         if (!supported) return
         if (started) return
@@ -849,7 +971,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             _status.value = _status.value.copy(registered = true, nbRssi = rssi)
         }
 
-        val contact = HyteraPdcDisplayFormatter.contactName(snapshot)
+        val contact = HyteraPdcDisplayFormatter.contactName(snapshot, displayStyle)
         val phase = HyteraPdcDisplayFormatter.phase(snapshot)
         val speaker = HyteraPdcDisplayFormatter.speakerName(snapshot)
 
@@ -926,7 +1048,7 @@ class HyteraPdcController private constructor(private val appContext: Context) {
             val currentShouldRegister = appForeground || latestSnapshot.connection != CompanionConnection.DISCONNECTED
             val currentPhase = if (currentShouldRegister) HyteraPdcDisplayFormatter.phase(latestSnapshot) else HyteraPdcCallPhase.IDLE
             if (currentPhase == HyteraPdcCallPhase.IDLE && lastPhaseSent != HyteraPdcCallPhase.IDLE) {
-                completeIdleTeardownLocked(active, if (currentShouldRegister) HyteraPdcDisplayFormatter.contactName(latestSnapshot) else contact)
+                completeIdleTeardownLocked(active, if (currentShouldRegister) HyteraPdcDisplayFormatter.contactName(latestSnapshot, displayStyle) else contact)
             }
         }, TX_IDLE_GRACE_MS, TimeUnit.MILLISECONDS)
     }
@@ -1017,6 +1139,8 @@ class HyteraPdcController private constructor(private val appContext: Context) {
         private const val STOP_AWAIT_TIMEOUT_MS = 800L
         private const val SK1_LONG_PRESS_MS = 600L
         private const val SHORTCUT_DEDUP_MS = 250L
+        private const val PREFS_NAME = "hytera_pdc_prefs"
+        private const val KEY_DISPLAY_STYLE = "display_style"
 
         @Volatile private var instance: HyteraPdcController? = null
 

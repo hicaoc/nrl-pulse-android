@@ -5043,6 +5043,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 NetworkMode.DMR -> state.dmrCompanionGroupLabel
                 NetworkMode.FMO -> state.fmoServer.callsign.ifBlank { state.fmoServer.host }
             },
+            channelCode = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.currentGroup?.let { "#${it.id}" }.orEmpty()
+                NetworkMode.DMR -> state.dmrCompanionChannelCode
+                NetworkMode.FMO -> state.fmoServer.callsign.trim().ifBlank { state.fmoServer.host }
+            },
+            channelName = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.currentGroup?.name?.trim().orEmpty()
+                NetworkMode.DMR -> state.dmrCompanionChannelName
+                NetworkMode.FMO -> state.fmoServer.name.trim().ifBlank { state.fmoServer.host }
+            },
         )
         if (!companionGate.shouldUpdate(snapshot, now)) return
         hyteraPdc.updateSnapshot(snapshot)
@@ -5164,6 +5174,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 NetworkMode.NRL -> state.selectedServer.displayName(defaultServerLabel)
                 NetworkMode.DMR -> state.dmrCompanionGroupLabel
                 NetworkMode.FMO -> state.fmoServer.callsign.ifBlank { state.fmoServer.host }
+            },
+            channelCode = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.currentGroup?.let { "#${it.id}" }.orEmpty()
+                NetworkMode.DMR -> state.dmrCompanionChannelCode
+                NetworkMode.FMO -> state.fmoServer.callsign.trim().ifBlank { state.fmoServer.host }
+            },
+            channelName = when (state.selectedNetwork) {
+                NetworkMode.NRL -> state.currentGroup?.name?.trim().orEmpty()
+                NetworkMode.DMR -> state.dmrCompanionChannelName
+                NetworkMode.FMO -> state.fmoServer.name.trim().ifBlank { state.fmoServer.host }
             },
         )
     }

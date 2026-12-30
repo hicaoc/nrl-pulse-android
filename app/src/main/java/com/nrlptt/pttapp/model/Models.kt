@@ -633,6 +633,41 @@ data class AppUiState(
             }
             return "${dmr.networkName.ifBlank { "DMR" }} · TS$activeSlot"
         }
+
+    val dmrCompanionChannelCode: String
+        get() {
+            if (isTransmitting) {
+                return "TS${dmr.slot} TG${dmr.currentTalkgroup}"
+            }
+            if (dmrActiveCalls.isNotEmpty()) {
+                val ordered = dmrActiveCalls.values.sortedBy { it.slot }
+                if (ordered.size == 1) {
+                    val call = ordered.first()
+                    val tgId = if (call.talkgroupId > 0) call.talkgroupId else dmr.talkgroup(call.slot)
+                    return "TS${call.slot} TG$tgId"
+                }
+                return ordered.joinToString(" / ") { call ->
+                    val tgId = if (call.talkgroupId > 0) call.talkgroupId else dmr.talkgroup(call.slot)
+                    "TS${call.slot} TG$tgId"
+                }
+            }
+            return "TS${dmr.slot} TG${dmr.currentTalkgroup}"
+        }
+
+    val dmrCompanionChannelName: String
+        get() {
+            if (isTransmitting) {
+                return dmr.currentTalkgroupInfo.name.trim()
+            }
+            if (dmrActiveCalls.isNotEmpty()) {
+                val ordered = dmrActiveCalls.values.sortedBy { it.slot }
+                if (ordered.size == 1) {
+                    return dmrActiveTalkgroupInfo(ordered.first()).name.trim()
+                }
+                return ""
+            }
+            return dmr.currentTalkgroupInfo.name.trim()
+        }
     val currentRecords: List<CallRecord> get() = records.filter {
         val activeServer = when (selectedNetwork) {
             NetworkMode.NRL -> selectedServer.udpHost

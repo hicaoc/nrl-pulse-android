@@ -81,6 +81,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import com.nrlptt.pttapp.platform.push.BluetoothPttController
 import com.nrlptt.pttapp.platform.push.HyteraPdcController
+import com.nrlptt.pttapp.platform.push.HyteraPdcDisplayStyle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -492,6 +493,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
     var showManual by remember { mutableStateOf(false) }
     var manualCode by remember { mutableStateOf("") }
     var pdcTopPickerAction by remember { mutableStateOf<ShortcutAction?>(null) }
+    var showPdcDisplayStylePicker by remember { mutableStateOf(false) }
     var manualShortcutAction by remember { mutableStateOf<ShortcutAction?>(null) }
     var manualShortcutCode by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -518,8 +520,67 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                         color = if (pdcStatus.dspKeyConnected) NrlGreen else NrlSecondary,
                         fontSize = 11.sp,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("系统屏守候显示样式", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "${pdcStatus.displayStyle.label}（${pdcStatus.displayStyle.description}）",
+                                color = NrlSecondary,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        TextButton(onClick = { showPdcDisplayStylePicker = true }) {
+                            Text("调整样式")
+                        }
+                    }
                 }
             }
+        }
+        if (showPdcDisplayStylePicker) {
+            AlertDialog(
+                onDismissRequest = { showPdcDisplayStylePicker = false },
+                title = { Text("海能达系统屏显示样式", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "说明：海能达系统自带屏（顶部点阵屏/内置卡）由系统固件控制字号，仅支持调整文本内容；本 App 桌面小组件已自动优化为多行分层并放大 DMR 来话 TG 组字体。",
+                            color = NrlSecondary,
+                            fontSize = 11.sp,
+                        )
+                        HyteraPdcDisplayStyle.entries.forEach { style ->
+                            val selected = pdcStatus.displayStyle == style
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) NrlBlue.copy(alpha = 0.12f) else Color.Transparent)
+                                    .clickable {
+                                        hyteraPdc.setDisplayStyle(style)
+                                        showPdcDisplayStylePicker = false
+                                    }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        if (selected) "${style.label} ✓" else style.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) NrlBlue else NrlText,
+                                    )
+                                    Text(style.description, color = NrlSecondary, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPdcDisplayStylePicker = false }) { Text("关闭") }
+                },
+            )
         }
         SettingsSection(stringResource(R.string.learn_ptt_key)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

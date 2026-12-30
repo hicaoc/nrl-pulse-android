@@ -6,10 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.nrlptt.pttapp.model.CompanionAction
 import com.nrlptt.pttapp.model.CompanionConnection
+import com.nrlptt.pttapp.model.CompanionNetwork
 import com.nrlptt.pttapp.model.CompanionSnapshot
 import com.nrlptt.pttapp.model.WidgetActionValidator
 import com.nrlptt.pttapp.platform.widget.R
@@ -47,7 +49,7 @@ class NrlWidgetReceiver : AppWidgetProvider() {
             }
             views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
 
-            // Top-left mode pill (NRL / DMR / FMO) in the exact slot of "数字常规"
+            // Row 1: Dedicated top-left mode badge (NRL / DMR / FMO)
             views.setTextViewText(R.id.widget_mode_badge, snapshot.network.name)
 
             // Top-right status badge
@@ -60,40 +62,64 @@ class NrlWidgetReceiver : AppWidgetProvider() {
             }
             views.setTextViewText(R.id.widget_state_badge, statusBadge)
 
-            // Upper-middle folder/group row + main bold line
             val destination = snapshot.destination.trim().ifBlank { snapshot.network.name }
             val secondaryGroup = snapshot.groupLabel.trim().ifBlank { snapshot.network.name }
             val localCallsign = snapshot.callsign.trim()
             val incomingCallsign = snapshot.speaker.trim()
+            val channelCode = snapshot.channelCode.trim()
+            val channelName = snapshot.channelName.trim()
 
             when {
                 snapshot.isTransmitting -> {
-                    views.setTextViewText(R.id.widget_group, destination)
+                    val activeGroupLine = formatCallingGroupLine(snapshot, destination, channelCode, channelName)
+                    views.setTextViewText(R.id.widget_group, activeGroupLine)
+                    views.setTextViewTextSize(R.id.widget_group, TypedValue.COMPLEX_UNIT_SP, if (snapshot.network == CompanionNetwork.DMR) 19f else 17f)
+                    views.setTextColor(R.id.widget_group, COLOR_WHITE)
                     views.setTextViewText(
                         R.id.widget_title,
                         localCallsign.ifBlank { context.getString(R.string.widget_tx_title) },
                     )
+                    views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 23f)
+                    views.setViewVisibility(R.id.widget_detail, View.GONE)
                     views.setTextViewText(R.id.widget_footer_left, context.getString(R.string.widget_footer_tx))
                     views.setTextViewText(
                         R.id.widget_subtitle,
-                        incomingCallsign.ifBlank { localCallsign.ifBlank { destination } },
+                        localCallsign.ifBlank { destination },
                     )
                 }
                 snapshot.isReceiving -> {
-                    views.setTextViewText(R.id.widget_group, destination)
+                    val activeGroupLine = formatCallingGroupLine(snapshot, destination, channelCode, channelName)
+                    views.setTextViewText(R.id.widget_group, activeGroupLine)
+                    views.setTextViewTextSize(R.id.widget_group, TypedValue.COMPLEX_UNIT_SP, if (snapshot.network == CompanionNetwork.DMR) 19f else 17f)
+                    views.setTextColor(R.id.widget_group, COLOR_WHITE)
                     views.setTextViewText(
                         R.id.widget_title,
                         incomingCallsign.ifBlank { destination },
                     )
+                    views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 23f)
+                    views.setViewVisibility(R.id.widget_detail, View.GONE)
                     views.setTextViewText(R.id.widget_footer_left, context.getString(R.string.widget_footer_rx))
                     views.setTextViewText(
                         R.id.widget_subtitle,
-                        incomingCallsign.ifBlank { localCallsign.ifBlank { destination } },
+                        localCallsign.ifBlank { incomingCallsign.ifBlank { destination } },
                     )
                 }
                 else -> {
+                    // Standby: keep server/network in top subtle row, split code & name onto separate bold lines
                     views.setTextViewText(R.id.widget_group, secondaryGroup)
-                    views.setTextViewText(R.id.widget_title, destination)
+                    views.setTextViewTextSize(R.id.widget_group, TypedValue.COMPLEX_UNIT_SP, 13f)
+                    views.setTextColor(R.id.widget_group, COLOR_SECONDARY_WHITE)
+
+                    val (primaryLine, detailLine) = formatStandbyLines(snapshot, destination, channelCode, channelName)
+                    views.setTextViewText(R.id.widget_title, primaryLine)
+                    views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, if (detailLine.isNotEmpty()) 21f else 23f)
+                    if (detailLine.isNotEmpty()) {
+                        views.setTextViewText(R.id.widget_detail, detailLine)
+                        views.setViewVisibility(R.id.widget_detail, View.VISIBLE)
+                    } else {
+                        views.setViewVisibility(R.id.widget_detail, View.GONE)
+                    }
+
                     val leftStatus = when (snapshot.connection) {
                         CompanionConnection.CONNECTED -> context.getString(R.string.widget_footer_connected)
                         CompanionConnection.CONNECTING -> context.getString(R.string.widget_footer_connecting)
@@ -103,7 +129,7 @@ class NrlWidgetReceiver : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_footer_left, leftStatus)
                     views.setTextViewText(
                         R.id.widget_subtitle,
-                        incomingCallsign.ifBlank { localCallsign.ifBlank { snapshot.network.name } },
+                        localCallsign.ifBlank { snapshot.network.name },
                     )
                 }
             }
@@ -125,6 +151,51 @@ class NrlWidgetReceiver : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_stop, actionIntent(context, 3, CompanionAction.Stop, snapshot))
             return views
         }
+
+        private fun formatCallingGroupLine(
+            snapshot: CompanionSnapshot,
+            destination: String,
+            channelCode: String,
+            channelName: String,
+        ): String = when (snapshot.network) {
+            CompanionNetwork.DMR -> when {
+                channelCode.isNotEmpty() && channelName.isNotEmpty() -> "$channelCode · $channelName"
+                channelCode.isNotEmpty() -> channelCode
+                else -> destination
+            }
+            CompanionNetwork.NRL -> when {
+                channelName.isNotEmpty() && channelCode.isNotEmpty() -> "$channelName ($channelCode)"
+                channelName.isNotEmpty() -> channelName
+                else -> destination
+            }
+            CompanionNetwork.FMO -> channelName.ifEmpty { destination }
+        }
+
+        private fun formatStandbyLines(
+            snapshot: CompanionSnapshot,
+            destination: String,
+            channelCode: String,
+            channelName: String,
+        ): Pair<String, String> = when (snapshot.network) {
+            CompanionNetwork.DMR -> {
+                val primary = channelCode.ifEmpty { destination }
+                val detail = channelName.takeIf { it.isNotEmpty() && !primary.contains(it) }.orEmpty()
+                primary to detail
+            }
+            CompanionNetwork.NRL -> {
+                val primary = channelName.ifEmpty { destination }
+                val detail = channelCode.takeIf { it.isNotEmpty() && !primary.contains(it) }.orEmpty()
+                primary to detail
+            }
+            CompanionNetwork.FMO -> {
+                val primary = channelName.ifEmpty { destination }
+                val detail = channelCode.takeIf { it.isNotEmpty() && !primary.equals(it, ignoreCase = true) }.orEmpty()
+                primary to detail
+            }
+        }
+
+        private const val COLOR_WHITE = 0xFFFFFFFF.toInt()
+        private const val COLOR_SECONDARY_WHITE = 0xD9FFFFFF.toInt()
 
         private fun actionIntent(
             context: Context,

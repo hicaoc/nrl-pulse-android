@@ -142,4 +142,42 @@ class HyteraPdcControllerTest {
         assertEquals(1, HyteraChannelKnobDecoder.stepFor(2))
         assertEquals(-1, HyteraChannelKnobDecoder.stepFor(0))
     }
+
+    @Test fun displayFormatterSupportsCompactCodeOnlyNameFirstAndMultilineStyles() {
+        val dmrStandby = CompanionSnapshot(
+            network = CompanionNetwork.DMR,
+            destination = "TS2 全国中文（TG46001）",
+            channelCode = "TS2 TG46001",
+            channelName = "全国中文",
+            connection = CompanionConnection.CONNECTED,
+        )
+        assertEquals("DMR TS2 46001 全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.COMPACT))
+        assertEquals("DMR TS2 TG46001", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.CODE_ONLY))
+        assertEquals("TS2 全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.NAME_FIRST))
+        assertEquals("DMR\nTS2 TG46001\n全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.MULTILINE))
+
+        val nrlStandby = CompanionSnapshot(
+            network = CompanionNetwork.NRL,
+            destination = "公共大厅",
+            channelCode = "#0",
+            channelName = "公共大厅",
+            connection = CompanionConnection.CONNECTED,
+        )
+        assertEquals("NRL 公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.COMPACT))
+        assertEquals("NRL #0 公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.CODE_ONLY))
+        assertEquals("公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.NAME_FIRST))
+        assertEquals("NRL\n#0\n公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.MULTILINE))
+
+        val fmoStandby = CompanionSnapshot(
+            network = CompanionNetwork.FMO,
+            destination = "洛凯网络集群",
+            channelCode = "BH6BPE-5",
+            channelName = "洛凯网络集群",
+            connection = CompanionConnection.CONNECTED,
+        )
+        assertEquals("FMO 洛凯网络集群", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.COMPACT))
+        assertEquals("FMO BH6BPE-5", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.CODE_ONLY))
+        assertEquals("洛凯网络集群", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.NAME_FIRST))
+        assertEquals("FMO\n洛凯网络集群\nBH6BPE-5", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.MULTILINE))
+    }
 }

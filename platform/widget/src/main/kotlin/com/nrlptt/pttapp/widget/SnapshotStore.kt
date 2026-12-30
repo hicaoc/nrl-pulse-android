@@ -16,7 +16,8 @@ class SnapshotStore(context: Context) {
             .put("speaker", snapshot.speaker).put("connection", snapshot.connection.name).put("tx", snapshot.isTransmitting)
             .put("rx", snapshot.isReceiving).put("generation", snapshot.generation).put("updatedAt", snapshot.updatedAt)
             .put("actionToken", snapshot.actionToken).put("actionExpiresAt", snapshot.actionExpiresAt)
-            .put("callsign", snapshot.callsign).put("groupLabel", snapshot.groupLabel).toString()
+            .put("callsign", snapshot.callsign).put("groupLabel", snapshot.groupLabel)
+            .put("channelCode", snapshot.channelCode).put("channelName", snapshot.channelName).toString()
         file.parentFile?.mkdirs()
         val temporary = File(file.parentFile, ".snapshot.tmp")
         temporary.writeText(json)
@@ -29,6 +30,7 @@ class SnapshotStore(context: Context) {
             CompanionConnection.valueOf(json.getString("connection")), json.optBoolean("tx"), json.optBoolean("rx"),
             json.optLong("generation"), json.optLong("updatedAt"), json.optString("actionToken"), json.optLong("actionExpiresAt"),
             json.optString("callsign"), json.optString("groupLabel"),
+            json.optString("channelCode"), json.optString("channelName"),
         )
     }.getOrDefault(CompanionSnapshot())
 }
