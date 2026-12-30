@@ -546,7 +546,7 @@ private fun PttKeySettings(state: AppUiState, dispatch: (AppAction) -> Unit) {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "说明：海能达系统自带屏（顶部点阵屏/内置卡）由系统固件控制字号，仅支持调整文本内容；本 App 桌面小组件已自动优化为多行分层并放大 DMR 来话 TG 组字体。",
+                            "说明：海能达系统自带屏（顶部小屏/内置卡）由固件固定为单行显示，仅支持调整单行文本精简度；如需多行分层显示与大号 DMR 来话 TG 组，请在桌面长按添加本 App 的「NRL」小组件。",
                             color = NrlSecondary,
                             fontSize = 11.sp,
                         )

@@ -143,7 +143,7 @@ class HyteraPdcControllerTest {
         assertEquals(-1, HyteraChannelKnobDecoder.stepFor(0))
     }
 
-    @Test fun displayFormatterSupportsCompactCodeOnlyNameFirstAndMultilineStyles() {
+    @Test fun displayFormatterSupportsCompactUltraShortNameFirstAndCodeOnlyStyles() {
         val dmrStandby = CompanionSnapshot(
             network = CompanionNetwork.DMR,
             destination = "TS2 全国中文（TG46001）",
@@ -152,9 +152,9 @@ class HyteraPdcControllerTest {
             connection = CompanionConnection.CONNECTED,
         )
         assertEquals("DMR TS2 46001 全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.COMPACT))
-        assertEquals("DMR TS2 TG46001", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.CODE_ONLY))
+        assertEquals("D2 46001 全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.ULTRA_SHORT))
         assertEquals("TS2 全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.NAME_FIRST))
-        assertEquals("DMR\nTS2 TG46001\n全国中文", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.MULTILINE))
+        assertEquals("DMR TS2 TG46001", HyteraPdcDisplayFormatter.contactName(dmrStandby, HyteraPdcDisplayStyle.CODE_ONLY))
 
         val nrlStandby = CompanionSnapshot(
             network = CompanionNetwork.NRL,
@@ -164,9 +164,9 @@ class HyteraPdcControllerTest {
             connection = CompanionConnection.CONNECTED,
         )
         assertEquals("NRL 公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.COMPACT))
-        assertEquals("NRL #0 公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.CODE_ONLY))
+        assertEquals("N0 公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.ULTRA_SHORT))
         assertEquals("公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.NAME_FIRST))
-        assertEquals("NRL\n#0\n公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.MULTILINE))
+        assertEquals("NRL #0 公共大厅", HyteraPdcDisplayFormatter.contactName(nrlStandby, HyteraPdcDisplayStyle.CODE_ONLY))
 
         val fmoStandby = CompanionSnapshot(
             network = CompanionNetwork.FMO,
@@ -176,8 +176,8 @@ class HyteraPdcControllerTest {
             connection = CompanionConnection.CONNECTED,
         )
         assertEquals("FMO 洛凯网络集群", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.COMPACT))
-        assertEquals("FMO BH6BPE-5", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.CODE_ONLY))
+        assertEquals("F 洛凯网络集群", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.ULTRA_SHORT))
         assertEquals("洛凯网络集群", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.NAME_FIRST))
-        assertEquals("FMO\n洛凯网络集群\nBH6BPE-5", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.MULTILINE))
+        assertEquals("FMO BH6BPE-5", HyteraPdcDisplayFormatter.contactName(fmoStandby, HyteraPdcDisplayStyle.CODE_ONLY))
     }
 }

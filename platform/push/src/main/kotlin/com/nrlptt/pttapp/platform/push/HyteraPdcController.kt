@@ -37,10 +37,10 @@ enum class HyteraPdcDisplayStyle(
     val label: String,
     val description: String,
 ) {
-    COMPACT("精简完整（默认）", "单行去掉全角括号等冗余字符，如 DMR TS2 46001 全国中文"),
-    CODE_ONLY("仅时隙与组号", "单行防截断，如 DMR TS2 TG46001 / NRL #0 公共大厅"),
-    NAME_FIRST("优先显示名称", "省去模式前缀留出空间，如 TS2 全国中文 / 公共大厅"),
-    MULTILINE("多行分层（模式 / 组号 / 名称）", "将模式、组号与名称按换行分开显示（部分系统屏支持）"),
+    COMPACT("精简完整（默认）", "单行去掉全角括号，如 DMR TS2 46001 全国中文"),
+    ULTRA_SHORT("超短紧凑（单行显全）", "压缩前缀腾出空间，如 D2 46001 全国中文 / N0 公共大厅"),
+    NAME_FIRST("优先显示名称", "省去模式前缀留给名称，如 TS2 全国中文 / 公共大厅"),
+    CODE_ONLY("仅时隙与组号", "短字符防截断，如 DMR TS2 TG46001 / NRL #0"),
 }
 
 data class HyteraPdcStatus(
@@ -112,7 +112,6 @@ object HyteraPdcDetector {
 
 object HyteraPdcDisplayFormatter {
     private const val MAX_LCD_TEXT_LEN = 24
-    private const val MAX_MULTILINE_TEXT_LEN = 48
 
     fun phase(snapshot: CompanionSnapshot): HyteraPdcCallPhase = when {
         snapshot.isTransmitting -> HyteraPdcCallPhase.TX
@@ -121,8 +120,9 @@ object HyteraPdcDisplayFormatter {
     }
 
     /**
-     * Formats contact/channel string displayed on Hytera's top dot-matrix LCD and built-in
-     * system home card (`setPocContactName` / `setPocCallingContact`).
+     * Formats single-line contact/channel string displayed on Hytera's top dot-matrix LCD and
+     * built-in system home card (`setPocContactName` / `setPocCallingContact`).
+     * Hytera PDC680/690 system screens strictly render a single line (newlines are ignored).
      */
     fun contactName(
         snapshot: CompanionSnapshot,
@@ -133,31 +133,34 @@ object HyteraPdcDisplayFormatter {
         val code = snapshot.channelCode.trim()
         val name = snapshot.channelName.trim()
 
-        if (style == HyteraPdcDisplayStyle.MULTILINE) {
-            val lines = buildList {
-                add(mode)
-                when (snapshot.network) {
-                    com.nrlptt.pttapp.model.CompanionNetwork.DMR -> {
-                        if (code.isNotEmpty()) add(code)
-                        if (name.isNotEmpty() && !code.contains(name)) add(name)
-                        if (code.isEmpty() && name.isEmpty() && rawDest.isNotEmpty()) add(stripModePrefix(rawDest, mode))
-                    }
-                    com.nrlptt.pttapp.model.CompanionNetwork.NRL -> {
-                        if (code.isNotEmpty()) add(code)
-                        if (name.isNotEmpty() && !code.equals(name, ignoreCase = true)) add(name)
-                        else if (rawDest.isNotEmpty()) add(stripModePrefix(rawDest, mode))
-                    }
-                    com.nrlptt.pttapp.model.CompanionNetwork.FMO -> {
-                        if (name.isNotEmpty()) add(name)
-                        else if (rawDest.isNotEmpty()) add(stripModePrefix(rawDest, mode))
-                        if (code.isNotEmpty() && !code.equals(name, ignoreCase = true)) add(code)
+        val cleaned = when (style) {
+            HyteraPdcDisplayStyle.ULTRA_SHORT -> when (snapshot.network) {
+                com.nrlptt.pttapp.model.CompanionNetwork.DMR -> {
+                    val slotDigit = code.substringBefore(' ', "")
+                        .removePrefix("TS")
+                        .takeIf { it == "1" || it == "2" }
+                        .orEmpty()
+                    val tgNum = code.substringAfter("TG", "").substringBefore(' ').trim()
+                    val prefix = if (slotDigit.isNotEmpty()) "D$slotDigit" else "D"
+                    when {
+                        tgNum.isNotEmpty() && name.isNotEmpty() -> "$prefix $tgNum $name"
+                        tgNum.isNotEmpty() -> "$prefix TG$tgNum"
+                        code.isNotEmpty() && name.isNotEmpty() -> "$prefix ${compactDmrCode(code)} $name"
+                        code.isNotEmpty() -> "$prefix ${compactDmrCode(code)}"
+                        else -> "$prefix ${stripModePrefix(rawDest, mode)}".trim()
                     }
                 }
+                com.nrlptt.pttapp.model.CompanionNetwork.NRL -> {
+                    val roomNum = code.removePrefix("#").trim()
+                    val prefix = if (roomNum.isNotEmpty()) "N$roomNum" else "N"
+                    val label = name.ifEmpty { stripModePrefix(rawDest, mode) }
+                    if (label.isNotEmpty()) "$prefix $label" else prefix
+                }
+                com.nrlptt.pttapp.model.CompanionNetwork.FMO -> {
+                    val label = name.ifEmpty { stripModePrefix(rawDest, mode) }
+                    if (label.isNotEmpty()) "F $label" else "F"
+                }
             }
-            return truncateMultiline(lines.joinToString("\n"), MAX_MULTILINE_TEXT_LEN)
-        }
-
-        val cleaned = when (style) {
             HyteraPdcDisplayStyle.CODE_ONLY -> when (snapshot.network) {
                 com.nrlptt.pttapp.model.CompanionNetwork.DMR -> {
                     if (code.isNotEmpty()) "$mode $code" else prefixMode(rawDest, mode)
@@ -185,9 +188,7 @@ object HyteraPdcDisplayFormatter {
                 com.nrlptt.pttapp.model.CompanionNetwork.FMO,
                 -> name.ifEmpty { stripModePrefix(rawDest, mode).ifEmpty { mode } }
             }
-            HyteraPdcDisplayStyle.COMPACT,
-            HyteraPdcDisplayStyle.MULTILINE,
-            -> when (snapshot.network) {
+            HyteraPdcDisplayStyle.COMPACT -> when (snapshot.network) {
                 com.nrlptt.pttapp.model.CompanionNetwork.DMR -> when {
                     code.isNotEmpty() && name.isNotEmpty() -> "$mode ${compactDmrCode(code)} $name"
                     code.isNotEmpty() -> "$mode $code"
@@ -233,11 +234,6 @@ object HyteraPdcDisplayFormatter {
 
     private fun truncate(value: String, maxLen: Int): String {
         val normalized = value.replace('\n', ' ').replace('\r', ' ').trim()
-        return if (normalized.length <= maxLen) normalized else normalized.take(maxLen)
-    }
-
-    private fun truncateMultiline(value: String, maxLen: Int): String {
-        val normalized = value.replace("\r\n", "\n").replace('\r', '\n').trim()
         return if (normalized.length <= maxLen) normalized else normalized.take(maxLen)
     }
 }
