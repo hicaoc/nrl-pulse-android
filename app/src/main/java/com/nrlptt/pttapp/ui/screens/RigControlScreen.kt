@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
@@ -85,6 +86,7 @@ import com.nrlptt.pttapp.rig.model.RigBrand
 import com.nrlptt.pttapp.rig.model.RigCatalog
 import com.nrlptt.pttapp.rig.model.RigConnectionState
 import com.nrlptt.pttapp.rig.model.RigMeterKind
+import com.nrlptt.pttapp.rig.model.RigMeterMath
 import com.nrlptt.pttapp.rig.model.RigOption
 import com.nrlptt.pttapp.rig.model.RigProtocolFamily
 import com.nrlptt.pttapp.rig.model.RigPttPolicy
@@ -188,12 +190,10 @@ fun RigControlScreen(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    if (config.demoMode) {
-                        RigDemoModeBanner(onExitDemo = { onAction(AppAction.SetRigDemoMode(false)) })
-                    } else if (needsPrivateRoom) {
+                    if (!config.demoMode && needsPrivateRoom) {
                         PrivateRoomWarningBanner(
                             groupName = state.currentGroup?.name,
                             groupId = state.currentGroup?.id,
@@ -237,14 +237,21 @@ fun RigControlScreen(
                         onTune = { seg, steps ->
                             onAction(AppAction.RigCommand("tune", seg, steps.toString()))
                         },
+                    )
+
+                    RigTuningCard(
+                        rig = rig,
+                        tuningSegment = tuningSegment,
+                        onSelectSegment = { tuningSegment = it },
+                        onTune = { seg, steps ->
+                            onAction(AppAction.RigCommand("tune", seg, steps.toString()))
+                        },
                         onOpenKeypad = { showKeypad = true },
                         onVfo = { cmd -> onAction(AppAction.RigCommand("vfo", cmd)) },
                         onToggleSplit = {
                             onAction(AppAction.RigCommand("split", (!rig.splitOn).toString()))
                         },
                     )
-
-                    RigMetersCard(rig = rig)
 
                     RigBandAndModeCard(
                         rig = rig,
@@ -376,41 +383,6 @@ fun RigControlScreen(
 }
 
 @Composable
-internal fun RigDemoModeBanner(onExitDemo: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = NrlTeal.copy(alpha = 0.14f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, NrlTeal.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                "DEMO",
-                color = Color(0xFF0A0D10),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(NrlTeal)
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-            )
-            Column(Modifier.weight(1f)) {
-                Text("演示模式 · 离线模拟电台信号与表头响应", color = NrlTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("可旋动 VFO 调到 7.050 / 14.270 / 21.270 MHz 观察 S 表摆动", color = NrlSecondary, fontSize = 10.sp)
-            }
-            TextButton(onClick = onExitDemo) {
-                Text("退出演示", color = NrlTeal, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun PrivateRoomWarningBanner(
     groupName: String?,
     groupId: Int?,
@@ -476,99 +448,141 @@ private fun RigHeaderCard(
     }
     NrlCard(Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onOpenPicker)
-                    .padding(vertical = 2.dp),
+                    .padding(vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(
                     Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(NrlOrange.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = NrlOrange, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = NrlOrange, modifier = Modifier.size(16.dp))
                 }
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             "${rig.brand.displayName} ${rig.modelName}",
                             color = NrlText,
-                            fontSize = 15.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (rig.protocol == RigProtocolFamily.ICOM_CIV) {
                             Text(
                                 "0x${config.civAddressHex}",
-                                fontSize = 11.sp,
+                                fontSize = 9.5.sp,
+                                lineHeight = 12.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = NrlBlue,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(NrlBlue.copy(alpha = 0.12f))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
                             )
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                        if (config.demoMode) {
+                            Text(
+                                "DEMO",
+                                color = NrlTeal,
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(NrlTeal.copy(alpha = 0.16f))
+                                    .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                            )
+                        }
                         Text(
                             "${rig.connection.label} · ${if (rig.protocol == RigProtocolFamily.ICOM_CIV) "CI-V ${config.baudRate}" else "JSON 网关"}",
                             color = NrlSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(7.dp),
-                color = if (config.demoMode) NrlTeal.copy(alpha = 0.2f) else NrlElevated,
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (config.demoMode) NrlTeal else NrlBorder),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .clickable(onClick = onToggleDemo),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "演示",
-                    color = if (config.demoMode) NrlTeal else NrlSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                )
-            }
-            IconButton(onClick = onOpenSkinPicker, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.Palette, contentDescription = "切换皮肤", tint = NrlOrange, modifier = Modifier.size(19.dp))
-            }
-            IconButton(onClick = onOpenFavorites, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.Bookmark, contentDescription = "频率收藏", tint = NrlBlue, modifier = Modifier.size(20.dp))
-            }
-            IconButton(onClick = onToggleLog, modifier = Modifier.size(36.dp)) {
-                Icon(
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (config.demoMode) NrlTeal.copy(alpha = 0.18f) else Color.Transparent)
+                        .border(
+                            if (config.demoMode) 1.dp else 0.dp,
+                            if (config.demoMode) NrlTeal else Color.Transparent,
+                            RoundedCornerShape(7.dp),
+                        )
+                        .clickable(onClick = onToggleDemo),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayCircle,
+                        contentDescription = if (config.demoMode) "退出演示模式" else "演示模式",
+                        tint = if (config.demoMode) NrlTeal else NrlSecondary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                HeaderCompactIconBtn(Icons.Rounded.Palette, "切换皮肤", NrlOrange, onOpenSkinPicker)
+                HeaderCompactIconBtn(Icons.Rounded.Bookmark, "频率收藏", NrlBlue, onOpenFavorites)
+                HeaderCompactIconBtn(
                     Icons.Rounded.Terminal,
-                    contentDescription = "串口日志",
-                    tint = if (showSerialLog) NrlOrange else NrlSecondary,
-                    modifier = Modifier.size(20.dp),
+                    "串口日志",
+                    if (showSerialLog) NrlOrange else NrlSecondary,
+                    onToggleLog,
                 )
-            }
-            IconButton(onClick = onSync, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "同步电台状态", tint = NrlTeal, modifier = Modifier.size(20.dp))
-            }
-            IconButton(onClick = onOpenPicker, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Tune, contentDescription = "切换电台与参数", tint = NrlText, modifier = Modifier.size(20.dp))
+                HeaderCompactIconBtn(Icons.Rounded.Refresh, "同步电台状态", NrlTeal, onSync)
+                HeaderCompactIconBtn(Icons.Rounded.Tune, "切换电台与参数", NrlText, onOpenPicker)
             }
         }
+    }
+}
+
+@Composable
+private fun HeaderCompactIconBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -578,15 +592,18 @@ private fun RigFrequencyCard(
     tuningSegment: String,
     onSelectSegment: (String) -> Unit,
     onTune: (String, Int) -> Unit,
-    onOpenKeypad: () -> Unit,
-    onVfo: (String) -> Unit,
-    onToggleSplit: () -> Unit,
 ) {
-    val parts = YaesuTuner.parts(rig.frequencyHz)
+    val meters = rig.capabilities.meters
+    val sProgress = if (rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
+        (rig.sMeterRaw / 15f).coerceIn(0f, 1f)
+    } else {
+        (rig.sMeterRaw / 241f).coerceIn(0f, 1f)
+    }
+    val txMeters = meters.filter { it != RigMeterKind.S_METER && it != RigMeterKind.COMP }.take(3)
     NrlCard(Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -627,10 +644,15 @@ private fun RigFrequencyCard(
                         )
                     }
                 }
-                TextButton(onClick = onOpenKeypad) {
-                    Icon(Icons.Rounded.Dialpad, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("直输", fontSize = 12.sp)
+                if (rig.capabilities.supportsVfoControl || rig.capabilities.supportsDualVfoRead) {
+                    Text(
+                        String.format(Locale.US, "B %.6f %s", rig.vfoBHz / 1e6, rig.vfoBMode),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = NrlSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -658,46 +680,112 @@ private fun RigFrequencyCard(
                             }
                         }
                     }
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        String.format(Locale.US, "%d.", parts.first),
-                        color = if (tuningSegment == "MHz") Color.White else Color(0xFFFFC200),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { onSelectSegment("MHz") },
-                    )
-                    Text(
-                        String.format(Locale.US, "%03d.", parts.second),
-                        color = if (tuningSegment == "kHz") Color.White else Color(0xFFFFC200),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { onSelectSegment("kHz") },
-                    )
-                    Text(
-                        String.format(Locale.US, "%03d", parts.third),
-                        color = if (tuningSegment == "Hz") Color.White else Color(0xFFFFC200),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(bottom = 3.dp)
-                            .clickable { onSelectSegment("Hz") },
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "MHz",
-                        color = Color(0xFF9AA3AF),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 7.dp),
-                    )
-                }
+                DotMatrixFrequencyReadout(
+                    frequencyHz = rig.frequencyHz,
+                    mainColor = Color(0xFFFFC200),
+                    tuningSegment = tuningSegment,
+                    onSelectSegment = onSelectSegment,
+                    rightAligned = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
+            HorizontalDivider(color = NrlDivider)
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MeterBar("S-METER", sProgress, rig.sMeterLabel, NrlGreen, Modifier.weight(1f))
+                    if (rig.capabilities.supportsSqlStatus) {
+                        Text(
+                            if (rig.sqlOpen) "SQL 开" else "SQL 闭",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (rig.sqlOpen) NrlGreen else NrlSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (rig.sqlOpen) NrlGreen.copy(alpha = 0.14f) else NrlElevated)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                if (txMeters.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        txMeters.forEach { meter ->
+                            when (meter) {
+                                RigMeterKind.POWER -> MeterBar(
+                                    "PWR",
+                                    (rig.powerPct / 100f).coerceIn(0f, 1f),
+                                    "${(rig.powerPct * rig.maxPowerWatts) / 100}W",
+                                    NrlOrange,
+                                    Modifier.weight(1f),
+                                )
+                                RigMeterKind.SWR -> {
+                                    val swrValue = RigMeterMath.normalizeSwr(rig.swr)
+                                    MeterBar(
+                                        "SWR",
+                                        RigMeterMath.swrProgress(swrValue),
+                                        RigMeterMath.formatSwr(swrValue),
+                                        when {
+                                            !swrValue.isFinite() || swrValue >= 3.0 -> NrlRed
+                                            swrValue >= 2.0 -> NrlOrange
+                                            else -> NrlBlue
+                                        },
+                                        Modifier.weight(1f),
+                                    )
+                                }
+                                RigMeterKind.ALC -> MeterBar(
+                                    "ALC",
+                                    (rig.alcPct / 100f).coerceIn(0f, 1f),
+                                    "${rig.alcPct}%",
+                                    NrlPurple,
+                                    Modifier.weight(1f),
+                                )
+                                RigMeterKind.VD -> MeterBar(
+                                    "VD",
+                                    (rig.vdRaw / 241f).coerceIn(0f, 1f),
+                                    String.format(Locale.US, "%.1fV", (rig.vdRaw / 241f) * 16f),
+                                    NrlTeal,
+                                    Modifier.weight(1f),
+                                )
+                                RigMeterKind.ID -> MeterBar(
+                                    "ID",
+                                    (rig.idRaw / 241f).coerceIn(0f, 1f),
+                                    String.format(Locale.US, "%.1fA", (rig.idRaw / 241f) * 25f),
+                                    NrlBlue,
+                                    Modifier.weight(1f),
+                                )
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigTuningCard(
+    rig: RigState,
+    tuningSegment: String,
+    onSelectSegment: (String) -> Unit,
+    onTune: (String, Int) -> Unit,
+    onOpenKeypad: () -> Unit,
+    onVfo: (String) -> Unit,
+    onToggleSplit: () -> Unit,
+) {
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -752,102 +840,34 @@ private fun RigFrequencyCard(
                 }
             }
 
-            if (rig.capabilities.supportsVfoControl || rig.capabilities.supportsDualVfoRead) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        String.format(Locale.US, "VFO B  %.6f  %s", rig.vfoBHz / 1e6, rig.vfoBMode),
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = NrlSecondary,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        MiniChip("A/B") { onVfo("SWAP") }
-                        MiniChip("A=B") { onVfo("EQ") }
-                        if (rig.capabilities.supportsSplit) {
-                            MiniChip("SPLIT", active = rig.splitOn, activeColor = NrlRed) { onToggleSplit() }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RigMetersCard(rig: RigState) {
-    val meters = rig.capabilities.meters
-    NrlCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val sProgress = if (rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
-                    (rig.sMeterRaw / 15f).coerceIn(0f, 1f)
-                } else {
-                    (rig.sMeterRaw / 241f).coerceIn(0f, 1f)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (rig.capabilities.supportsVfoControl) {
+                        MiniChip("A/B") { onVfo("SWAP") }
+                        MiniChip("A=B") { onVfo("EQ") }
+                    }
+                    if (rig.capabilities.supportsSplit) {
+                        MiniChip("SPLIT", active = rig.splitOn, activeColor = NrlRed) { onToggleSplit() }
+                    }
                 }
-                MeterBar("S-METER", sProgress, rig.sMeterLabel, NrlGreen, Modifier.weight(1f))
-                if (rig.capabilities.supportsSqlStatus) {
-                    Text(
-                        if (rig.sqlOpen) "SQL 开" else "SQL 闭",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (rig.sqlOpen) NrlGreen else NrlSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (rig.sqlOpen) NrlGreen.copy(alpha = 0.14f) else NrlElevated)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-            val txMeters = meters.filter { it != RigMeterKind.S_METER && it != RigMeterKind.COMP }
-            if (txMeters.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    txMeters.take(3).forEach { meter ->
-                        when (meter) {
-                            RigMeterKind.POWER -> MeterBar(
-                                "PWR",
-                                (rig.powerPct / 100f).coerceIn(0f, 1f),
-                                "${(rig.powerPct * rig.maxPowerWatts) / 100}W",
-                                NrlOrange,
-                                Modifier.weight(1f),
-                            )
-                            RigMeterKind.SWR -> MeterBar(
-                                "SWR",
-                                ((rig.swr - 1.0) / 4.0).toFloat().coerceIn(0f, 1f),
-                                String.format(Locale.US, "%.1f", rig.swr),
-                                if (rig.swr >= 2.5) NrlRed else NrlBlue,
-                                Modifier.weight(1f),
-                            )
-                            RigMeterKind.ALC -> MeterBar(
-                                "ALC",
-                                (rig.alcPct / 100f).coerceIn(0f, 1f),
-                                "${rig.alcPct}%",
-                                NrlPurple,
-                                Modifier.weight(1f),
-                            )
-                            RigMeterKind.VD -> MeterBar(
-                                "VD",
-                                (rig.vdRaw / 241f).coerceIn(0f, 1f),
-                                String.format(Locale.US, "%.1fV", (rig.vdRaw / 241f) * 16f),
-                                NrlTeal,
-                                Modifier.weight(1f),
-                            )
-                            RigMeterKind.ID -> MeterBar(
-                                "ID",
-                                (rig.idRaw / 241f).coerceIn(0f, 1f),
-                                String.format(Locale.US, "%.1fA", (rig.idRaw / 241f) * 25f),
-                                NrlBlue,
-                                Modifier.weight(1f),
-                            )
-                            else -> Unit
-                        }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = NrlBlue.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenKeypad),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Rounded.Dialpad, contentDescription = null, tint = NrlBlue, modifier = Modifier.size(14.dp))
+                        Text("直输", color = NrlBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

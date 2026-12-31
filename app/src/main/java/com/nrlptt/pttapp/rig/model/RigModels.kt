@@ -234,3 +234,45 @@ data class RigState(
         )
     }
 }
+
+object RigMeterMath {
+    fun normalizeSwr(swr: Double): Double =
+        if (swr.isNaN() || swr < 1.0) 1.0 else swr
+
+    /**
+     * Converts Icom CI-V meter command (0x15 0x12) raw value (0..255) into SWR in [1.0, +Inf].
+     * Uses reflection coefficient mapping gamma = raw / 241.0:
+     *   0   -> 1.0
+     *   48  -> 1.5
+     *   80  -> 2.0
+     *   120 -> 3.0
+     *   241+ -> Infinity
+     */
+    fun civRawToSwr(raw: Int): Double {
+        if (raw <= 0) return 1.0
+        if (raw >= 241) return Double.POSITIVE_INFINITY
+        val gamma = raw / 241.0
+        return (1.0 + gamma) / (1.0 - gamma)
+    }
+
+    /**
+     * Non-linear SWR progress based on reflection coefficient |Γ| = (SWR - 1) / (SWR + 1) in [0, 1].
+     *   1.0 -> 0.00
+     *   1.5 -> 0.20
+     *   2.0 -> 0.33
+     *   3.0 -> 0.50
+     *   5.0 -> 0.67
+     *   ∞   -> 1.00
+     */
+    fun swrProgress(swr: Double): Float {
+        val s = normalizeSwr(swr)
+        if (!s.isFinite()) return 1f
+        return ((s - 1.0) / (s + 1.0)).toFloat().coerceIn(0f, 1f)
+    }
+
+    fun formatSwr(swr: Double): String {
+        val s = normalizeSwr(swr)
+        if (!s.isFinite() || s >= 10.0) return "∞"
+        return String.format(java.util.Locale.US, "%.1f", s)
+    }
+}

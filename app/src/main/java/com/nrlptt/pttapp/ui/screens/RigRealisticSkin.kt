@@ -1,7 +1,5 @@
 package com.nrlptt.pttapp.ui.screens
 
-import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,6 +15,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
@@ -67,7 +67,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -83,6 +82,7 @@ import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.ConnectionStatus
 import com.nrlptt.pttapp.rig.model.RigConnectionState
 import com.nrlptt.pttapp.rig.model.RigMeterKind
+import com.nrlptt.pttapp.rig.model.RigMeterMath
 import com.nrlptt.pttapp.rig.model.RigOption
 import com.nrlptt.pttapp.rig.model.RigProtocolFamily
 import com.nrlptt.pttapp.rig.model.RigPttPolicy
@@ -112,9 +112,9 @@ private object PanelPalette {
     val green = Color(0xFF32E67A)
     val red = Color(0xFFFF453A)
     val cyan = Color(0xFF38BDF8)
-    val meterBacklight = Color(0xFF20241D)
-    val meterGlowRx = Color(0xFF3A3522)
-    val meterGlowTx = Color(0xFF422220)
+    val purple = Color(0xFFC084FC)
+    val lcdDivider = Color(0xFF1F2730)
+    val lcdDotOff = Color(0xFF171F26)
     val silkscreen = Color(0xFFAAB4C4)
     val silkscreenDim = Color(0xFF6B7688)
     val buttonTop = Color(0xFF2E3440)
@@ -173,12 +173,10 @@ internal fun RealisticRigPanelScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            if (config.demoMode) {
-                RigDemoModeBanner(onExitDemo = { onAction(AppAction.SetRigDemoMode(false)) })
-            } else if (needsPrivateRoom) {
+            if (!config.demoMode && needsPrivateRoom) {
                 PrivateRoomWarningBanner(
                     groupName = state.currentGroup?.name,
                     groupId = state.currentGroup?.id,
@@ -218,7 +216,7 @@ internal fun RealisticRigPanelScreen(
                 }
             }
 
-            // Main recessed faceplate bezel housing analog meter + LCD
+            // Main recessed faceplate bezel housing LCD + integrated LED dot-bar meters
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -228,37 +226,28 @@ internal fun RealisticRigPanelScreen(
                     .padding(10.dp),
             ) {
                 CornerScrews()
-                Column(
+                RealisticLcdPanel(
+                    rig = rig,
+                    isTx = isTx,
+                    tuningSegment = tuningSegment,
+                    onSelectSegment = { seg ->
+                        tuningSegment = seg
+                        val idx = when (seg) {
+                            "MHz" -> 5
+                            "kHz" -> 2
+                            else -> 1
+                        }
+                        stepIndex = idx
+                    },
+                    onOpenKeypad = onOpenKeypad,
+                    onVfo = { cmd -> onAction(AppAction.RigCommand("vfo", cmd)) },
+                    onToggleSplit = {
+                        onAction(AppAction.RigCommand("split", (!rig.splitOn).toString()))
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AnalogMeterBezel(
-                        rig = rig,
-                        isTransmitting = isTx,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    RealisticLcdPanel(
-                        rig = rig,
-                        isTx = isTx,
-                        tuningSegment = tuningSegment,
-                        onSelectSegment = { seg ->
-                            tuningSegment = seg
-                            val idx = when (seg) {
-                                "MHz" -> 5
-                                "kHz" -> 2
-                                else -> 1
-                            }
-                            stepIndex = idx
-                        },
-                        onOpenKeypad = onOpenKeypad,
-                        onVfo = { cmd -> onAction(AppAction.RigCommand("vfo", cmd)) },
-                        onToggleSplit = {
-                            onAction(AppAction.RigCommand("split", (!rig.splitOn).toString()))
-                        },
-                    )
-                }
+                )
             }
 
             // VFO Dial Deck
@@ -392,7 +381,7 @@ private fun RealisticFaceplateHeader(
             .clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF262B34), Color(0xFF15181E))))
             .border(1.dp, PanelPalette.bezelBorder, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -400,60 +389,69 @@ private fun RealisticFaceplateHeader(
                 .weight(1f)
                 .clickable(onClick = onOpenPicker),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     rig.brand.displayName.uppercase(Locale.US),
                     color = PanelPalette.silkscreenDim,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 Text(
                     rig.modelName,
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LedDot("LINK", linkColor, lit = rig.connection == RigConnectionState.CONNECTED || rig.connection == RigConnectionState.CONNECTING)
                 LedDot(if (isTx) "TX" else "RX", if (isTx) PanelPalette.red else PanelPalette.green, lit = true)
+                if (config.demoMode) {
+                    LedDot("DEMO", PanelPalette.cyan, lit = true)
+                }
                 if (rig.protocol == RigProtocolFamily.ICOM_CIV) {
                     Text(
                         "0x${config.civAddressHex}",
                         color = PanelPalette.cyan,
-                        fontSize = 10.sp,
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
                         fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(
                         Brush.verticalGradient(
                             if (config.demoMode) listOf(Color(0xFF0E4A52), Color(0xFF092B30))
                             else listOf(PanelPalette.buttonTop, PanelPalette.buttonBottom),
                         ),
                     )
-                    .border(1.dp, if (config.demoMode) PanelPalette.cyan else PanelPalette.bezelBorder, RoundedCornerShape(7.dp))
-                    .clickable(onClick = onToggleDemo)
-                    .padding(horizontal = 6.dp),
+                    .border(1.dp, if (config.demoMode) PanelPalette.cyan else PanelPalette.bezelBorder, RoundedCornerShape(6.dp))
+                    .clickable(onClick = onToggleDemo),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    "演示",
-                    color = if (config.demoMode) PanelPalette.cyan else PanelPalette.silkscreen,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                Icon(
+                    Icons.Rounded.PlayCircle,
+                    contentDescription = if (config.demoMode) "退出演示模式" else "演示模式",
+                    tint = if (config.demoMode) PanelPalette.cyan else PanelPalette.silkscreen,
+                    modifier = Modifier.size(14.dp),
                 )
             }
             FaceplateIconBtn(Icons.Rounded.Palette, PanelPalette.amber, "切换皮肤", onOpenSkinPicker)
@@ -470,16 +468,19 @@ private fun LedDot(label: String, color: Color, lit: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(
             Modifier
-                .size(6.dp)
+                .size(5.dp)
                 .clip(CircleShape)
                 .background(if (lit) color else color.copy(alpha = 0.28f)),
         )
         Text(
             label,
             color = if (lit) PanelPalette.silkscreen else PanelPalette.silkscreenDim,
-            fontSize = 9.sp,
+            fontSize = 8.5.sp,
+            lineHeight = 10.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -493,274 +494,14 @@ private fun FaceplateIconBtn(
 ) {
     Box(
         modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .size(26.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(Brush.verticalGradient(listOf(PanelPalette.buttonTop, PanelPalette.buttonBottom)))
-            .border(1.dp, Color(0xFF3E4654), RoundedCornerShape(7.dp))
+            .border(1.dp, Color(0xFF3E4654), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun AnalogMeterBezel(
-    rig: RigState,
-    isTransmitting: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val txMeters = remember(rig.capabilities.meters) {
-        rig.capabilities.meters.filter { it != RigMeterKind.S_METER && it != RigMeterKind.COMP }
-    }
-    var txMeterIdx by remember { mutableIntStateOf(0) }
-    val activeTxMeter = txMeters.getOrNull(txMeterIdx % txMeters.size.coerceAtLeast(1)) ?: RigMeterKind.POWER
-
-    val targetFraction = when {
-        isTransmitting && txMeters.isNotEmpty() -> when (activeTxMeter) {
-            RigMeterKind.POWER -> (rig.powerPct / 100f).coerceIn(0f, 1f)
-            RigMeterKind.SWR -> ((rig.swr - 1.0) / 4.0).toFloat().coerceIn(0f, 1f)
-            RigMeterKind.ALC -> (rig.alcPct / 100f).coerceIn(0f, 1f)
-            RigMeterKind.VD -> (rig.vdRaw / 241f).coerceIn(0f, 1f)
-            RigMeterKind.ID -> (rig.idRaw / 241f).coerceIn(0f, 1f)
-            else -> 0f
-        }
-        rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY -> (rig.sMeterRaw / 15f).coerceIn(0f, 1f)
-        else -> (rig.sMeterRaw / 241f).coerceIn(0f, 1f)
-    }
-
-    val animatedFraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 220f),
-        label = "analog_needle",
-    )
-
-    val labelPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-    }
-
-    val cornerText = if (isTransmitting && txMeters.isNotEmpty()) {
-        when (activeTxMeter) {
-            RigMeterKind.POWER -> "PO ${(rig.powerPct * rig.maxPowerWatts) / 100}W"
-            RigMeterKind.SWR -> String.format(Locale.US, "SWR %.1f", rig.swr)
-            RigMeterKind.ALC -> "ALC ${rig.alcPct}%"
-            RigMeterKind.VD -> String.format(Locale.US, "VD %.1fV", (rig.vdRaw / 241f) * 16f)
-            RigMeterKind.ID -> String.format(Locale.US, "ID %.1fA", (rig.idRaw / 241f) * 25f)
-            else -> rig.sMeterLabel
-        }
-    } else {
-        rig.sMeterLabel
-    }
-
-    Box(
-        modifier = modifier
-            .height(118.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF0A0D10))
-            .border(2.dp, Color(0xFF39414E), RoundedCornerShape(10.dp))
-            .clickable(enabled = txMeters.size > 1) { txMeterIdx++ }
-            .padding(4.dp),
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(7.dp)),
-        ) {
-            val w = size.width
-            val h = size.height
-            val pivot = Offset(w * 0.5f, h * 1.24f)
-            val sRadius = h * 0.96f
-            val poRadius = h * 0.72f
-            val startDeg = -132f
-            val sweepDeg = 84f
-
-            // Backlit gauge face
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (isTransmitting) PanelPalette.meterGlowTx else PanelPalette.meterGlowRx,
-                        PanelPalette.meterBacklight,
-                        Color(0xFF10130F),
-                    ),
-                    center = Offset(w * 0.5f, h * 0.42f),
-                    radius = w * 0.7f,
-                ),
-            )
-
-            // Upper S-meter arc (S1..S9 green/ivory, +20..+60 red)
-            val s9Frac = 0.55f
-            drawArc(
-                color = Color(0xFFDDE3CF),
-                startAngle = startDeg,
-                sweepAngle = sweepDeg * s9Frac,
-                useCenter = false,
-                topLeft = Offset(pivot.x - sRadius, pivot.y - sRadius),
-                size = Size(sRadius * 2, sRadius * 2),
-                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Butt),
-            )
-            drawArc(
-                color = PanelPalette.red,
-                startAngle = startDeg + sweepDeg * s9Frac,
-                sweepAngle = sweepDeg * (1f - s9Frac),
-                useCenter = false,
-                topLeft = Offset(pivot.x - sRadius, pivot.y - sRadius),
-                size = Size(sRadius * 2, sRadius * 2),
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Butt),
-            )
-
-            // S-meter ticks and labels
-            val sLabels = listOf("1", "3", "5", "7", "9", "+20", "+40", "+60")
-            val sFracs = listOf(0.06f, 0.18f, 0.30f, 0.42f, 0.55f, 0.70f, 0.85f, 1.0f)
-            labelPaint.textSize = 9.5.sp.toPx()
-            for (i in sLabels.indices) {
-                val deg = startDeg + sweepDeg * sFracs[i]
-                val rad = deg * (PI / 180.0)
-                val inner = sRadius - 7.dp.toPx()
-                val outer = sRadius + 4.dp.toPx()
-                val tickColor = if (sFracs[i] > s9Frac) PanelPalette.red else Color(0xFFEAEFD9)
-                drawLine(
-                    color = tickColor,
-                    start = Offset(pivot.x + (cos(rad) * inner).toFloat(), pivot.y + (sin(rad) * inner).toFloat()),
-                    end = Offset(pivot.x + (cos(rad) * outer).toFloat(), pivot.y + (sin(rad) * outer).toFloat()),
-                    strokeWidth = if (i == 4) 2.2.dp.toPx() else 1.4.dp.toPx(),
-                )
-                val tx = pivot.x + (cos(rad) * (sRadius + 14.dp.toPx())).toFloat()
-                val ty = pivot.y + (sin(rad) * (sRadius + 14.dp.toPx())).toFloat() + 3.dp.toPx()
-                labelPaint.color = android.graphics.Color.argb(
-                    235,
-                    (tickColor.red * 255).toInt(),
-                    (tickColor.green * 255).toInt(),
-                    (tickColor.blue * 255).toInt(),
-                )
-                drawContext.canvas.nativeCanvas.drawText(sLabels[i], tx, ty, labelPaint)
-            }
-
-            // Lower PO / SWR arc
-            drawArc(
-                color = PanelPalette.amber.copy(alpha = 0.85f),
-                startAngle = startDeg,
-                sweepAngle = sweepDeg * 0.72f,
-                useCenter = false,
-                topLeft = Offset(pivot.x - poRadius, pivot.y - poRadius),
-                size = Size(poRadius * 2, poRadius * 2),
-                style = Stroke(width = 2.dp.toPx()),
-            )
-            drawArc(
-                color = PanelPalette.red.copy(alpha = 0.9f),
-                startAngle = startDeg + sweepDeg * 0.72f,
-                sweepAngle = sweepDeg * 0.28f,
-                useCenter = false,
-                topLeft = Offset(pivot.x - poRadius, pivot.y - poRadius),
-                size = Size(poRadius * 2, poRadius * 2),
-                style = Stroke(width = 2.5.dp.toPx()),
-            )
-            labelPaint.textSize = 8.sp.toPx()
-            val poLabels = listOf("0", "25", "50", "75", "100")
-            for (i in poLabels.indices) {
-                val frac = i / 4f
-                val deg = startDeg + sweepDeg * frac
-                val rad = deg * (PI / 180.0)
-                val rIn = poRadius - 5.dp.toPx()
-                val rOut = poRadius + 3.dp.toPx()
-                val c = if (frac > 0.72f) PanelPalette.red else PanelPalette.amber
-                drawLine(
-                    color = c,
-                    start = Offset(pivot.x + (cos(rad) * rIn).toFloat(), pivot.y + (sin(rad) * rIn).toFloat()),
-                    end = Offset(pivot.x + (cos(rad) * rOut).toFloat(), pivot.y + (sin(rad) * rOut).toFloat()),
-                    strokeWidth = 1.2.dp.toPx(),
-                )
-                val tx = pivot.x + (cos(rad) * (poRadius - 12.dp.toPx())).toFloat()
-                val ty = pivot.y + (sin(rad) * (poRadius - 12.dp.toPx())).toFloat() + 3.dp.toPx()
-                labelPaint.color = android.graphics.Color.argb(215, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
-                drawContext.canvas.nativeCanvas.drawText(poLabels[i], tx, ty, labelPaint)
-            }
-
-            // Needle shadow & needle
-            val needleDeg = startDeg + sweepDeg * animatedFraction.coerceIn(0f, 1.03f)
-            val needleRad = needleDeg * (PI / 180.0)
-            val needleLen = sRadius + 4.dp.toPx()
-            val tip = Offset(
-                pivot.x + (cos(needleRad) * needleLen).toFloat(),
-                pivot.y + (sin(needleRad) * needleLen).toFloat(),
-            )
-            drawLine(
-                color = Color.Black.copy(alpha = 0.45f),
-                start = Offset(pivot.x + 2.dp.toPx(), pivot.y + 2.dp.toPx()),
-                end = Offset(tip.x + 2.dp.toPx(), tip.y + 2.dp.toPx()),
-                strokeWidth = 2.6.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            drawLine(
-                color = if (isTransmitting) PanelPalette.red else Color(0xFFFF6B35),
-                start = pivot,
-                end = tip,
-                strokeWidth = 2.2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-
-            // Pivot hub cap
-            drawCircle(Color(0xFF14171D), radius = 12.dp.toPx(), center = pivot)
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color(0xFF6B7280), Color(0xFF1F242D)), center = pivot, radius = 9.dp.toPx()),
-                radius = 9.dp.toPx(),
-                center = pivot,
-            )
-
-            // Glass glare highlight across top
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.13f), Color.Transparent)),
-                topLeft = Offset.Zero,
-                size = Size(w, h * 0.42f),
-                cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-            )
-        }
-
-        // Corner digital readout pills
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (isTransmitting) "TX · ${activeTxMeter.label}" else "S-METER",
-                color = PanelPalette.silkscreenDim,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                cornerText,
-                color = if (isTransmitting) PanelPalette.red else PanelPalette.amber,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        if (rig.capabilities.supportsSqlStatus) {
-            Text(
-                if (rig.sqlOpen) "SQL" else "MUTE",
-                color = if (rig.sqlOpen) PanelPalette.green else PanelPalette.silkscreenDim,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-        }
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -773,26 +514,43 @@ private fun RealisticLcdPanel(
     onOpenKeypad: () -> Unit,
     onVfo: (String) -> Unit,
     onToggleSplit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val parts = YaesuTuner.parts(rig.frequencyHz)
     val mainColor = if (isTx) PanelPalette.red else PanelPalette.amber
+    val sProgress = if (rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
+        (rig.sMeterRaw / 15f).coerceIn(0f, 1f)
+    } else {
+        (rig.sMeterRaw / 241f).coerceIn(0f, 1f)
+    }
+    val txMeters = remember(rig.capabilities.meters) {
+        rig.capabilities.meters.filter { it != RigMeterKind.S_METER && it != RigMeterKind.COMP }.take(3)
+    }
+    val primaryStatusText = if (isTx && txMeters.any { it == RigMeterKind.POWER }) {
+        "PO ${(rig.powerPct * rig.maxPowerWatts) / 100}W"
+    } else {
+        rig.sMeterLabel
+    }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(PanelPalette.lcdBg)
             .border(1.5.dp, Color(0xFF2D3440), RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Annunciator row
+        // Annunciator row with SQL/MUTE and primary S/PO readout merged from traditional meter
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
                 LcdFlag("VFO ${rig.activeVfo}", PanelPalette.cyan, active = true)
                 LcdFlag(
                     buildString {
@@ -806,75 +564,62 @@ private fun RealisticLcdPanel(
                     LcdFlag("FIL${rig.filterIndex}", PanelPalette.green, active = true)
                 }
                 if (rig.splitOn) LcdFlag("SPLIT", PanelPalette.red, active = true)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (rig.preampCode != 0) LcdFlag("PRE", PanelPalette.amber, active = true)
                 if (rig.attCode != 0) LcdFlag("ATT", PanelPalette.amber, active = true)
                 if (rig.nrOn) LcdFlag("NR", PanelPalette.green, active = true)
                 if (rig.nbOn) LcdFlag("NB", PanelPalette.green, active = true)
                 if (rig.tunerOn) LcdFlag("ATU", PanelPalette.cyan, active = true)
             }
+            Spacer(Modifier.width(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (rig.capabilities.supportsSqlStatus) {
+                    Text(
+                        if (rig.sqlOpen) "SQL" else "MUTE",
+                        color = if (rig.sqlOpen) PanelPalette.green else PanelPalette.silkscreenDim,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF141B22))
+                            .border(
+                                0.5.dp,
+                                if (rig.sqlOpen) PanelPalette.green.copy(alpha = 0.55f) else Color(0xFF2B343E),
+                                RoundedCornerShape(3.dp),
+                            )
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+                Text(
+                    primaryStatusText,
+                    color = if (isTx) PanelPalette.red else PanelPalette.amber,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (isTx) PanelPalette.red.copy(alpha = 0.16f) else PanelPalette.amber.copy(alpha = 0.14f),
+                        )
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
         }
 
-        // Main frequency readout with ghost unlit segments behind
-        Box(
+        // Main 5x7 dot-matrix instrument frequency readout
+        DotMatrixFrequencyReadout(
+            frequencyHz = rig.frequencyHz,
+            mainColor = mainColor,
+            tuningSegment = tuningSegment,
+            onSelectSegment = onSelectSegment,
+            rightAligned = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    "88.888.888",
-                    color = PanelPalette.lcdGhost,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("MHz", color = PanelPalette.lcdGhost, fontSize = 11.sp, modifier = Modifier.padding(bottom = 7.dp))
-            }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    String.format(Locale.US, "%2d.", parts.first),
-                    color = if (tuningSegment == "MHz") Color.White else mainColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.clickable { onSelectSegment("MHz") },
-                )
-                Text(
-                    String.format(Locale.US, "%03d.", parts.second),
-                    color = if (tuningSegment == "kHz") Color.White else mainColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.clickable { onSelectSegment("kHz") },
-                )
-                Text(
-                    String.format(Locale.US, "%03d", parts.third),
-                    color = if (tuningSegment == "Hz") Color.White else mainColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier
-                        .padding(bottom = 2.dp)
-                        .clickable { onSelectSegment("Hz") },
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "MHz",
-                    color = PanelPalette.silkscreenDim,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(bottom = 7.dp),
-                )
-            }
-        }
+        )
 
         // Sub LCD row: VFO B + micro keys
         Row(
@@ -906,6 +651,391 @@ private fun RealisticLcdPanel(
                     LcdMicroKey("SPL", active = rig.splitOn, activeColor = PanelPalette.red, onClick = onToggleSplit)
                 }
                 LcdMicroKey("直输", icon = true, onClick = onOpenKeypad)
+            }
+        }
+
+        // Hairline divider separating LCD frequency section from LED dot-bar meters
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp, bottom = 1.dp)
+                .height(0.5.dp)
+                .background(PanelPalette.lcdDivider),
+        )
+
+        // Row 1: full-width 24-dot LED S-METER
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "S-METER",
+                color = PanelPalette.silkscreenDim,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+            )
+            LedDotMeterBar(
+                progress = sProgress,
+                dotCount = 24,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(7.dp),
+                colorForDot = { index, count ->
+                    val frac = (index + 1).toFloat() / count.toFloat()
+                    when {
+                        frac > 0.78f -> PanelPalette.red
+                        frac > 0.55f -> PanelPalette.amber
+                        else -> PanelPalette.green
+                    }
+                },
+            )
+            Text(
+                rig.sMeterLabel,
+                color = PanelPalette.amber,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(44.dp),
+            )
+        }
+
+        // Row 2: 3-column 12-dot LED TX meters (PWR / SWR / ALC / VD / ID)
+        if (txMeters.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                txMeters.forEach { meter ->
+                    when (meter) {
+                        RigMeterKind.POWER -> LcdCompactDotMeter(
+                            label = "PWR",
+                            valueText = "${(rig.powerPct * rig.maxPowerWatts) / 100}W",
+                            valueColor = PanelPalette.amber,
+                            progress = (rig.powerPct / 100f).coerceIn(0f, 1f),
+                            modifier = Modifier.weight(1f),
+                            colorForDot = { idx, count ->
+                                val f = (idx + 1).toFloat() / count
+                                when {
+                                    f > 0.80f -> PanelPalette.red
+                                    f > 0.50f -> PanelPalette.amber
+                                    else -> PanelPalette.green
+                                }
+                            },
+                        )
+                        RigMeterKind.SWR -> {
+                            val swrValue = RigMeterMath.normalizeSwr(rig.swr)
+                            LcdCompactDotMeter(
+                                label = "SWR",
+                                valueText = RigMeterMath.formatSwr(swrValue),
+                                valueColor = when {
+                                    !swrValue.isFinite() || swrValue >= 3.0 -> PanelPalette.red
+                                    swrValue >= 2.0 -> PanelPalette.amber
+                                    else -> PanelPalette.cyan
+                                },
+                                progress = RigMeterMath.swrProgress(swrValue),
+                                modifier = Modifier.weight(1f),
+                                colorForDot = { idx, count ->
+                                    val f = (idx + 1).toFloat() / count
+                                    when {
+                                        f > 0.50f -> PanelPalette.red
+                                        f > 0.33f -> PanelPalette.amber
+                                        else -> PanelPalette.cyan
+                                    }
+                                },
+                            )
+                        }
+                        RigMeterKind.ALC -> LcdCompactDotMeter(
+                            label = "ALC",
+                            valueText = "${rig.alcPct}%",
+                            valueColor = PanelPalette.purple,
+                            progress = (rig.alcPct / 100f).coerceIn(0f, 1f),
+                            modifier = Modifier.weight(1f),
+                            colorForDot = { idx, count ->
+                                val f = (idx + 1).toFloat() / count
+                                when {
+                                    f > 0.80f -> PanelPalette.red
+                                    f > 0.60f -> PanelPalette.amber
+                                    else -> PanelPalette.purple
+                                }
+                            },
+                        )
+                        RigMeterKind.VD -> LcdCompactDotMeter(
+                            label = "VD",
+                            valueText = String.format(Locale.US, "%.1fV", (rig.vdRaw / 241f) * 16f),
+                            valueColor = PanelPalette.cyan,
+                            progress = (rig.vdRaw / 241f).coerceIn(0f, 1f),
+                            modifier = Modifier.weight(1f),
+                            colorForDot = { _, _ -> PanelPalette.cyan },
+                        )
+                        RigMeterKind.ID -> LcdCompactDotMeter(
+                            label = "ID",
+                            valueText = String.format(Locale.US, "%.1fA", (rig.idRaw / 241f) * 25f),
+                            valueColor = PanelPalette.cyan,
+                            progress = (rig.idRaw / 241f).coerceIn(0f, 1f),
+                            modifier = Modifier.weight(1f),
+                            colorForDot = { _, _ -> PanelPalette.cyan },
+                        )
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val DOT_MATRIX_5X7: Map<Char, List<String>> = mapOf(
+    '0' to listOf("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
+    '1' to listOf("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+    '2' to listOf("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
+    '3' to listOf("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+    '4' to listOf("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+    '5' to listOf("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
+    '6' to listOf("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
+    '7' to listOf("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
+    '8' to listOf("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+    '9' to listOf("01110", "10001", "10001", "01111", "00001", "00010", "01100"),
+    ' ' to listOf("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
+)
+
+private val DOT_MATRIX_DECIMAL: List<String> = listOf(
+    "00",
+    "00",
+    "00",
+    "00",
+    "00",
+    "11",
+    "11",
+)
+
+private fun dotMatrixCols(text: String): Int {
+    var total = 0
+    for ((i, ch) in text.withIndex()) {
+        total += if (ch == '.') 2 else 5
+        if (i < text.lastIndex) total += 1
+    }
+    return total
+}
+
+@Composable
+internal fun DotMatrixFrequencyReadout(
+    frequencyHz: Long,
+    mainColor: Color,
+    tuningSegment: String,
+    onSelectSegment: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    rightAligned: Boolean = true,
+) {
+    val parts = YaesuTuner.parts(frequencyHz)
+    val mhzStr = String.format(Locale.US, "%3d.", parts.first)
+    val khzStr = String.format(Locale.US, "%03d.", parts.second)
+    val hzStr = String.format(Locale.US, "%03d", parts.third)
+
+    val unitWidthDp = 26.dp
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = if (rightAligned) Alignment.CenterEnd else Alignment.Center,
+    ) {
+        // Total units: mhz(20) + gap(1) + khz(20) + gap(1.2) + hz(17*0.78=13.26) + gap(1.2) = 56.66
+        val availableForDots = (maxWidth - unitWidthDp).value.coerceAtLeast(120f)
+        val pitch = (availableForDots / 56.66f).coerceIn(2.6f, 4.6f).dp
+        val hzPitch = pitch * 0.78f
+
+        Row(verticalAlignment = Alignment.Bottom) {
+            DotMatrixSegmentCanvas(
+                text = mhzStr,
+                pitch = pitch,
+                litColor = if (tuningSegment == "MHz") Color.White else mainColor,
+                modifier = Modifier.clickable { onSelectSegment("MHz") },
+            )
+            Spacer(Modifier.width(pitch))
+            DotMatrixSegmentCanvas(
+                text = khzStr,
+                pitch = pitch,
+                litColor = if (tuningSegment == "kHz") Color.White else mainColor,
+                modifier = Modifier.clickable { onSelectSegment("kHz") },
+            )
+            Spacer(Modifier.width(pitch * 1.2f))
+            DotMatrixSegmentCanvas(
+                text = hzStr,
+                pitch = hzPitch,
+                litColor = if (tuningSegment == "Hz") Color.White else mainColor,
+                modifier = Modifier
+                    .padding(bottom = 0.5.dp)
+                    .clickable { onSelectSegment("Hz") },
+            )
+            Spacer(Modifier.width(pitch * 1.2f))
+            Text(
+                "MHz",
+                color = PanelPalette.silkscreenDim,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(bottom = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DotMatrixSegmentCanvas(
+    text: String,
+    pitch: Dp,
+    litColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cols = dotMatrixCols(text)
+    val rows = 7
+    Canvas(
+        modifier = modifier.size(width = pitch * cols, height = pitch * rows),
+    ) {
+        val p = pitch.toPx()
+        val dotSize = p * 0.76f
+        val dotOffset = (p - dotSize) / 2f
+        val haloPad = 0.8.dp.toPx()
+        val coreRadius = CornerRadius(0.6.dp.toPx(), 0.6.dp.toPx())
+        val haloRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+
+        var colCursor = 0
+        for ((idx, ch) in text.withIndex()) {
+            val glyph = if (ch == '.') DOT_MATRIX_DECIMAL else (DOT_MATRIX_5X7[ch] ?: DOT_MATRIX_5X7[' ']!!)
+            val glyphWidth = glyph[0].length
+            for (r in 0 until rows) {
+                val rowBits = glyph[r]
+                for (c in 0 until glyphWidth) {
+                    val x = (colCursor + c) * p + dotOffset
+                    val y = r * p + dotOffset
+                    if (rowBits[c] == '1') {
+                        drawRoundRect(
+                            color = litColor.copy(alpha = 0.28f),
+                            topLeft = Offset(x - haloPad, y - haloPad),
+                            size = Size(dotSize + haloPad * 2f, dotSize + haloPad * 2f),
+                            cornerRadius = haloRadius,
+                        )
+                        drawRoundRect(
+                            color = litColor,
+                            topLeft = Offset(x, y),
+                            size = Size(dotSize, dotSize),
+                            cornerRadius = coreRadius,
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = PanelPalette.lcdDotOff,
+                            topLeft = Offset(x, y),
+                            size = Size(dotSize, dotSize),
+                            cornerRadius = coreRadius,
+                        )
+                    }
+                }
+            }
+            colCursor += glyphWidth
+            if (idx < text.lastIndex) colCursor += 1
+        }
+    }
+}
+
+@Composable
+private fun LcdCompactDotMeter(
+    label: String,
+    valueText: String,
+    valueColor: Color,
+    progress: Float,
+    modifier: Modifier = Modifier,
+    colorForDot: (Int, Int) -> Color,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                color = PanelPalette.silkscreenDim,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+            )
+            Text(
+                valueText,
+                color = valueColor,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        LedDotMeterBar(
+            progress = progress,
+            dotCount = 12,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp),
+            colorForDot = colorForDot,
+        )
+    }
+}
+
+@Composable
+private fun LedDotMeterBar(
+    progress: Float,
+    dotCount: Int,
+    modifier: Modifier = Modifier,
+    colorForDot: (index: Int, count: Int) -> Color,
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+        label = "led_dot_meter",
+    )
+    Canvas(modifier = modifier) {
+        if (dotCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val gap = 2.dp.toPx()
+        val totalGap = gap * (dotCount - 1)
+        val dotW = ((size.width - totalGap) / dotCount).coerceAtLeast(1.5f)
+        val dotH = size.height
+        val radius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        val haloRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+        val hiRadius = CornerRadius(0.5.dp.toPx(), 0.5.dp.toPx())
+        val litCount = (animatedProgress * dotCount).roundToInt().coerceIn(0, dotCount)
+        val haloPad = 1.dp.toPx()
+        for (i in 0 until dotCount) {
+            val x = i * (dotW + gap)
+            val isLit = i < litCount
+            if (isLit) {
+                val c = colorForDot(i, dotCount)
+                // Soft outer LED halo
+                drawRoundRect(
+                    color = c.copy(alpha = 0.35f),
+                    topLeft = Offset(x - haloPad, -haloPad),
+                    size = Size(dotW + haloPad * 2f, dotH + haloPad * 2f),
+                    cornerRadius = haloRadius,
+                )
+                // Glowing square LED core
+                drawRoundRect(
+                    color = c,
+                    topLeft = Offset(x, 0f),
+                    size = Size(dotW, dotH),
+                    cornerRadius = radius,
+                )
+                // Subtle specular pin highlight
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.32f),
+                    topLeft = Offset(x + dotW * 0.14f, dotH * 0.12f),
+                    size = Size(dotW * 0.72f, dotH * 0.28f),
+                    cornerRadius = hiRadius,
+                )
+            } else {
+                drawRoundRect(
+                    color = PanelPalette.lcdDotOff,
+                    topLeft = Offset(x, 0f),
+                    size = Size(dotW, dotH),
+                    cornerRadius = radius,
+                )
             }
         }
     }

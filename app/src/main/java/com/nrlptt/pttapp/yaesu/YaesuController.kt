@@ -128,7 +128,8 @@ class YaesuController(
             frequencyHz = json.optLong("hz", state.value.frequencyHz), mode = json.optString("mode", state.value.mode),
             bandwidthHz = json.optInt("bw", state.value.bandwidthHz), isTransmitting = json.optBoolean("tx", state.value.isTransmitting),
             sMeter = json.optInt("smeter", state.value.sMeter), powerWatt = json.optInt("power_pct", state.value.powerWatt),
-            swr = json.optDouble("swr", state.value.swr), alcPercent = json.optInt("alc", state.value.alcPercent))
+            swr = com.nrlptt.pttapp.rig.model.RigMeterMath.normalizeSwr(json.optDouble("swr", state.value.swr)),
+            alcPercent = json.optInt("alc", state.value.alcPercent))
     }
     private fun ack(json: JSONObject) {
         val req = json.optString("req")

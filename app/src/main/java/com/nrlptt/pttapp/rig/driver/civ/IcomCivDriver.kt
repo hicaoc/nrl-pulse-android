@@ -2,6 +2,7 @@ package com.nrlptt.pttapp.rig.driver.civ
 
 import com.nrlptt.pttapp.rig.driver.RigProtocolDriver
 import com.nrlptt.pttapp.rig.model.RigConnectionState
+import com.nrlptt.pttapp.rig.model.RigMeterMath
 import com.nrlptt.pttapp.rig.model.RigMeterKind
 import com.nrlptt.pttapp.rig.model.RigProfile
 import com.nrlptt.pttapp.rig.model.RigPttPolicy
@@ -672,7 +673,7 @@ class IcomCivDriver(
                 sMeterLabel = CivCodec.formatSMeter(raw, profile.sMeterS9Raw),
             )
             0x11 -> mutableState.value.copy(powerPct = CivCodec.civLevelToPercent(raw))
-            0x12 -> mutableState.value.copy(swr = rawToSwr(raw))
+            0x12 -> mutableState.value.copy(swr = RigMeterMath.civRawToSwr(raw))
             0x13 -> mutableState.value.copy(alcPct = ((raw.coerceIn(0, 120) * 100f) / 120f).toInt().coerceIn(0, 100))
             0x14 -> mutableState.value.copy(compPct = CivCodec.civLevelToPercent(raw))
             0x15 -> mutableState.value.copy(vdRaw = raw)
@@ -705,14 +706,6 @@ class IcomCivDriver(
         RigSliderKind.NR_LEVEL -> 0x06
         RigSliderKind.RF_POWER -> 0x0A
         RigSliderKind.MIC_GAIN -> 0x0B
-    }
-
-    private fun rawToSwr(raw: Int): Double = when {
-        raw <= 0 -> 1.0
-        raw <= 48 -> 1.0 + (raw / 48.0) * 0.5
-        raw <= 80 -> 1.5 + ((raw - 48) / 32.0) * 0.5
-        raw <= 120 -> 2.0 + ((raw - 80) / 40.0) * 1.0
-        else -> 3.0 + ((raw - 120) / 135.0) * 7.0
     }
 
     private fun appendLog(direction: String, text: String) {

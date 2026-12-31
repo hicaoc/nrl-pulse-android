@@ -347,6 +347,9 @@ class DemoRigDriver(
                     sMeterRaw = sRaw,
                     sMeterLabel = sLabel,
                     sqlOpen = raw241 >= sqlThreshold,
+                    powerPct = 0,
+                    swr = 1.0,
+                    alcPct = 0,
                     vdRaw = 208,
                     idRaw = 20,
                 )

@@ -2,6 +2,7 @@ package com.nrlptt.pttapp.rig
 
 import com.nrlptt.pttapp.rig.model.RigCatalog
 import com.nrlptt.pttapp.rig.model.RigConnectionState
+import com.nrlptt.pttapp.rig.model.RigMeterMath
 import com.nrlptt.pttapp.rig.model.RigUiSkin
 import com.nrlptt.pttapp.rig.model.RigUserConfig
 import com.nrlptt.pttapp.yaesu.YaesuController
@@ -77,7 +78,7 @@ class RigSkinTest {
             assertEquals(true, persisted.last().demoMode)
 
             manager.dispatchCommand("softPtt", "false")
-            waitUntil { !manager.state.value.isTransmitting }
+            waitUntil { !manager.state.value.isTransmitting && manager.state.value.swr == 1.0 && manager.state.value.powerPct == 0 }
 
             manager.setDemoMode(false)
             waitUntil { manager.state.value.connection == RigConnectionState.CONNECTING }
@@ -86,5 +87,28 @@ class RigSkinTest {
             manager.close()
             yaesu.close()
         }
+    }
+
+    @Test
+    fun swrMathClampsMapsCivAndFormatsInfinity() {
+        assertEquals(1.0, RigMeterMath.normalizeSwr(0.0), 0.001)
+        assertEquals(1.0, RigMeterMath.normalizeSwr(Double.NaN), 0.001)
+        assertEquals(1.0, RigMeterMath.civRawToSwr(0), 0.001)
+        assertEquals(1.5, RigMeterMath.civRawToSwr(48), 0.05)
+        assertEquals(2.0, RigMeterMath.civRawToSwr(80), 0.05)
+        assertEquals(3.0, RigMeterMath.civRawToSwr(120), 0.05)
+        assertTrue(RigMeterMath.civRawToSwr(241).isInfinite())
+
+        assertEquals(0.0f, RigMeterMath.swrProgress(0.5), 0.001f)
+        assertEquals(0.0f, RigMeterMath.swrProgress(1.0), 0.001f)
+        assertEquals(0.2f, RigMeterMath.swrProgress(1.5), 0.001f)
+        assertEquals(1f / 3f, RigMeterMath.swrProgress(2.0), 0.001f)
+        assertEquals(0.5f, RigMeterMath.swrProgress(3.0), 0.001f)
+        assertEquals(1.0f, RigMeterMath.swrProgress(Double.POSITIVE_INFINITY), 0.001f)
+
+        assertEquals("1.0", RigMeterMath.formatSwr(0.0))
+        assertEquals("1.5", RigMeterMath.formatSwr(1.5))
+        assertEquals("∞", RigMeterMath.formatSwr(10.0))
+        assertEquals("∞", RigMeterMath.formatSwr(Double.POSITIVE_INFINITY))
     }
 }
