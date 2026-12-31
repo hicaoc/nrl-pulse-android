@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 private const val HEADER_SIZE = 48
 
 enum class NrlPacketType(val code: Int) {
-    VOICE(1), HEARTBEAT(2), TEXT(5), OPUS(8), SERVER_VOICE(9), UNKNOWN(255);
+    VOICE(1), HEARTBEAT(2), TEXT(5), OPUS(8), SERVER_VOICE(9), COM(12), UNKNOWN(255);
 
     companion object {
         fun from(code: Int) = entries.firstOrNull { it.code == code } ?: UNKNOWN
@@ -63,7 +63,8 @@ object Nrl21Protocol {
             updateStats { it.copy(invalidVersion = it.invalidVersion + 1) }
             return null
         }
-        if (data[4].uInt() shl 8 or data[5].uInt() != HEADER_SIZE) updateStats { it.copy(invalidLength = it.invalidLength + 1) }
+        val declaredLen = (data[4].uInt() shl 8) or data[5].uInt()
+        if (declaredLen != HEADER_SIZE && declaredLen != data.size) updateStats { it.copy(invalidLength = it.invalidLength + 1) }
 
         val type = NrlPacketType.from(data[20].toInt() and 0xff)
         val dmrValue = (data[6].uInt() shl 16) or (data[7].uInt() shl 8) or data[8].uInt()
@@ -118,6 +119,14 @@ object Nrl21Protocol {
 
     fun text(text: String, callsign: String, ssid: Int = DEFAULT_SSID): ByteArray =
         header(NrlPacketType.TEXT, 0, callsign, ssid) + text.toByteArray(Charsets.UTF_8)
+
+    fun com(payload: ByteArray, sequence: Int, callsign: String, ssid: Int = DEFAULT_SSID): ByteArray {
+        val packet = header(NrlPacketType.COM, sequence, callsign, ssid) + payload
+        val totalSize = packet.size
+        packet[4] = (totalSize shr 8).toByte()
+        packet[5] = (totalSize and 0xff).toByte()
+        return packet
+    }
 
     private fun header(type: NrlPacketType, sequence: Int, callsign: String, ssid: Int): ByteArray {
         val result = ByteArray(HEADER_SIZE)

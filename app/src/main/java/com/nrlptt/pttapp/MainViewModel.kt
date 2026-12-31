@@ -98,6 +98,8 @@ import com.nrlptt.pttapp.network.aprs.NrlAprsBeaconClient
 import com.nrlptt.pttapp.location.TrackSample
 import com.nrlptt.pttapp.yaesu.YaesuController
 import com.nrlptt.pttapp.yaesu.YaesuFavoriteStore
+import com.nrlptt.pttapp.rig.RigManager
+import com.nrlptt.pttapp.rig.RigStore
 import com.nrlptt.pttapp.model.CompanionSnapshot
 import com.nrlptt.pttapp.model.CompanionNetwork
 import com.nrlptt.pttapp.model.CompanionConnection
@@ -264,6 +266,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val yaesu = YaesuController(sendRadioText = { text -> nrlSession.sendText(text) })
     private val yaesuFavoriteStore = YaesuFavoriteStore(application)
     private var yaesuSavedCodec: AudioCodec? = null
+    private val rigStore = RigStore(application)
+    private val rigManager = RigManager(
+        initialConfig = rigStore.load(),
+        sendCom = { payload -> nrlSession.sendCom(payload) },
+        yaesu = yaesu,
+        onPersistConfig = { cfg -> rigStore.save(cfg) },
+    )
     private val wearBridge = WearBridge(application)
     private var wearTxJob: Job? = null
     private val audio = PttAudioEngine(
@@ -275,6 +284,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onTransmissionStateChanged = { transmitting ->
             runCatching { (application as NrlApplication).audioRoutes.setTransmitting(transmitting) }
             runCatching { bluetoothPtt.setAppTransmitting(transmitting) }
+            if (_state.value.selectedNetwork == NetworkMode.NRL && _state.value.rigModeActive) {
+                runCatching { rigManager.onVoiceTransmittingChanged(transmitting) }
+            }
         }
         onPlaybackActivity = {
             runCatching { (application as NrlApplication).audioRoutes.notifyPlaybackActivity() }
@@ -533,6 +545,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         audio.microphoneGain = initial.microphoneVolume
         viewModelScope.launch {
             yaesu.state.collect { radio -> update { it.copy(yaesu = radio) } }
+        }
+        viewModelScope.launch {
+            rigManager.state.collect { rigState -> update { it.copy(rig = rigState) } }
+        }
+        viewModelScope.launch {
+            rigManager.config.collect { cfg -> update { it.copy(rigConfig = cfg) } }
         }
         viewModelScope.launch {
             WearAudioBus.commands.collect { start ->
@@ -941,6 +959,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dispatch(action: AppAction) {
+        if (action is AppAction.SelectNetwork &&
+            action.network == NetworkMode.NRL &&
+            _state.value.selectedNetwork == NetworkMode.NRL &&
+            _state.value.rigModeActive
+        ) {
+            update { it.copy(rigModeActive = false) }
+            rigManager.detach()
+            return
+        }
+        if (action is AppAction.SetRigMode && action.active && _state.value.selectedNetwork != NetworkMode.NRL) {
+            fmoManualDisconnect = false
+            stopAllConnections(clearRestoreFlag = false)
+            _state.update { current ->
+                AppStateReducer.selectNetwork(current, NetworkMode.NRL).copy(
+                    rigModeActive = true,
+                    selectedTab = AppTab.VOICE,
+                )
+            }
+            repositories.settings.save(_state.value)
+            connectCurrentNetwork()
+            rigManager.attach()
+            return
+        }
         var previous = _state.value
         val reduced = _state.updateAndGet { current ->
             previous = current
@@ -1019,6 +1060,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             is AppAction.SelectNetwork -> {
+                if (previous.rigModeActive) rigManager.detach()
                 fmoManualDisconnect = false
                 stopAllConnections(clearRestoreFlag = false)
                 connectCurrentNetwork()
@@ -1282,13 +1324,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             AppAction.CloseYaesu -> closeYaesu()
             is AppAction.YaesuCommand -> handleYaesuCommand(action)
+            is AppAction.SetRigMode -> {
+                if (action.active) rigManager.attach() else rigManager.detach()
+            }
+            is AppAction.SelectRigProfile -> rigManager.selectProfile(action.profileId)
+            is AppAction.UpdateRigConfig -> rigManager.updateConfig(action.config)
+            is AppAction.RigCommand -> rigManager.dispatchCommand(action.operation, action.value, action.secondaryValue)
+            AppAction.ClearRigSerialLog -> rigManager.clearSerialLog()
             AppAction.AddYaesuFavorite -> update {
-                it.copy(yaesuFavorites = yaesuFavoriteStore.add(it.yaesuFavorites, it.yaesu.frequencyHz, it.yaesu.mode))
+                val freq = if (it.rigModeActive) it.rig.frequencyHz else it.yaesu.frequencyHz
+                val mode = if (it.rigModeActive) it.rig.mode else it.yaesu.mode
+                it.copy(yaesuFavorites = yaesuFavoriteStore.add(it.yaesuFavorites, freq, mode))
             }
             is AppAction.DeleteYaesuFavorite -> update { it.copy(yaesuFavorites = yaesuFavoriteStore.delete(it.yaesuFavorites, action.id)) }
             is AppAction.SelectYaesuFavorite -> {
-                yaesu.setFrequency(action.favorite.frequencyHz)
-                yaesu.setMode(action.favorite.mode)
+                if (reduced.rigModeActive) {
+                    rigManager.dispatchCommand("frequency", action.favorite.frequencyHz.toString())
+                    rigManager.dispatchCommand("mode", action.favorite.mode)
+                } else {
+                    yaesu.setFrequency(action.favorite.frequencyHz)
+                    yaesu.setMode(action.favorite.mode)
+                }
             }
             is AppAction.SetLocationSettings -> {
                 repositories.locationSettings.save(action.settings)
@@ -3052,6 +3108,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             closeYaesu()
             update { it.copy(showYaesu = false) }
         }
+        if (_state.value.rigModeActive) {
+            rigManager.detach()
+            update { it.copy(rigModeActive = false) }
+        }
         nrlSession.disconnect()
         monitor.disconnect()
         saveDmrRecord(dmrRecords.finish())
@@ -4274,6 +4334,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 update { it.copy(messages = it.messages + message) }
                 persistHistory()
             }
+            NrlPacketType.COM -> {
+                rigManager.handleIncomingCom(packet.payload)
+            }
             NrlPacketType.HEARTBEAT -> {
                 val lat = packet.latitude ?: return
                 val lon = packet.longitude ?: return
@@ -5136,6 +5199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nrlPacerActive = false
         java.util.concurrent.locks.LockSupport.unpark(nrlPacerThread)
         receiver.close()
+        rigManager.close()
         yaesu.close()
         nrlSession.close()
         if (monitorDelegate.isInitialized()) monitor.disconnect()

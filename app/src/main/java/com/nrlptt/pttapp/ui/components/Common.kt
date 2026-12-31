@@ -144,7 +144,13 @@ fun NrlCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun NetworkSwitcher(selected: NetworkMode, onSelected: (NetworkMode) -> Unit, modifier: Modifier = Modifier) {
+fun NetworkSwitcher(
+    selected: NetworkMode,
+    onSelected: (NetworkMode) -> Unit,
+    modifier: Modifier = Modifier,
+    rigModeActive: Boolean = false,
+    onSelectRig: (() -> Unit)? = null,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -154,12 +160,13 @@ fun NetworkSwitcher(selected: NetworkMode, onSelected: (NetworkMode) -> Unit, mo
             .padding(3.dp),
     ) {
         NetworkMode.entries.forEach { network ->
+            val isSelected = !rigModeActive && network == selected
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (network == selected) NrlCard else Color.Transparent)
+                    .background(if (isSelected) NrlCard else Color.Transparent)
                     .clickable { onSelected(network) }
                     .testTag("network-${network.name}"),
                 contentAlignment = Alignment.Center,
@@ -167,8 +174,27 @@ fun NetworkSwitcher(selected: NetworkMode, onSelected: (NetworkMode) -> Unit, mo
                 Text(
                     network.label,
                     fontSize = 14.sp,
-                    fontWeight = if (network == selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (network == selected) NrlText else NrlSecondary,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) NrlText else NrlSecondary,
+                )
+            }
+        }
+        if (onSelectRig != null) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (rigModeActive) NrlCard else Color.Transparent)
+                    .clickable(onClick = onSelectRig)
+                    .testTag("network-RIG"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "电台",
+                    fontSize = 14.sp,
+                    fontWeight = if (rigModeActive) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (rigModeActive) NrlOrange else NrlSecondary,
                 )
             }
         }

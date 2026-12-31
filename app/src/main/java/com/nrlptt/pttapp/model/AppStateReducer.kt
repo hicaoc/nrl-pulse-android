@@ -121,6 +121,11 @@ sealed interface AppAction {
     data object OpenYaesu : AppAction
     data object CloseYaesu : AppAction
     data class YaesuCommand(val operation: String, val value: String = "", val secondaryValue: String = "") : AppAction
+    data class SetRigMode(val active: Boolean) : AppAction
+    data class SelectRigProfile(val profileId: String) : AppAction
+    data class UpdateRigConfig(val config: com.nrlptt.pttapp.rig.model.RigUserConfig) : AppAction
+    data class RigCommand(val operation: String, val value: String = "", val secondaryValue: String = "") : AppAction
+    data object ClearRigSerialLog : AppAction
     data object AddYaesuFavorite : AppAction
     data class DeleteYaesuFavorite(val id: String) : AppAction
     data class SelectYaesuFavorite(val favorite: com.nrlptt.pttapp.yaesu.YaesuFavorite) : AppAction
@@ -151,6 +156,7 @@ object AppStateReducer {
     fun selectNetwork(state: AppUiState, network: NetworkMode) =
         state.copy(
             selectedNetwork = network,
+            rigModeActive = false,
             isTransmitting = false,
             activeSpeaker = null,
             dmrActiveCalls = emptyMap(),
@@ -362,6 +368,11 @@ object AppStateReducer {
         AppAction.CloseYaesu -> state.copy(showYaesu = false)
         is AppAction.YaesuCommand, is AppAction.SelectYaesuFavorite, is AppAction.DeleteYaesuFavorite -> state
         AppAction.AddYaesuFavorite -> state
+        is AppAction.SetRigMode -> state.copy(
+            rigModeActive = action.active,
+            selectedTab = if (action.active) AppTab.VOICE else state.selectedTab,
+        )
+        is AppAction.SelectRigProfile, is AppAction.UpdateRigConfig, is AppAction.RigCommand, AppAction.ClearRigSerialLog -> state
         AppAction.DismissError, AppAction.StartOidc -> if (action is AppAction.DismissError) state.copy(errorMessage = null) else state
         is AppAction.CompleteOidcToken -> state.copy(isLoggingIn = true, errorMessage = null)
         is AppAction.OidcError -> state.copy(isLoggingIn = false, errorMessage = action.message)

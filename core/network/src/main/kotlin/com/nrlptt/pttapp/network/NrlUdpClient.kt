@@ -126,6 +126,10 @@ class NrlUdpClient(
     }
 
     fun sendText(text: String) = send(Nrl21Protocol.text(text, callsign, ssid), NrlPacketType.TEXT)
+    fun sendCom(payload: ByteArray): Boolean {
+        nextSequence()
+        return send(Nrl21Protocol.com(payload, sequence, callsign, ssid), NrlPacketType.COM)
+    }
     fun sendVoice(payload: ByteArray) {
         nextSequence()
         send(Nrl21Protocol.voice(payload, sequence, callsign, ssid, latitude, longitude), NrlPacketType.VOICE)

@@ -145,6 +145,7 @@ class NrlSession(
     }
 
     fun sendText(text: String) = udp.sendText(text)
+    fun sendCom(payload: ByteArray): Boolean = udp.sendCom(payload)
     fun updateLocation(latitude: Double?, longitude: Double?) = udp.updateLocation(latitude, longitude)
 
     fun disconnect() {

@@ -12,6 +12,9 @@ import com.nrlptt.pttapp.network.api.PttRegistration
 import com.nrlptt.pttapp.network.api.PttServerNode
 import com.nrlptt.pttapp.yaesu.YaesuState
 import com.nrlptt.pttapp.yaesu.YaesuFavorite
+import com.nrlptt.pttapp.rig.model.RigCatalog
+import com.nrlptt.pttapp.rig.model.RigState
+import com.nrlptt.pttapp.rig.model.RigUserConfig
 import java.util.UUID
 
 enum class NetworkMode(val label: String) { NRL("NRL"), DMR("DMR"), FMO("FMO") }
@@ -538,6 +541,9 @@ data class AppUiState(
     val showYaesu: Boolean = false,
     val yaesu: YaesuState = YaesuState(),
     val yaesuFavorites: List<YaesuFavorite> = emptyList(),
+    val rigModeActive: Boolean = false,
+    val rig: RigState = RigState.forProfile(RigCatalog.defaultProfile),
+    val rigConfig: RigUserConfig = RigUserConfig(),
     val blockedCallsigns: Set<String> = emptySet(),
     val tailTones: List<TailToneClip> = TailToneClip.builtins(),
     val tailToneSelections: Map<NetworkMode, TailToneSelectionState> = NetworkMode.entries.associateWith { TailToneSelectionState() },

@@ -109,6 +109,7 @@ import com.nrlptt.pttapp.ui.screens.SettingsScreen
 import com.nrlptt.pttapp.ui.screens.TailToneScreen
 import com.nrlptt.pttapp.ui.screens.VoiceScreen
 import com.nrlptt.pttapp.ui.screens.YaesuScreen
+import com.nrlptt.pttapp.ui.screens.RigControlScreen
 import com.nrlptt.pttapp.ui.theme.NrlBackground
 import com.nrlptt.pttapp.ui.theme.NrlBlue
 import com.nrlptt.pttapp.ui.theme.NrlBorder
@@ -141,7 +142,7 @@ fun NrlApp(
     var showLogin by remember { mutableStateOf(false) }
     var settingsStack by remember { mutableStateOf<List<String>>(emptyList()) }
     val settingsRoute = settingsStack.lastOrNull()
-    val immersive = state.selectedTab == AppTab.VOICE && state.selectedNetwork == NetworkMode.NRL &&
+    val immersive = state.selectedTab == AppTab.VOICE && !state.rigModeActive && state.selectedNetwork == NetworkMode.NRL &&
         (state.currentGroup?.isConference == true || state.currentGroup?.isSfu == true)
     LaunchedEffect(state.selectedTab) { if (state.selectedTab != AppTab.SETTINGS) settingsStack = emptyList() }
     BackHandler(enabled = settingsStack.isNotEmpty()) { settingsStack = settingsStack.dropLast(1) }
@@ -219,8 +220,13 @@ fun NrlApp(
                         } else Column(Modifier.fillMaxSize()) {
                             ModeHeader(state, onAction, contentPolicy)
                             Box(Modifier.weight(1f)) {
-                                if (state.selectedTab == AppTab.VOICE) VoiceScreen(state, onAction, foldPosture.bounds, contentPolicy)
-                                else ConnectionScreen(state, onAction, onLogin = { showLogin = true }, layoutPolicy = contentPolicy)
+                                if (state.selectedTab == AppTab.VOICE) {
+                                    if (state.rigModeActive) {
+                                        RigControlScreen(state = state, onAction = onAction, onOpenRooms = { showRooms = true })
+                                    } else {
+                                        VoiceScreen(state, onAction, foldPosture.bounds, contentPolicy)
+                                    }
+                                } else ConnectionScreen(state, onAction, onLogin = { showLogin = true }, layoutPolicy = contentPolicy)
                             }
                         }
                         AppTab.LOCATION -> LocationScreen(state, onAction)
@@ -638,13 +644,24 @@ private fun ModeHeader(
                 } else {
                     290.dp
                 }
-                NetworkSwitcher(state.selectedNetwork, { dispatch(AppAction.SelectNetwork(it)) }, Modifier.width(switcherWidth))
+                NetworkSwitcher(
+                    selected = state.selectedNetwork,
+                    onSelected = { dispatch(AppAction.SelectNetwork(it)) },
+                    modifier = Modifier.width(switcherWidth),
+                    rigModeActive = state.rigModeActive,
+                    onSelectRig = { dispatch(AppAction.SetRigMode(true)) },
+                )
                 Spacer(Modifier.width(if (layout.hasVerticalSplitBounds) layout.hingeGapDp.dp else 12.dp))
                 SpeakingStatusBar(state, Modifier.weight(1f))
             }
         } else {
             Column {
-                NetworkSwitcher(state.selectedNetwork, { dispatch(AppAction.SelectNetwork(it)) })
+                NetworkSwitcher(
+                    selected = state.selectedNetwork,
+                    onSelected = { dispatch(AppAction.SelectNetwork(it)) },
+                    rigModeActive = state.rigModeActive,
+                    onSelectRig = { dispatch(AppAction.SetRigMode(true)) },
+                )
                 Spacer(Modifier.height(6.dp))
                 SpeakingStatusBar(state)
                 Spacer(Modifier.height(2.dp))

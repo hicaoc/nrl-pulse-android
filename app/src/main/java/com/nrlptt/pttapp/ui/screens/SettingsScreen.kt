@@ -1126,9 +1126,9 @@ private fun NrlSettings(state: AppUiState, dispatch: (AppAction) -> Unit, onOpen
             }
         }
         item {
-            SettingsSection("实验功能") {
-                SettingsRow(Icons.Rounded.Radio, NrlOrange, stringResource(R.string.yaesu_title), "FT-DX10 仪表盘与远程控制（实验性）") {
-                    dispatch(AppAction.OpenYaesu)
+            SettingsSection("电台控制") {
+                SettingsRow(Icons.Rounded.Radio, NrlOrange, "远程电台控制（Icom / Yaesu）", "支持 IC-718 / 7300 / 705 等 CI-V 串口透传及 Yaesu 网关") {
+                    dispatch(AppAction.SetRigMode(true))
                 }
             }
         }

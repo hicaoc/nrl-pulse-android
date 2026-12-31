@@ -1,0 +1,1411 @@
+package com.nrlptt.pttapp.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nrlptt.pttapp.model.AppAction
+import com.nrlptt.pttapp.model.AppUiState
+import com.nrlptt.pttapp.model.ConnectionStatus
+import com.nrlptt.pttapp.rig.model.RigBrand
+import com.nrlptt.pttapp.rig.model.RigCatalog
+import com.nrlptt.pttapp.rig.model.RigConnectionState
+import com.nrlptt.pttapp.rig.model.RigMeterKind
+import com.nrlptt.pttapp.rig.model.RigOption
+import com.nrlptt.pttapp.rig.model.RigProtocolFamily
+import com.nrlptt.pttapp.rig.model.RigPttPolicy
+import com.nrlptt.pttapp.rig.model.RigSliderKind
+import com.nrlptt.pttapp.rig.model.RigState
+import com.nrlptt.pttapp.rig.model.RigToggleKind
+import com.nrlptt.pttapp.rig.model.RigTransportKind
+import com.nrlptt.pttapp.rig.model.RigUserConfig
+import com.nrlptt.pttapp.ui.components.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlBlue
+import com.nrlptt.pttapp.ui.theme.NrlBorder
+import com.nrlptt.pttapp.ui.theme.NrlCard
+import com.nrlptt.pttapp.ui.theme.NrlDivider
+import com.nrlptt.pttapp.ui.theme.NrlElevated
+import com.nrlptt.pttapp.ui.theme.NrlGreen
+import com.nrlptt.pttapp.ui.theme.NrlOrange
+import com.nrlptt.pttapp.ui.theme.NrlPurple
+import com.nrlptt.pttapp.ui.theme.NrlRed
+import com.nrlptt.pttapp.ui.theme.NrlSecondary
+import com.nrlptt.pttapp.ui.theme.NrlTeal
+import com.nrlptt.pttapp.ui.theme.NrlText
+import com.nrlptt.pttapp.yaesu.YaesuFrequencyKeypad
+import com.nrlptt.pttapp.yaesu.YaesuTuner
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun RigControlScreen(
+    state: AppUiState,
+    onAction: (AppAction) -> Unit,
+    onOpenRooms: () -> Unit,
+) {
+    val rig = state.rig
+    val config = state.rigConfig
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var showFavoritesSheet by remember { mutableStateOf(false) }
+    var showKeypad by remember { mutableStateOf(false) }
+    var showSerialLog by remember { mutableStateOf(false) }
+    var tuningSegment by remember { mutableStateOf("kHz") }
+    var rawInput by remember { mutableStateOf("") }
+    var pttLocked by remember { mutableStateOf(false) }
+
+    val isPrivateRoom = (state.currentGroup?.id ?: 0) in 1..3
+    val needsPrivateRoom = rig.transport == RigTransportKind.NRL_COM && !isPrivateRoom
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (needsPrivateRoom) {
+                PrivateRoomWarningBanner(
+                    groupName = state.currentGroup?.name,
+                    groupId = state.currentGroup?.id,
+                    connected = state.connectionStatus == ConnectionStatus.CONNECTED,
+                    onSwitchRoom = onOpenRooms,
+                )
+            }
+
+            RigHeaderCard(
+                rig = rig,
+                config = config,
+                showSerialLog = showSerialLog,
+                onOpenPicker = { showProfileSheet = true },
+                onOpenFavorites = { showFavoritesSheet = true },
+                onToggleLog = { showSerialLog = !showSerialLog },
+                onSync = { onAction(AppAction.RigCommand("sync")) },
+            )
+
+            rig.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = NrlRed.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        err,
+                        color = NrlRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            RigFrequencyCard(
+                rig = rig,
+                tuningSegment = tuningSegment,
+                onSelectSegment = { tuningSegment = it },
+                onTune = { seg, steps ->
+                    onAction(AppAction.RigCommand("tune", seg, steps.toString()))
+                },
+                onOpenKeypad = { showKeypad = true },
+                onVfo = { cmd -> onAction(AppAction.RigCommand("vfo", cmd)) },
+                onToggleSplit = {
+                    onAction(AppAction.RigCommand("split", (!rig.splitOn).toString()))
+                },
+            )
+
+            RigMetersCard(rig = rig)
+
+            RigBandAndModeCard(
+                rig = rig,
+                onSelectBand = { band ->
+                    onAction(AppAction.RigCommand("frequency", band.frequencyHz.toString()))
+                    if (rig.modes.any { it.equals(band.defaultMode, ignoreCase = true) }) {
+                        onAction(AppAction.RigCommand("mode", band.defaultMode))
+                    }
+                },
+                onSelectMode = { mode -> onAction(AppAction.RigCommand("mode", mode)) },
+                onSelectFilter = { fil -> onAction(AppAction.RigCommand("mode", rig.mode, fil.toString())) },
+                onToggleData = {
+                    onAction(AppAction.RigCommand("toggle", RigToggleKind.DATA.name, if (rig.dataMode) "0" else "1"))
+                },
+            )
+
+            RigFunctionsCard(
+                rig = rig,
+                onToggle = { kind, value ->
+                    onAction(AppAction.RigCommand("toggle", kind.name, value.toString()))
+                },
+                onPower = { on -> onAction(AppAction.RigCommand("power", on.toString())) },
+            )
+
+            if (rig.capabilities.sliders.isNotEmpty()) {
+                RigSlidersCard(
+                    rig = rig,
+                    onSliderChange = { kind, pct ->
+                        onAction(AppAction.RigCommand("slider", kind.name, pct.toString()))
+                    },
+                )
+            }
+
+            AnimatedVisibility(visible = showSerialLog) {
+                RigSerialConsoleCard(
+                    rig = rig,
+                    rawInput = rawInput,
+                    onRawInputChange = { rawInput = it },
+                    onSendRaw = {
+                        if (rawInput.isNotBlank()) {
+                            onAction(AppAction.RigCommand("raw", rawInput.trim()))
+                        }
+                    },
+                    onClear = { onAction(AppAction.ClearRigSerialLog) },
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+        }
+
+        RigBottomPttBar(
+            state = state,
+            rig = rig,
+            config = config,
+            pttLocked = pttLocked,
+            onToggleLock = {
+                val next = !pttLocked
+                pttLocked = next
+                if (next && !state.isTransmitting) {
+                    onAction(AppAction.PttDown)
+                } else if (!next && state.isTransmitting) {
+                    onAction(AppAction.PttUp)
+                }
+            },
+            onPttDown = {
+                if (!pttLocked) onAction(AppAction.PttDown)
+            },
+            onPttUp = {
+                if (!pttLocked) onAction(AppAction.PttUp)
+            },
+        )
+    }
+
+    if (showKeypad) {
+        RigKeypadDialog(
+            range = rig.frequencyRange,
+            initialHz = rig.frequencyHz,
+            onDismiss = { showKeypad = false },
+            onConfirm = { hz ->
+                onAction(AppAction.RigCommand("frequency", hz.toString()))
+                showKeypad = false
+            },
+        )
+    }
+
+    if (showFavoritesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFavoritesSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = NrlCard,
+        ) {
+            RigFavoritesSheet(
+                state = state,
+                rig = rig,
+                onAddCurrent = { onAction(AppAction.AddYaesuFavorite) },
+                onSelect = { fav ->
+                    onAction(AppAction.SelectYaesuFavorite(fav))
+                    showFavoritesSheet = false
+                },
+                onDelete = { id -> onAction(AppAction.DeleteYaesuFavorite(id)) },
+            )
+        }
+    }
+
+    if (showProfileSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showProfileSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = NrlCard,
+        ) {
+            RigProfileAndConfigSheet(
+                config = config,
+                onSelectProfile = { profileId -> onAction(AppAction.SelectRigProfile(profileId)) },
+                onSaveConfig = { updated ->
+                    onAction(AppAction.UpdateRigConfig(updated))
+                    showProfileSheet = false
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivateRoomWarningBanner(
+    groupName: String?,
+    groupId: Int?,
+    connected: Boolean,
+    onSwitchRoom: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = NrlOrange.copy(alpha = 0.14f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, NrlOrange.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Rounded.Warning, contentDescription = null, tint = NrlOrange, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "串口透传需要进入个人私有房间（1 / 2 / 3）",
+                    color = NrlOrange,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val desc = if (!connected) {
+                    "当前 NRL 未连接，连接后请切换到私有房间"
+                } else {
+                    "当前房间：${groupName ?: "未选择"}${groupId?.let { " (#$it)" }.orEmpty()}，服务器会丢弃 Type=12 透传包"
+                }
+                Text(desc, color = NrlSecondary, fontSize = 11.sp)
+            }
+            TextButton(onClick = onSwitchRoom) {
+                Text("切换", color = NrlOrange, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigHeaderCard(
+    rig: RigState,
+    config: RigUserConfig,
+    showSerialLog: Boolean,
+    onOpenPicker: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onToggleLog: () -> Unit,
+    onSync: () -> Unit,
+) {
+    val dotColor = when (rig.connection) {
+        RigConnectionState.CONNECTED -> NrlGreen
+        RigConnectionState.CONNECTING -> NrlOrange
+        RigConnectionState.ERROR -> NrlRed
+        RigConnectionState.DETACHED -> NrlSecondary
+    }
+    NrlCard(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenPicker)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NrlOrange.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = NrlOrange, modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "${rig.brand.displayName} ${rig.modelName}",
+                            color = NrlText,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (rig.protocol == RigProtocolFamily.ICOM_CIV) {
+                            Text(
+                                "0x${config.civAddressHex}",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = NrlBlue,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(NrlBlue.copy(alpha = 0.12f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                        Text(
+                            "${rig.connection.label} · ${if (rig.protocol == RigProtocolFamily.ICOM_CIV) "CI-V ${config.baudRate}" else "JSON 网关"}",
+                            color = NrlSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onOpenFavorites, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Bookmark, contentDescription = "频率收藏", tint = NrlBlue, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onToggleLog, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Rounded.Terminal,
+                    contentDescription = "串口日志",
+                    tint = if (showSerialLog) NrlOrange else NrlSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = onSync, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "同步电台状态", tint = NrlTeal, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onOpenPicker, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Tune, contentDescription = "切换电台与参数", tint = NrlText, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigFrequencyCard(
+    rig: RigState,
+    tuningSegment: String,
+    onSelectSegment: (String) -> Unit,
+    onTune: (String, Int) -> Unit,
+    onOpenKeypad: () -> Unit,
+    onVfo: (String) -> Unit,
+    onToggleSplit: () -> Unit,
+) {
+    val parts = YaesuTuner.parts(rig.frequencyHz)
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "VFO ${rig.activeVfo}",
+                        color = NrlBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(NrlBlue.copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        buildString {
+                            append(rig.mode)
+                            if (rig.dataMode) append("-D")
+                            if (rig.capabilities.supportsFilterSelect) append(" · FIL${rig.filterIndex}")
+                        },
+                        color = NrlOrange,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (rig.splitOn) {
+                        Text(
+                            "SPLIT",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(NrlRed)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                TextButton(onClick = onOpenKeypad) {
+                    Icon(Icons.Rounded.Dialpad, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("直输", fontSize = 12.sp)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF101318))
+                    .pointerInput(rig.frequencyHz, tuningSegment) {
+                        var accumulated = 0f
+                        var lastSent = 0L
+                        detectHorizontalDragGestures(
+                            onDragStart = { accumulated = 0f },
+                            onDragEnd = { accumulated = 0f },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            accumulated += dragAmount / 20f
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (abs(accumulated) >= 1f && now - lastSent >= 50L) {
+                                val steps = accumulated.toInt()
+                                val accel = YaesuTuner.acceleration(accumulated * 20f)
+                                onTune(tuningSegment, steps * accel)
+                                accumulated -= steps
+                                lastSent = now
+                            }
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        String.format(Locale.US, "%d.", parts.first),
+                        color = if (tuningSegment == "MHz") Color.White else Color(0xFFFFC200),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onSelectSegment("MHz") },
+                    )
+                    Text(
+                        String.format(Locale.US, "%03d.", parts.second),
+                        color = if (tuningSegment == "kHz") Color.White else Color(0xFFFFC200),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onSelectSegment("kHz") },
+                    )
+                    Text(
+                        String.format(Locale.US, "%03d", parts.third),
+                        color = if (tuningSegment == "Hz") Color.White else Color(0xFFFFC200),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .padding(bottom = 3.dp)
+                            .clickable { onSelectSegment("Hz") },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "MHz",
+                        color = Color(0xFF9AA3AF),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 7.dp),
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf("MHz", "kHz", "Hz").forEach { seg ->
+                    val selected = tuningSegment == seg
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) NrlBlue.copy(alpha = 0.14f) else NrlElevated,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onSelectSegment(seg) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "−",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) NrlBlue else NrlText,
+                                modifier = Modifier
+                                    .clickable {
+                                        onSelectSegment(seg)
+                                        onTune(seg, -1)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                            Text(
+                                seg,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) NrlBlue else NrlSecondary,
+                            )
+                            Text(
+                                "+",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) NrlBlue else NrlText,
+                                modifier = Modifier
+                                    .clickable {
+                                        onSelectSegment(seg)
+                                        onTune(seg, 1)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (rig.capabilities.supportsVfoControl || rig.capabilities.supportsDualVfoRead) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        String.format(Locale.US, "VFO B  %.6f  %s", rig.vfoBHz / 1e6, rig.vfoBMode),
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = NrlSecondary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MiniChip("A/B") { onVfo("SWAP") }
+                        MiniChip("A=B") { onVfo("EQ") }
+                        if (rig.capabilities.supportsSplit) {
+                            MiniChip("SPLIT", active = rig.splitOn, activeColor = NrlRed) { onToggleSplit() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigMetersCard(rig: RigState) {
+    val meters = rig.capabilities.meters
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val sProgress = if (rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
+                    (rig.sMeterRaw / 15f).coerceIn(0f, 1f)
+                } else {
+                    (rig.sMeterRaw / 241f).coerceIn(0f, 1f)
+                }
+                MeterBar("S-METER", sProgress, rig.sMeterLabel, NrlGreen, Modifier.weight(1f))
+                if (rig.capabilities.supportsSqlStatus) {
+                    Text(
+                        if (rig.sqlOpen) "SQL 开" else "SQL 闭",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (rig.sqlOpen) NrlGreen else NrlSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (rig.sqlOpen) NrlGreen.copy(alpha = 0.14f) else NrlElevated)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            val txMeters = meters.filter { it != RigMeterKind.S_METER && it != RigMeterKind.COMP }
+            if (txMeters.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    txMeters.take(3).forEach { meter ->
+                        when (meter) {
+                            RigMeterKind.POWER -> MeterBar(
+                                "PWR",
+                                (rig.powerPct / 100f).coerceIn(0f, 1f),
+                                "${(rig.powerPct * rig.maxPowerWatts) / 100}W",
+                                NrlOrange,
+                                Modifier.weight(1f),
+                            )
+                            RigMeterKind.SWR -> MeterBar(
+                                "SWR",
+                                ((rig.swr - 1.0) / 4.0).toFloat().coerceIn(0f, 1f),
+                                String.format(Locale.US, "%.1f", rig.swr),
+                                if (rig.swr >= 2.5) NrlRed else NrlBlue,
+                                Modifier.weight(1f),
+                            )
+                            RigMeterKind.ALC -> MeterBar(
+                                "ALC",
+                                (rig.alcPct / 100f).coerceIn(0f, 1f),
+                                "${rig.alcPct}%",
+                                NrlPurple,
+                                Modifier.weight(1f),
+                            )
+                            RigMeterKind.VD -> MeterBar(
+                                "VD",
+                                (rig.vdRaw / 241f).coerceIn(0f, 1f),
+                                String.format(Locale.US, "%.1fV", (rig.vdRaw / 241f) * 16f),
+                                NrlTeal,
+                                Modifier.weight(1f),
+                            )
+                            RigMeterKind.ID -> MeterBar(
+                                "ID",
+                                (rig.idRaw / 241f).coerceIn(0f, 1f),
+                                String.format(Locale.US, "%.1fA", (rig.idRaw / 241f) * 25f),
+                                NrlBlue,
+                                Modifier.weight(1f),
+                            )
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeterBar(
+    label: String,
+    progress: Float,
+    valueText: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, fontSize = 10.sp, color = NrlSecondary, fontWeight = FontWeight.SemiBold)
+            Text(valueText, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = color)
+        }
+        LinearProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            color = color,
+            trackColor = NrlElevated,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp)),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RigBandAndModeCard(
+    rig: RigState,
+    onSelectBand: (com.nrlptt.pttapp.rig.model.RigBandPreset) -> Unit,
+    onSelectMode: (String) -> Unit,
+    onSelectFilter: (Int) -> Unit,
+    onToggleData: () -> Unit,
+) {
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("波段", fontSize = 11.sp, color = NrlSecondary, fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(rig.bands, key = { it.label }) { band ->
+                    val inBand = abs(rig.frequencyHz - band.frequencyHz) < 500_000L
+                    FilterChip(
+                        selected = inBand,
+                        onClick = { onSelectBand(band) },
+                        label = { Text(band.label, fontSize = 12.sp) },
+                    )
+                }
+            }
+            Text("模式", fontSize = 11.sp, color = NrlSecondary, fontWeight = FontWeight.SemiBold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                rig.modes.forEach { mode ->
+                    FilterChip(
+                        selected = rig.mode.equals(mode, ignoreCase = true),
+                        onClick = { onSelectMode(mode) },
+                        label = { Text(mode, fontSize = 12.sp) },
+                    )
+                }
+                if (rig.capabilities.supportsDataMode) {
+                    FilterChip(
+                        selected = rig.dataMode,
+                        onClick = onToggleData,
+                        label = { Text("DATA", fontSize = 12.sp) },
+                    )
+                }
+                if (rig.capabilities.supportsFilterSelect) {
+                    listOf(1, 2, 3).forEach { fil ->
+                        FilterChip(
+                            selected = rig.filterIndex == fil,
+                            onClick = { onSelectFilter(fil) },
+                            label = { Text("FIL$fil", fontSize = 11.sp) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RigFunctionsCard(
+    rig: RigState,
+    onToggle: (RigToggleKind, Int) -> Unit,
+    onPower: (Boolean) -> Unit,
+) {
+    val caps = rig.capabilities
+    val toggles = caps.toggles.filter { it != RigToggleKind.DATA && it != RigToggleKind.SPLIT }
+    if (toggles.isEmpty() && !caps.supportsPowerControl) return
+
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("功能开关", fontSize = 11.sp, color = NrlSecondary, fontWeight = FontWeight.SemiBold)
+                if (caps.supportsPowerControl) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MiniChip("开机", active = rig.rigPowerOn == true, activeColor = NrlGreen) { onPower(true) }
+                        MiniChip("关机", active = rig.rigPowerOn == false, activeColor = NrlRed) { onPower(false) }
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                toggles.forEach { toggle ->
+                    when (toggle) {
+                        RigToggleKind.PREAMP -> {
+                            val opts = caps.preampOptions
+                            val current = opts.firstOrNull { it.code == rig.preampCode } ?: opts.firstOrNull()
+                            val next = nextOption(opts, rig.preampCode)
+                            FunctionChip(
+                                label = current?.label?.let { if (it == "OFF") "PRE: OFF" else it } ?: "PRE",
+                                active = rig.preampCode != 0,
+                                onClick = { next?.let { onToggle(RigToggleKind.PREAMP, it.code) } },
+                            )
+                        }
+                        RigToggleKind.ATT -> {
+                            val opts = caps.attOptions
+                            val current = opts.firstOrNull { it.code == rig.attCode } ?: opts.firstOrNull()
+                            val next = nextOption(opts, rig.attCode)
+                            FunctionChip(
+                                label = current?.label?.let { if (it == "OFF") "ATT: OFF" else "ATT $it" } ?: "ATT",
+                                active = rig.attCode != 0,
+                                onClick = { next?.let { onToggle(RigToggleKind.ATT, it.code) } },
+                            )
+                        }
+                        RigToggleKind.AGC -> {
+                            val opts = caps.agcOptions
+                            val current = opts.firstOrNull { it.code == rig.agcCode } ?: opts.firstOrNull()
+                            val next = nextOption(opts, rig.agcCode)
+                            FunctionChip(
+                                label = "AGC ${current?.label ?: ""}",
+                                active = true,
+                                activeColor = NrlTeal,
+                                onClick = { next?.let { onToggle(RigToggleKind.AGC, it.code) } },
+                            )
+                        }
+                        RigToggleKind.NB -> FunctionChip("NB", rig.nbOn) { onToggle(toggle, if (rig.nbOn) 0 else 1) }
+                        RigToggleKind.NR -> FunctionChip("NR", rig.nrOn) { onToggle(toggle, if (rig.nrOn) 0 else 1) }
+                        RigToggleKind.ANF -> FunctionChip("ANF", rig.anfOn) { onToggle(toggle, if (rig.anfOn) 0 else 1) }
+                        RigToggleKind.COMP -> FunctionChip("COMP", rig.compOn) { onToggle(toggle, if (rig.compOn) 0 else 1) }
+                        RigToggleKind.VOX -> FunctionChip("VOX", rig.voxOn) { onToggle(toggle, if (rig.voxOn) 0 else 1) }
+                        RigToggleKind.BK_IN -> FunctionChip("BK-IN", rig.bkInOn) { onToggle(toggle, if (rig.bkInOn) 0 else 1) }
+                        RigToggleKind.TUNER -> {
+                            FunctionChip(
+                                label = if (rig.tunerOn) "ATU ON" else "ATU OFF",
+                                active = rig.tunerOn,
+                                activeColor = NrlGreen,
+                                onClick = { onToggle(RigToggleKind.TUNER, if (rig.tunerOn) 0 else 1) },
+                            )
+                            FunctionChip(
+                                label = if (rig.tuningActive) "调谐中..." else "TUNE",
+                                active = rig.tuningActive,
+                                activeColor = NrlOrange,
+                                onClick = { onToggle(RigToggleKind.TUNER, 2) },
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigSlidersCard(
+    rig: RigState,
+    onSliderChange: (RigSliderKind, Int) -> Unit,
+) {
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("电平与增益", fontSize = 11.sp, color = NrlSecondary, fontWeight = FontWeight.SemiBold)
+            rig.capabilities.sliders.forEach { slider ->
+                val value = when (slider) {
+                    RigSliderKind.RF_POWER -> rig.rfPowerPct
+                    RigSliderKind.AF_GAIN -> rig.afGainPct
+                    RigSliderKind.RF_GAIN -> rig.rfGainPct
+                    RigSliderKind.SQL -> rig.sqlPct
+                    RigSliderKind.MIC_GAIN -> rig.micGainPct
+                    RigSliderKind.NR_LEVEL -> rig.nrLevelPct
+                }
+                val displayText = if (slider == RigSliderKind.RF_POWER) {
+                    "${value}% (${(value * rig.maxPowerWatts) / 100}W)"
+                } else {
+                    "${value}%"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(slider.label, fontSize = 12.sp, color = NrlText, modifier = Modifier.width(52.dp))
+                    Slider(
+                        value = value.toFloat(),
+                        onValueChange = { onSliderChange(slider, it.toInt()) },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        displayText,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = NrlSecondary,
+                        modifier = Modifier.width(72.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigSerialConsoleCard(
+    rig: RigState,
+    rawInput: String,
+    onRawInputChange: (String) -> Unit,
+    onSendRaw: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val formatter = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    NrlCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("串口调试终端", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NrlText)
+                    Text("TX ${rig.txBytesTotal} B · RX ${rig.rxBytesTotal} B", fontSize = 11.sp, color = NrlSecondary)
+                }
+                TextButton(onClick = onClear) { Text("清空", fontSize = 12.sp) }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 90.dp, max = 180.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF101318))
+                    .padding(8.dp),
+            ) {
+                if (rig.serialLogs.isEmpty()) {
+                    Text("暂无串口透传数据", color = Color(0xFF6B7280), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                } else {
+                    LazyColumn(reverseLayout = false, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(rig.serialLogs.takeLast(40)) { entry ->
+                            val color = when (entry.direction) {
+                                "TX" -> Color(0xFFFFC200)
+                                "RX" -> Color(0xFF4ADE80)
+                                else -> Color(0xFF93C5FD)
+                            }
+                            Text(
+                                "${formatter.format(Date(entry.timestampMs))} [${entry.direction}] ${entry.text}",
+                                color = color,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 14.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = rawInput,
+                    onValueChange = onRawInputChange,
+                    placeholder = {
+                        Text(
+                            if (rig.protocol == RigProtocolFamily.ICOM_CIV) "输入 HEX，如 03 或 FE FE 5E E0 03 FD" else "输入 CAT 命令，如 FA;",
+                            fontSize = 11.sp,
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = onSendRaw) {
+                    Icon(Icons.Rounded.Send, contentDescription = "发送", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigBottomPttBar(
+    state: AppUiState,
+    rig: RigState,
+    config: RigUserConfig,
+    pttLocked: Boolean,
+    onToggleLock: () -> Unit,
+    onPttDown: () -> Unit,
+    onPttUp: () -> Unit,
+) {
+    val tx = state.isTransmitting
+    val pttModeHint = when {
+        rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY -> "NRL 语音 + 网关软 PTT"
+        rig.capabilities.supportsSoftPtt && config.pttPolicy == RigPttPolicy.CIV_AND_NRL -> "NRL 语音 + CI-V 软 PTT (1C 00)"
+        else -> "NRL 语音（盒子硬件 PTT）"
+    }
+    Surface(
+        color = NrlCard,
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.width(126.dp)) {
+                Text(
+                    if (tx) "正在发射 (TX)" else if (state.activeSpeaker != null) "来话: ${state.activeSpeaker}" else "待机守候 (RX)",
+                    color = if (tx) NrlRed else if (state.activeSpeaker != null) NrlGreen else NrlText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    pttModeHint,
+                    color = NrlSecondary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (tx) NrlRed else NrlBlue)
+                    .pointerInput(pttLocked) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            onPttDown()
+                            waitForUpOrCancellation()
+                            onPttUp()
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text(
+                        if (pttLocked && tx) "锁定发射中" else if (tx) "松开发射" else "按住发射 PTT",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleLock,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (pttLocked) NrlRed.copy(alpha = 0.16f) else NrlElevated),
+            ) {
+                Icon(
+                    if (pttLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    contentDescription = "锁定发射",
+                    tint = if (pttLocked) NrlRed else NrlSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RigKeypadDialog(
+    range: LongRange,
+    initialHz: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    val keypad = remember(range) { YaesuFrequencyKeypad(range) }
+    var digits by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("输入频率（Hz）") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    digits.ifEmpty { initialHz.toString() },
+                    fontSize = 24.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = NrlBlue,
+                )
+                Text(
+                    "范围: ${range.first / 1000.0} kHz – ${range.last / 1_000_000.0} MHz",
+                    fontSize = 11.sp,
+                    color = NrlSecondary,
+                )
+                listOf(listOf('1', '2', '3'), listOf('4', '5', '6'), listOf('7', '8', '9')).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { d ->
+                            OutlinedButton(
+                                onClick = {
+                                    keypad.input(d)
+                                    digits = keypad.digits
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(d.toString()) }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { keypad.clear(); digits = "" }, modifier = Modifier.weight(1f)) { Text("清空") }
+                    OutlinedButton(onClick = { keypad.input('0'); digits = keypad.digits }, modifier = Modifier.weight(1f)) { Text("0") }
+                    OutlinedButton(onClick = { keypad.backspace(); digits = keypad.digits }, modifier = Modifier.weight(1f)) { Text("←") }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { keypad.confirm()?.let(onConfirm) },
+                enabled = keypad.confirm() != null,
+            ) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun RigFavoritesSheet(
+    state: AppUiState,
+    rig: RigState,
+    onAddCurrent: () -> Unit,
+    onSelect: (com.nrlptt.pttapp.yaesu.YaesuFavorite) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("常用频率收藏", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = NrlText)
+            Button(onClick = onAddCurrent) {
+                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(String.format(Locale.US, "收藏 %.3f", rig.frequencyHz / 1e6), fontSize = 12.sp)
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 360.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(state.yaesuFavorites, key = { it.id }) { fav ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NrlElevated)
+                        .clickable { onSelect(fav) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(fav.label.ifBlank { "未命名" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = NrlText)
+                        Text(
+                            String.format(Locale.US, "%.6f MHz · %s", fav.frequencyHz / 1e6, fav.mode),
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = NrlSecondary,
+                        )
+                    }
+                    IconButton(onClick = { onDelete(fav.id) }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "删除收藏", tint = NrlRed, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RigProfileAndConfigSheet(
+    config: RigUserConfig,
+    onSelectProfile: (String) -> Unit,
+    onSaveConfig: (RigUserConfig) -> Unit,
+) {
+    val activeProfile = RigCatalog.byId(config.selectedProfileId)
+    var brandFilter by remember { mutableStateOf<RigBrand?>(null) }
+    var civAddrText by remember(config.civAddress, config.selectedProfileId) { mutableStateOf(config.civAddressHex) }
+    var ctrlAddrText by remember(config.controllerAddress) { mutableStateOf(config.controllerAddressHex) }
+    var baudRate by remember(config.baudRate, config.selectedProfileId) { mutableStateOf(config.baudRate) }
+    var pttPolicy by remember(config.pttPolicy, config.selectedProfileId) { mutableStateOf(config.pttPolicy) }
+    var pollMs by remember(config.pollIntervalMs) { mutableStateOf(config.pollIntervalMs) }
+    var filterEcho by remember(config.filterEcho) { mutableStateOf(config.filterEcho) }
+
+    val filtered = RigCatalog.allProfiles.filter { brandFilter == null || it.brand == brandFilter }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("选择电台机型与参数", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = NrlText)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = brandFilter == null, onClick = { brandFilter = null }, label = { Text("全部") })
+            FilterChip(selected = brandFilter == RigBrand.ICOM, onClick = { brandFilter = RigBrand.ICOM }, label = { Text("Icom (CI-V)") })
+            FilterChip(selected = brandFilter == RigBrand.YAESU, onClick = { brandFilter = RigBrand.YAESU }, label = { Text("Yaesu (网关)") })
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            filtered.forEach { profile ->
+                val selected = profile.id == config.selectedProfileId
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) NrlBlue.copy(alpha = 0.12f) else NrlElevated,
+                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, NrlBlue) else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectProfile(profile.id) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${profile.brand.displayName} ${profile.modelName}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) NrlBlue else NrlText,
+                            )
+                            Text(profile.subtitle, fontSize = 11.sp, color = NrlSecondary)
+                        }
+                        if (profile.protocol == RigProtocolFamily.ICOM_CIV) {
+                            Text(
+                                "0x${profile.defaultCivAddress.toString(16).uppercase().padStart(2, '0')}",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = NrlSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activeProfile.protocol == RigProtocolFamily.ICOM_CIV) {
+            HorizontalDivider(color = NrlDivider)
+            Text("CI-V 串口参数（${activeProfile.modelName}）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NrlText)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = civAddrText,
+                    onValueChange = { civAddrText = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(2).uppercase() },
+                    label = { Text("电台地址 HEX") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = ctrlAddrText,
+                    onValueChange = { ctrlAddrText = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(2).uppercase() },
+                    label = { Text("控制器地址 HEX") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text("波特率", fontSize = 12.sp, color = NrlSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(4800, 9600, 19200).forEach { rate ->
+                    FilterChip(selected = baudRate == rate, onClick = { baudRate = rate }, label = { Text("$rate") })
+                }
+            }
+            Text("PTT 发射策略", fontSize = 12.sp, color = NrlSecondary)
+            if (activeProfile.capabilities.supportsSoftPtt) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RigPttPolicy.entries.forEach { policy ->
+                        FilterChip(
+                            selected = pttPolicy == policy,
+                            onClick = { pttPolicy = policy },
+                            label = { Text(policy.label, fontSize = 11.sp) },
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    "${activeProfile.modelName} 硬件无 CI-V 软 PTT 指令 (1C 00)，自动使用 NRL 盒子硬件 PTT。",
+                    fontSize = 11.sp,
+                    color = NrlOrange,
+                )
+            }
+            Text("状态轮询间隔", fontSize = 12.sp, color = NrlSecondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(500L to "500ms", 1000L to "1s", 2000L to "2s", 0L to "关闭").forEach { (ms, label) ->
+                    FilterChip(selected = pollMs == ms, onClick = { pollMs = ms }, label = { Text(label) })
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("过滤单线 CI-V 回显", fontSize = 13.sp, color = NrlText)
+                Switch(checked = filterEcho, onCheckedChange = { filterEcho = it })
+            }
+            Button(
+                onClick = {
+                    val civ = civAddrText.toIntOrNull(16)?.coerceIn(0x01, 0xEF) ?: activeProfile.defaultCivAddress
+                    val ctrl = ctrlAddrText.toIntOrNull(16)?.coerceIn(0x01, 0xEF) ?: 0xE0
+                    onSaveConfig(
+                        config.copy(
+                            civAddress = civ,
+                            controllerAddress = ctrl,
+                            baudRate = baudRate,
+                            pttPolicy = if (activeProfile.capabilities.supportsSoftPtt) pttPolicy else RigPttPolicy.HARDWARE_ONLY,
+                            pollIntervalMs = pollMs,
+                            filterEcho = filterEcho,
+                        ),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("保存并重新连接 CI-V") }
+        } else {
+            Button(
+                onClick = { onSaveConfig(config) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("使用 ${activeProfile.modelName}") }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun FunctionChip(
+    label: String,
+    active: Boolean,
+    activeColor: Color = NrlBlue,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (active) activeColor.copy(alpha = 0.16f) else NrlElevated,
+        border = if (active) androidx.compose.foundation.BorderStroke(1.dp, activeColor.copy(alpha = 0.6f)) else null,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            color = if (active) activeColor else NrlText,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun MiniChip(
+    label: String,
+    active: Boolean = false,
+    activeColor: Color = NrlBlue,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(7.dp),
+        color = if (active) activeColor.copy(alpha = 0.18f) else NrlElevated,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (active) activeColor else NrlText,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+private fun nextOption(options: List<RigOption>, currentCode: Int): RigOption? {
+    if (options.isEmpty()) return null
+    val idx = options.indexOfFirst { it.code == currentCode }
+    return options[(idx + 1) % options.size]
+}

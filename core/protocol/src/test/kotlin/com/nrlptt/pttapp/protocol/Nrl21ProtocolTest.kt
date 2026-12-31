@@ -93,4 +93,23 @@ class Nrl21ProtocolTest {
         assertTrue(packet.copyOfRange(50, 208).all { it == 0x55.toByte() })
         assertEquals(208, Nrl21Protocol.voice(ByteArray(500), 1, "N0CALL", 1).size)
     }
+
+    @Test fun comPacketUsesType12TotalLengthAndRawPayload() {
+        val civ = byteArrayOf(0xFE.toByte(), 0xFE.toByte(), 0x5E, 0xE0.toByte(), 0x03, 0xFD.toByte())
+        val packet = Nrl21Protocol.com(civ, 0x0102, "BG4QG", 115)
+
+        assertEquals(48 + civ.size, packet.size)
+        val declaredLen = ((packet[4].toInt() and 0xff) shl 8) or (packet[5].toInt() and 0xff)
+        assertEquals(48 + civ.size, declaredLen)
+        assertEquals(12, packet[20].toInt() and 0xff)
+
+        val decoded = Nrl21Protocol.parse(packet)
+        assertNotNull(decoded)
+        assertEquals(NrlPacketType.COM, decoded?.type)
+        assertEquals(0x0102, decoded?.sequence)
+        assertEquals("BG4QG", decoded?.callsign)
+        assertEquals(115, decoded?.ssid)
+        assertArrayEquals(civ, decoded?.payload)
+        assertEquals(0, Nrl21Protocol.stats.invalidLength)
+    }
 }
