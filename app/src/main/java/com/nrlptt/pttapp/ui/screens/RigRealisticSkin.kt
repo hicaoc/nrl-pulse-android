@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -128,6 +129,13 @@ private data class VfoStepPreset(
     val multiplier: Int,
 )
 
+private const val VFO_THROTTLE_MS = 200L
+
+private class DialThrottleState(
+    var lastSentHz: Long = 0L,
+    var lastSentAtMs: Long = 0L,
+)
+
 private val vfoStepPresets = listOf(
     VfoStepPreset("10Hz", "Hz", 10),
     VfoStepPreset("100Hz", "Hz", 100),
@@ -161,8 +169,11 @@ internal fun RealisticRigPanelScreen(
     var stepIndex by remember { mutableIntStateOf(2) } // default 1kHz
     var dialLocked by remember { mutableStateOf(false) }
     var tuningSegment by remember { mutableStateOf("kHz") }
+    var dialPreviewHz by remember { mutableStateOf<Long?>(null) }
+    val dialThrottle = remember { DialThrottleState() }
     val currentStep = vfoStepPresets[stepIndex.coerceIn(0, vfoStepPresets.lastIndex)]
     val isTx = if (config.demoMode) rig.isTransmitting else (state.isTransmitting || rig.isTransmitting)
+    val displayedFrequencyHz = dialPreviewHz ?: rig.frequencyHz
 
     Column(
         modifier = Modifier
@@ -228,6 +239,7 @@ internal fun RealisticRigPanelScreen(
                 CornerScrews()
                 RealisticLcdPanel(
                     rig = rig,
+                    displayedFrequencyHz = displayedFrequencyHz,
                     isTx = isTx,
                     tuningSegment = tuningSegment,
                     onSelectSegment = { seg ->
@@ -261,11 +273,39 @@ internal fun RealisticRigPanelScreen(
                     tuningSegment = vfoStepPresets[idx].segment
                 },
                 onToggleDialLock = { dialLocked = !dialLocked },
-                onStepDelta = { detents ->
+                onFineStep = { detents ->
                     if (!dialLocked && detents != 0) {
                         val totalSteps = detents * currentStep.multiplier
                         onAction(AppAction.RigCommand("tune", currentStep.segment, totalSteps.toString()))
                     }
+                },
+                onWheelStart = {
+                    val base = dialPreviewHz ?: rig.frequencyHz
+                    dialPreviewHz = base
+                    dialThrottle.lastSentHz = base
+                    dialThrottle.lastSentAtMs = android.os.SystemClock.uptimeMillis()
+                },
+                onWheelDelta = { detents ->
+                    if (!dialLocked && detents != 0) {
+                        val base = dialPreviewHz ?: rig.frequencyHz
+                        val nextHz = YaesuTuner.tune(base, currentStep.segment, detents * currentStep.multiplier, rig.frequencyRange)
+                        dialPreviewHz = nextHz
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (now - dialThrottle.lastSentAtMs >= VFO_THROTTLE_MS && nextHz != dialThrottle.lastSentHz) {
+                            onAction(AppAction.RigCommand("frequency", nextHz.toString()))
+                            dialThrottle.lastSentHz = nextHz
+                            dialThrottle.lastSentAtMs = now
+                        }
+                    }
+                },
+                onWheelEnd = {
+                    val finalHz = dialPreviewHz
+                    if (finalHz != null && finalHz != dialThrottle.lastSentHz) {
+                        onAction(AppAction.RigCommand("frequency", finalHz.toString()))
+                        dialThrottle.lastSentHz = finalHz
+                        dialThrottle.lastSentAtMs = android.os.SystemClock.uptimeMillis()
+                    }
+                    dialPreviewHz = null
                 },
             )
 
@@ -508,6 +548,7 @@ private fun FaceplateIconBtn(
 @Composable
 private fun RealisticLcdPanel(
     rig: RigState,
+    displayedFrequencyHz: Long,
     isTx: Boolean,
     tuningSegment: String,
     onSelectSegment: (String) -> Unit,
@@ -611,7 +652,7 @@ private fun RealisticLcdPanel(
 
         // Main 5x7 dot-matrix instrument frequency readout
         DotMatrixFrequencyReadout(
-            frequencyHz = rig.frequencyHz,
+            frequencyHz = displayedFrequencyHz,
             mainColor = mainColor,
             tuningSegment = tuningSegment,
             onSelectSegment = onSelectSegment,
@@ -1095,10 +1136,16 @@ private fun VfoDialDeck(
     onCycleStep: () -> Unit,
     onSelectStep: (Int) -> Unit,
     onToggleDialLock: () -> Unit,
-    onStepDelta: (Int) -> Unit,
+    onFineStep: (Int) -> Unit,
+    onWheelStart: () -> Unit,
+    onWheelDelta: (Int) -> Unit,
+    onWheelEnd: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     var dialAngleDeg by remember { mutableFloatStateOf(0f) }
+    val latestOnWheelStart by rememberUpdatedState(onWheelStart)
+    val latestOnWheelDelta by rememberUpdatedState(onWheelDelta)
+    val latestOnWheelEnd by rememberUpdatedState(onWheelEnd)
 
     Column(
         modifier = Modifier
@@ -1160,7 +1207,7 @@ private fun VfoDialDeck(
                     ledColor = PanelPalette.amber,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onStepDelta(-1)
+                        onFineStep(-1)
                     },
                 )
             }
@@ -1169,36 +1216,41 @@ private fun VfoDialDeck(
             Box(
                 modifier = Modifier
                     .size(152.dp)
-                    .pointerInput(dialLocked, currentStep) {
+                    .pointerInput(dialLocked) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             if (dialLocked) {
                                 waitForUpOrCancellation()
                                 return@awaitEachGesture
                             }
+                            latestOnWheelStart()
                             val center = Offset(size.width / 2f, size.height / 2f)
                             var prevAngle = atan2(down.position.y - center.y, down.position.x - center.x)
                             var accumDeg = 0f
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                change.consume()
-                                val angle = atan2(change.position.y - center.y, change.position.x - center.x)
-                                var delta = angle - prevAngle
-                                if (delta > PI) delta -= (2.0 * PI).toFloat()
-                                if (delta < -PI) delta += (2.0 * PI).toFloat()
-                                val deltaDeg = (delta * 180.0 / PI).toFloat()
-                                prevAngle = angle
-                                dialAngleDeg += deltaDeg
-                                accumDeg += deltaDeg
-                                val detent = 15f
-                                if (abs(accumDeg) >= detent) {
-                                    val steps = (accumDeg / detent).toInt()
-                                    accumDeg -= steps * detent
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onStepDelta(steps)
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    change.consume()
+                                    val angle = atan2(change.position.y - center.y, change.position.x - center.x)
+                                    var delta = angle - prevAngle
+                                    if (delta > PI) delta -= (2.0 * PI).toFloat()
+                                    if (delta < -PI) delta += (2.0 * PI).toFloat()
+                                    val deltaDeg = (delta * 180.0 / PI).toFloat()
+                                    prevAngle = angle
+                                    dialAngleDeg += deltaDeg
+                                    accumDeg += deltaDeg
+                                    val detent = 15f
+                                    if (abs(accumDeg) >= detent) {
+                                        val steps = (accumDeg / detent).toInt()
+                                        accumDeg -= steps * detent
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        latestOnWheelDelta(steps)
+                                    }
                                 }
+                            } finally {
+                                latestOnWheelEnd()
                             }
                         }
                     },
@@ -1334,7 +1386,7 @@ private fun VfoDialDeck(
                     ledColor = PanelPalette.amber,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onStepDelta(1)
+                        onFineStep(1)
                     },
                 )
             }

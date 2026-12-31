@@ -234,8 +234,8 @@ fun RigControlScreen(
                         rig = rig,
                         tuningSegment = tuningSegment,
                         onSelectSegment = { tuningSegment = it },
-                        onTune = { seg, steps ->
-                            onAction(AppAction.RigCommand("tune", seg, steps.toString()))
+                        onSetFrequency = { hz ->
+                            onAction(AppAction.RigCommand("frequency", hz.toString()))
                         },
                     )
 
@@ -591,7 +591,7 @@ private fun RigFrequencyCard(
     rig: RigState,
     tuningSegment: String,
     onSelectSegment: (String) -> Unit,
-    onTune: (String, Int) -> Unit,
+    onSetFrequency: (Long) -> Unit,
 ) {
     val meters = rig.capabilities.meters
     val sProgress = if (rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
@@ -600,6 +600,9 @@ private fun RigFrequencyCard(
         (rig.sMeterRaw / 241f).coerceIn(0f, 1f)
     }
     val txMeters = meters.filter { it != RigMeterKind.S_METER && it != RigMeterKind.COMP }.take(3)
+    var dragPreviewHz by remember { mutableStateOf<Long?>(null) }
+    val latestOnSetFrequency = androidx.compose.runtime.rememberUpdatedState(onSetFrequency)
+    val displayedFrequencyHz = dragPreviewHz ?: rig.frequencyHz
     NrlCard(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -661,22 +664,49 @@ private fun RigFrequencyCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF101318))
-                    .pointerInput(rig.frequencyHz, tuningSegment) {
+                    .pointerInput(rig.frequencyRange, tuningSegment) {
                         var accumulated = 0f
-                        var lastSent = 0L
+                        var lastSentAt = 0L
+                        var lastSentHz = rig.frequencyHz
+                        val flushFinal = {
+                            val finalHz = dragPreviewHz
+                            if (finalHz != null && finalHz != lastSentHz) {
+                                latestOnSetFrequency.value(finalHz)
+                                lastSentHz = finalHz
+                            }
+                            dragPreviewHz = null
+                        }
                         detectHorizontalDragGestures(
-                            onDragStart = { accumulated = 0f },
-                            onDragEnd = { accumulated = 0f },
+                            onDragStart = {
+                                accumulated = 0f
+                                lastSentHz = rig.frequencyHz
+                                lastSentAt = android.os.SystemClock.uptimeMillis()
+                                dragPreviewHz = rig.frequencyHz
+                            },
+                            onDragEnd = {
+                                accumulated = 0f
+                                flushFinal()
+                            },
+                            onDragCancel = {
+                                accumulated = 0f
+                                flushFinal()
+                            },
                         ) { change, dragAmount ->
                             change.consume()
                             accumulated += dragAmount / 20f
-                            val now = android.os.SystemClock.uptimeMillis()
-                            if (abs(accumulated) >= 1f && now - lastSent >= 50L) {
+                            if (abs(accumulated) >= 1f) {
                                 val steps = accumulated.toInt()
                                 val accel = YaesuTuner.acceleration(accumulated * 20f)
-                                onTune(tuningSegment, steps * accel)
+                                val base = dragPreviewHz ?: rig.frequencyHz
+                                val nextHz = YaesuTuner.tune(base, tuningSegment, steps * accel, rig.frequencyRange)
+                                dragPreviewHz = nextHz
                                 accumulated -= steps
-                                lastSent = now
+                                val now = android.os.SystemClock.uptimeMillis()
+                                if (now - lastSentAt >= 200L && nextHz != lastSentHz) {
+                                    latestOnSetFrequency.value(nextHz)
+                                    lastSentHz = nextHz
+                                    lastSentAt = now
+                                }
                             }
                         }
                     }
@@ -684,7 +714,7 @@ private fun RigFrequencyCard(
                 contentAlignment = Alignment.Center,
             ) {
                 DotMatrixFrequencyReadout(
-                    frequencyHz = rig.frequencyHz,
+                    frequencyHz = displayedFrequencyHz,
                     mainColor = Color(0xFFFFC200),
                     tuningSegment = tuningSegment,
                     onSelectSegment = onSelectSegment,

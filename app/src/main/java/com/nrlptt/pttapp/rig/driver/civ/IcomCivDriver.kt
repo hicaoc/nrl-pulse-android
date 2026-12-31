@@ -62,6 +62,9 @@ class IcomCivDriver(
     @Volatile private var attached = false
     @Volatile private var pendingWait: PendingWait? = null
     @Volatile private var voiceTxActive = false
+    @Volatile private var latestDesiredFreqHz: Long? = null
+    @Volatile private var pendingFreqQueued = false
+    @Volatile private var lastUserFreqSetAtMs = 0L
     private var workerJob: Job? = null
     private var pollJob: Job? = null
 
@@ -169,12 +172,24 @@ class IcomCivDriver(
     override fun setFrequency(hz: Long) {
         val clamped = hz.coerceIn(profile.frequencyRange)
         mutableState.value = mutableState.value.copy(frequencyHz = clamped)
-        enqueue(
-            cmd = 0x05,
-            data = CivCodec.encodeFrequencyBcd(clamped, bytes = 5),
-            retries = 1,
-            label = "设频率 $clamped",
-        )
+        val shouldEnqueue = synchronized(lock) {
+            latestDesiredFreqHz = clamped
+            lastUserFreqSetAtMs = nowMs()
+            if (!pendingFreqQueued) {
+                pendingFreqQueued = true
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldEnqueue) {
+            enqueue(
+                cmd = 0x05,
+                data = CivCodec.encodeFrequencyBcd(clamped, bytes = 5),
+                retries = 1,
+                label = "设频率 $clamped",
+            )
+        }
     }
 
     override fun setMode(mode: String, filterIndex: Int?) {
@@ -434,7 +449,26 @@ class IcomCivDriver(
         workerJob = scope.launch {
             for (item in commandQueue) {
                 if (!isActive || !attached) break
-                executeCommand(item)
+                val effective = if (item.cmd == 0x05) {
+                    val targetHz = synchronized(lock) {
+                        val hz = latestDesiredFreqHz
+                        pendingFreqQueued = false
+                        hz
+                    }
+                    if (targetHz != null) {
+                        item.copy(
+                            bytes = CivCodec.encodeFrequencyBcd(targetHz, bytes = 5).let {
+                                CivCodec.encodeFrame(rigAddr, ctrlAddr, 0x05, it)
+                            },
+                            label = "设频率 $targetHz",
+                        )
+                    } else {
+                        item
+                    }
+                } else {
+                    item
+                }
+                executeCommand(effective)
                 if (pacingMs > 0L) delay(pacingMs)
             }
         }
@@ -556,7 +590,13 @@ class IcomCivDriver(
         when (frame.cmd) {
             0x00, 0x03 -> {
                 CivCodec.decodeFrequencyBcd(frame.data)?.let { hz ->
-                    mutableState.value = mutableState.value.copy(frequencyHz = hz)
+                    val desired = latestDesiredFreqHz
+                    val ignoreStale = desired != null &&
+                        hz != desired &&
+                        (nowMs() - lastUserFreqSetAtMs) < 450L
+                    if (!ignoreStale) {
+                        mutableState.value = mutableState.value.copy(frequencyHz = hz)
+                    }
                 }
             }
             0x01, 0x04 -> {

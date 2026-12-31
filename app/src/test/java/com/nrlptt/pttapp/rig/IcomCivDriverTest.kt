@@ -152,6 +152,60 @@ class IcomCivDriverTest {
         driver.close()
     }
 
+    @Test
+    fun rapidSetFrequencyCoalescesToLatestAndIgnoresStaleFreqEcho() {
+        val sent = mutableListOf<ByteArray>()
+        val config = RigUserConfig(
+            selectedProfileId = RigCatalog.ic7300.id,
+            civAddress = 0x94,
+            baudRate = 19200,
+            pollIntervalMs = 0L,
+        )
+        val driver = IcomCivDriver(
+            profile = RigCatalog.ic7300,
+            config = config,
+            sendBytes = { bytes ->
+                synchronized(sent) { sent += bytes }
+                true
+            },
+            pacingMs = 20L,
+            responseTimeoutMs = 40L,
+        )
+        driver.attach()
+        waitUntil { synchronized(sent) { sent.isNotEmpty() } }
+        synchronized(sent) { sent.clear() }
+
+        // Fire 20 rapid frequency changes
+        for (i in 1..20) {
+            driver.setFrequency(14_200_000L + i * 1_000L)
+        }
+        val expectedFinalHz = 14_220_000L
+        assertEquals(expectedFinalHz, driver.state.value.frequencyHz)
+
+        // Stale 0x00 frame right after user tuning must not overwrite displayed frequency
+        driver.onIncomingBytes(
+            CivCodec.encodeFrame(0xE0, 0x94, 0x00, CivCodec.encodeFrequencyBcd(14_205_000L)),
+        )
+        assertEquals(expectedFinalHz, driver.state.value.frequencyHz)
+
+        waitUntil(timeoutMs = 2000L) {
+            synchronized(sent) {
+                sent.any { frame ->
+                    frame.containsCmd(0x05) &&
+                        CivCodec.decodeFrequencyBcd(frame.copyOfRange(5, 10)) == expectedFinalHz
+                }
+            }
+        }
+        val freqFrames = synchronized(sent) { sent.filter { it.containsCmd(0x05) } }
+        assertTrue("Expected coalesced 0x05 frames (< 5), got ${freqFrames.size}", freqFrames.size < 5)
+        assertEquals(
+            expectedFinalHz,
+            CivCodec.decodeFrequencyBcd(freqFrames.last().copyOfRange(5, 10)),
+        )
+
+        driver.close()
+    }
+
     private fun ByteArray.containsCmd(cmd: Int, vararg data: Int): Boolean {
         val start = indexOfFirst { it != CivCodec.PREAMBLE }
         if (start < 0 || start + 2 >= size) return false
