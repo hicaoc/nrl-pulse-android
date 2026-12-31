@@ -246,23 +246,26 @@ fun SettingsScreen(
                 }
             }
             HorizontalDivider(Modifier.padding(start = 56.dp), color = com.nrlptt.pttapp.ui.theme.NrlDivider)
-            SettingsRow(Icons.Rounded.Language, NrlPurple, stringResource(R.string.s_9f6fee1aba17a565), when (state.appLanguage) {
-                "chinese" -> stringResource(R.string.s_7f1f4d0f988c9d0d)
-                "english" -> java.util.Locale.ENGLISH.displayLanguage
-                else -> stringResource(R.string.s_217cfe7db1e3d10a)
-            }, selected = selectedRoute == "language") { onOpen("language") }
+            SettingsRow(
+                Icons.Rounded.Language,
+                NrlPurple,
+                stringResource(R.string.s_9f6fee1aba17a565),
+                com.nrlptt.pttapp.LocaleController.nativeDisplayName(state.appLanguage)
+                    ?: stringResource(R.string.s_217cfe7db1e3d10a),
+                selected = selectedRoute == "language",
+            ) { onOpen("language") }
             SettingsRow(Icons.Rounded.Security, NrlPurple, stringResource(R.string.s_5e005e16af379ce9), selected = selectedRoute == "permissions") { onOpen("permissions") }
             SettingsRow(Icons.Rounded.Help, NrlGreen, stringResource(R.string.s_a57cfcb8428da408), selected = selectedRoute == "help") { onOpen("help") }
             SettingsRow(
                 icon = Icons.Rounded.SystemUpdate,
                 color = if (state.appUpdate.hasUpdate) NrlOrange else NrlBlue,
-                title = "检查更新",
+                title = stringResource(R.string.settings_check_update),
                 subtitle = when {
-                    state.appUpdate.isChecking -> "正在检查 GitHub 新版本…"
-                    state.appUpdate.isDownloading -> "正在下载 v${state.appUpdate.availableRelease?.versionName.orEmpty()}…"
-                    state.appUpdate.availableRelease != null -> "发现新版本 v${state.appUpdate.availableRelease.versionName}（点击更新）"
+                    state.appUpdate.isChecking -> stringResource(R.string.settings_checking_update)
+                    state.appUpdate.isDownloading -> stringResource(R.string.settings_downloading_update, state.appUpdate.availableRelease?.versionName.orEmpty())
+                    state.appUpdate.availableRelease != null -> stringResource(R.string.settings_new_version_found, state.appUpdate.availableRelease.versionName)
                     !state.appUpdate.statusMessage.isNullOrBlank() -> state.appUpdate.statusMessage
-                    else -> "当前版本 v$appVersionName · GitHub Releases"
+                    else -> stringResource(R.string.settings_current_version_footer, appVersionName)
                 },
                 trailing = {
                     when {
@@ -1929,8 +1932,8 @@ private fun AboutSectionCard(icon: ImageVector, title: String, color: Color, con
 
 @Composable
 internal fun PrivacyPolicyScreen() {
-    val isEnglish = LocalConfiguration.current.locales.get(0)?.language?.equals("en", ignoreCase = true) == true
-    if (isEnglish) {
+    val useChinese = LocalConfiguration.current.locales.get(0)?.language?.equals("zh", ignoreCase = true) == true
+    if (!useChinese) {
         LegalDocumentScreen(
             title = "Privacy Policy",
             updatedLabel = "Last updated: December 18, 2026",
@@ -1969,8 +1972,8 @@ internal fun PrivacyPolicyScreen() {
 
 @Composable
 internal fun EulaScreen() {
-    val isEnglish = LocalConfiguration.current.locales.get(0)?.language?.equals("en", ignoreCase = true) == true
-    if (isEnglish) {
+    val useChinese = LocalConfiguration.current.locales.get(0)?.language?.equals("zh", ignoreCase = true) == true
+    if (!useChinese) {
         LegalDocumentScreen(
             title = "Terms of Service",
             updatedLabel = "Last updated: December 18, 2026",

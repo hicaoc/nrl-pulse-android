@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="auto_talk">Говорить</string>
+    <string name="auto_end">Завершить</string>
+    <string name="auto_rooms">Комнаты</string>
+    <string name="auto_recent_rooms">Недавние комнаты</string>
+    <string name="auto_all_rooms">Все комнаты</string>
+    <string name="auto_all">Все</string>
+    <string name="auto_recent">Недавние</string>
+    <string name="auto_next">Далее</string>
+    <string name="auto_online_speaker">%1$d в сети · %2$s</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_open">열기</string>
+    <string name="widget_talk">PTT</string>
+    <string name="widget_stop">중지</string>
+    <string name="widget_status_tx">TX</string>
+    <string name="widget_status_rx">RX</string>
+    <string name="widget_status_online">ON</string>
+    <string name="widget_status_connecting">...</string>
+    <string name="widget_status_offline">OFF</string>
+    <string name="widget_tx_title">송신 중</string>
+    <string name="widget_footer_rx">수신 중</string>
+    <string name="widget_footer_tx">TX</string>
+    <string name="widget_footer_connected">대기 중</string>
+    <string name="widget_footer_connecting">연결 중</string>
+    <string name="widget_footer_disconnected">연결 안 됨</string>
+    <string name="widget_footer_error">연결 오류</string>
+</resources>

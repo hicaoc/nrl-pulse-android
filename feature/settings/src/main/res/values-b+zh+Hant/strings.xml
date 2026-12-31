@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NRL 互聯</string>
+    <string name="s_0737939907dc3437">全部 100%%</string>
+    <string name="s_2cd0f3be8738a86c">取消</string>
+    <string name="s_191e5a44704c3464">聽筒</string>
+    <string name="s_9decbf71e41ef0f5">揚聲器</string>
+    <string name="s_7eb336e42cb5076b">自動</string>
+    <string name="s_9f6fee1aba17a565">語言</string>
+    <string name="s_217cfe7db1e3d10a">跟隨系統</string>
+    <string name="s_b8784c8dd5636ff2">重試</string>
+    <string name="s_df53bb702b615c68">返回</string>
+    <string name="s_dc8edc3dabc4306d">離線語音轉錄</string>
+    <string name="s_dcf65d2ffa0be5f1">即時接收字幕</string>
+    <string name="s_792c91dc6d9eaab7">直接辨識接收的語音，不佔用麥克風</string>
+    <string name="s_88fec966ad8cd4ee">辨識語言</string>
+    <string name="s_7f1f4d0f988c9d0d">簡體中文</string>
+    <string name="s_fe90493ecda8f6f4">中文模型</string>
+    <string name="s_48e89bf2b68f9811">英文模型</string>
+    <string name="s_8f9d049dd84228dd">已安裝</string>
+    <string name="s_e145619dafba34e0">刪除模型</string>
+    <string name="s_7e37d3fa81209200">下載模型</string>
+    <string name="s_7dfb427ea5ffd229">音訊設定</string>
+    <string name="s_191930a7367c43f3">系統音量</string>
+    <string name="microphone_volume">麥克風音量</string>
+    <string name="microphone_volume_hint">可調整範圍 0%–200%，100% 為預設麥克風增益；設定會自動儲存。</string>
+    <string name="s_20bf402e4f5473cf">輸出路由</string>
+    <string name="s_2f3e745103d1f655">藍牙 HFP</string>
+    <string name="s_b0ca5f9591312c27">藍牙 A2DP</string>
+    <string name="s_14dfd9f9e3391d51">藍牙音訊模式</string>
+    <string name="s_4fc33334f6b82402">電話 HFP</string>
+    <string name="s_c11cb435a0b3c24e">一般 A2DP</string>
+    <string name="s_56538f9fbd987705">背景保持音訊工作階段</string>
+    <string name="s_55a89f84e8408c21">播放混音</string>
+    <string name="s_8cec32705d612378">錄音回放</string>
+    <string name="s_277baf810536dbd7">可用裝置</string>
+    <string name="s_a4584ae50373af8a">Vosk %1$s · 約 %2$d MB</string>
+    <string name="s_d5c5906ec34f16e0">下載中 %1$d%%</string>
+    <string name="s_e4f79903767acc4c">藍牙協定：%1$s</string>
+</resources>

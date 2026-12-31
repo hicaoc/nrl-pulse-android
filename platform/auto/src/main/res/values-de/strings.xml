@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="auto_talk">Sprechen</string>
+    <string name="auto_end">Beenden</string>
+    <string name="auto_rooms">Räume</string>
+    <string name="auto_recent_rooms">Letzte Räume</string>
+    <string name="auto_all_rooms">Alle Räume</string>
+    <string name="auto_all">Alle</string>
+    <string name="auto_recent">Zuletzt</string>
+    <string name="auto_next">Weiter</string>
+    <string name="auto_online_speaker">%1$d online %2$s</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_open">開啟</string>
+    <string name="widget_talk">PTT</string>
+    <string name="widget_stop">結束</string>
+    <string name="widget_status_tx">TX</string>
+    <string name="widget_status_rx">RX</string>
+    <string name="widget_status_online">ON</string>
+    <string name="widget_status_connecting">...</string>
+    <string name="widget_status_offline">OFF</string>
+    <string name="widget_tx_title">正在發射</string>
+    <string name="widget_footer_rx">來話</string>
+    <string name="widget_footer_tx">TX</string>
+    <string name="widget_footer_connected">待機</string>
+    <string name="widget_footer_connecting">連線中</string>
+    <string name="widget_footer_disconnected">未連線</string>
+    <string name="widget_footer_error">連線異常</string>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NRL</string>
+    <string name="s_0737939907dc3437">Все 100%%</string>
+    <string name="s_2cd0f3be8738a86c">Отмена</string>
+    <string name="s_191e5a44704c3464">Разговорный динамик</string>
+    <string name="s_9decbf71e41ef0f5">Динамик</string>
+    <string name="s_7eb336e42cb5076b">Авто</string>
+    <string name="s_9f6fee1aba17a565">Язык</string>
+    <string name="s_217cfe7db1e3d10a">Как в системе</string>
+    <string name="s_b8784c8dd5636ff2">Повторить</string>
+    <string name="s_df53bb702b615c68">Назад</string>
+    <string name="s_dc8edc3dabc4306d">Офлайн-расшифровка речи</string>
+    <string name="s_dcf65d2ffa0be5f1">Субтитры при приёме</string>
+    <string name="s_792c91dc6d9eaab7">Распознаёт принимаемый PCM-поток напрямую без микрофона</string>
+    <string name="s_88fec966ad8cd4ee">Язык распознавания</string>
+    <string name="s_7f1f4d0f988c9d0d">Упрощённый китайский</string>
+    <string name="s_fe90493ecda8f6f4">Китайская модель</string>
+    <string name="s_48e89bf2b68f9811">Английская модель</string>
+    <string name="s_8f9d049dd84228dd">Установлено</string>
+    <string name="s_e145619dafba34e0">Удалить модель</string>
+    <string name="s_7e37d3fa81209200">Скачать модель</string>
+    <string name="s_7dfb427ea5ffd229">Настройки аудио</string>
+    <string name="s_191930a7367c43f3">Системная громкость</string>
+    <string name="microphone_volume">Громкость микрофона</string>
+    <string name="microphone_volume_hint">Регулировка 0%–200% (100% — стандартное усиление микрофона); сохраняется автоматически.</string>
+    <string name="s_20bf402e4f5473cf">Маршрут вывода</string>
+    <string name="s_2f3e745103d1f655">Bluetooth HFP</string>
+    <string name="s_b0ca5f9591312c27">Bluetooth A2DP</string>
+    <string name="s_14dfd9f9e3391d51">Аудиорежим Bluetooth</string>
+    <string name="s_4fc33334f6b82402">Телефонный HFP</string>
+    <string name="s_c11cb435a0b3c24e">Обычный A2DP</string>
+    <string name="s_56538f9fbd987705">Поддерживать аудиосессию в фоне</string>
+    <string name="s_55a89f84e8408c21">Микширование воспроизведения</string>
+    <string name="s_8cec32705d612378">Воспроизведение записи</string>
+    <string name="s_277baf810536dbd7">Доступные устройства</string>
+    <string name="s_a4584ae50373af8a">Vosk %1$s · Около %2$d МБ</string>
+    <string name="s_d5c5906ec34f16e0">Загрузка %1$d%%</string>
+    <string name="s_e4f79903767acc4c">Протокол Bluetooth: %1$s</string>
+</resources>

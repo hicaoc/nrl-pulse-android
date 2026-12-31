@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_open">Öffnen</string>
+    <string name="widget_talk">PTT</string>
+    <string name="widget_stop">Stopp</string>
+    <string name="widget_status_tx">TX</string>
+    <string name="widget_status_rx">RX</string>
+    <string name="widget_status_online">ON</string>
+    <string name="widget_status_connecting">...</string>
+    <string name="widget_status_offline">OFF</string>
+    <string name="widget_tx_title">Sendet</string>
+    <string name="widget_footer_rx">Anrufer</string>
+    <string name="widget_footer_tx">TX</string>
+    <string name="widget_footer_connected">Bereit</string>
+    <string name="widget_footer_connecting">Verbindet</string>
+    <string name="widget_footer_disconnected">Getrennt</string>
+    <string name="widget_footer_error">Fehler</string>
+</resources>

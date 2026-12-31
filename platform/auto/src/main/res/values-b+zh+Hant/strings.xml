@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="auto_talk">說話</string>
+    <string name="auto_end">結束</string>
+    <string name="auto_rooms">房間</string>
+    <string name="auto_recent_rooms">最近房間</string>
+    <string name="auto_all_rooms">全部房間</string>
+    <string name="auto_all">全部</string>
+    <string name="auto_recent">最近</string>
+    <string name="auto_next">下一頁</string>
+    <string name="auto_online_speaker">線上 %1$d · %2$s</string>
+</resources>

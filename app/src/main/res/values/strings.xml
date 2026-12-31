@@ -1530,4 +1530,9 @@ Longitude %2$.5f</string>
     <string name="login_mac_hamid_password">HAM ID Password</string>
     <string name="login_mac_bind_action">Bind MAC &amp; Sign In</string>
     <string name="login_oidc_direct_hint">Sign in directly with your HAM ID account via API. No browser required.</string>
+    <string name="settings_check_update">Check for Updates</string>
+    <string name="settings_checking_update">Checking GitHub for new releases…</string>
+    <string name="settings_downloading_update">Downloading v%1$s…</string>
+    <string name="settings_new_version_found">New version v%1$s available (tap to update)</string>
+    <string name="settings_current_version_footer">Current version v%1$s · GitHub Releases</string>
 </resources>

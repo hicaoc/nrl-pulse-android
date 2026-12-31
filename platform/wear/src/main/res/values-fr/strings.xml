@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="wear_app_name">NRL PTT</string>
+    <string name="wear_disconnected">Déconnecté</string>
+    <string name="wear_ptt">PTT</string>
+    <string name="wear_end">Fin</string>
+</resources>

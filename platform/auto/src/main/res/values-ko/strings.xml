@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="auto_talk">말하기</string>
+    <string name="auto_end">종료</string>
+    <string name="auto_rooms">룸</string>
+    <string name="auto_recent_rooms">최근 룸</string>
+    <string name="auto_all_rooms">전체 룸</string>
+    <string name="auto_all">전체</string>
+    <string name="auto_recent">최근</string>
+    <string name="auto_next">다음</string>
+    <string name="auto_online_speaker">온라인 %1$d · %2$s</string>
+</resources>

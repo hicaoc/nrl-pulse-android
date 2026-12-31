@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NRL</string>
+    <string name="s_0737939907dc3437">Alle 100%%</string>
+    <string name="s_2cd0f3be8738a86c">Abbrechen</string>
+    <string name="s_191e5a44704c3464">Hörer</string>
+    <string name="s_9decbf71e41ef0f5">Lautsprecher</string>
+    <string name="s_7eb336e42cb5076b">Automatisch</string>
+    <string name="s_9f6fee1aba17a565">Sprache</string>
+    <string name="s_217cfe7db1e3d10a">Systemstandard</string>
+    <string name="s_b8784c8dd5636ff2">Erneut versuchen</string>
+    <string name="s_df53bb702b615c68">Zurück</string>
+    <string name="s_dc8edc3dabc4306d">Offline-Sprachtranskription</string>
+    <string name="s_dcf65d2ffa0be5f1">Live-Untertitel (Empfang)</string>
+    <string name="s_792c91dc6d9eaab7">Erkennt empfangenes PCM direkt ohne Nutzung des Mikrofons</string>
+    <string name="s_88fec966ad8cd4ee">Erkennungssprache</string>
+    <string name="s_7f1f4d0f988c9d0d">Chinesisch (vereinfacht)</string>
+    <string name="s_fe90493ecda8f6f4">Chinesisches Modell</string>
+    <string name="s_48e89bf2b68f9811">Englisches Modell</string>
+    <string name="s_8f9d049dd84228dd">Installiert</string>
+    <string name="s_e145619dafba34e0">Modell löschen</string>
+    <string name="s_7e37d3fa81209200">Modell herunterladen</string>
+    <string name="s_7dfb427ea5ffd229">Audioeinstellungen</string>
+    <string name="s_191930a7367c43f3">Systemlautstärke</string>
+    <string name="microphone_volume">Mikrofonlautstärke</string>
+    <string name="microphone_volume_hint">Einstellbar von 0%–200% (100% ist die Standard-Mikrofonverstärkung); wird automatisch gespeichert.</string>
+    <string name="s_20bf402e4f5473cf">Ausgaberoute</string>
+    <string name="s_2f3e745103d1f655">Bluetooth HFP</string>
+    <string name="s_b0ca5f9591312c27">Bluetooth A2DP</string>
+    <string name="s_14dfd9f9e3391d51">Bluetooth-Audiomodus</string>
+    <string name="s_4fc33334f6b82402">Telefon HFP</string>
+    <string name="s_c11cb435a0b3c24e">Standard A2DP</string>
+    <string name="s_56538f9fbd987705">Audiositzung im Hintergrund aktiv halten</string>
+    <string name="s_55a89f84e8408c21">Wiedergabemischung</string>
+    <string name="s_8cec32705d612378">Aufnahmewiedergabe</string>
+    <string name="s_277baf810536dbd7">Verfügbare Geräte</string>
+    <string name="s_a4584ae50373af8a">Vosk %1$s · Ca. %2$d MB</string>
+    <string name="s_d5c5906ec34f16e0">Wird heruntergeladen %1$d%%</string>
+    <string name="s_e4f79903767acc4c">Bluetooth-Protokoll: %1$s</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_open">Открыть</string>
+    <string name="widget_talk">PTT</string>
+    <string name="widget_stop">Стоп</string>
+    <string name="widget_status_tx">TX</string>
+    <string name="widget_status_rx">RX</string>
+    <string name="widget_status_online">ON</string>
+    <string name="widget_status_connecting">...</string>
+    <string name="widget_status_offline">OFF</string>
+    <string name="widget_tx_title">Передача</string>
+    <string name="widget_footer_rx">Вызов</string>
+    <string name="widget_footer_tx">TX</string>
+    <string name="widget_footer_connected">Готов</string>
+    <string name="widget_footer_connecting">Подключение</string>
+    <string name="widget_footer_disconnected">Отключено</string>
+    <string name="widget_footer_error">Ошибка</string>
+</resources>

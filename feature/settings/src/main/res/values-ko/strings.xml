@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NRL</string>
+    <string name="s_0737939907dc3437">모두 100%%</string>
+    <string name="s_2cd0f3be8738a86c">취소</string>
+    <string name="s_191e5a44704c3464">수화기</string>
+    <string name="s_9decbf71e41ef0f5">스피커</string>
+    <string name="s_7eb336e42cb5076b">자동</string>
+    <string name="s_9f6fee1aba17a565">언어</string>
+    <string name="s_217cfe7db1e3d10a">시스템 기본값</string>
+    <string name="s_b8784c8dd5636ff2">다시 시도</string>
+    <string name="s_df53bb702b615c68">뒤로</string>
+    <string name="s_dc8edc3dabc4306d">오프라인 음성 텍스트 변환</string>
+    <string name="s_dcf65d2ffa0be5f1">실시간 수신 자막</string>
+    <string name="s_792c91dc6d9eaab7">마이크를 사용하지 않고 수신된 PCM을 직접 인식합니다</string>
+    <string name="s_88fec966ad8cd4ee">인식 언어</string>
+    <string name="s_7f1f4d0f988c9d0d">중국어 간체</string>
+    <string name="s_fe90493ecda8f6f4">중국어 모델</string>
+    <string name="s_48e89bf2b68f9811">영어 모델</string>
+    <string name="s_8f9d049dd84228dd">설치됨</string>
+    <string name="s_e145619dafba34e0">모델 삭제</string>
+    <string name="s_7e37d3fa81209200">모델 다운로드</string>
+    <string name="s_7dfb427ea5ffd229">오디오 설정</string>
+    <string name="s_191930a7367c43f3">시스템 볼륨</string>
+    <string name="microphone_volume">마이크 볼륨</string>
+    <string name="microphone_volume_hint">0%–200% 범위에서 조절 가능하며, 100%가 기본 마이크 게인입니다. 설정은 자동으로 저장됩니다.</string>
+    <string name="s_20bf402e4f5473cf">출력 경로</string>
+    <string name="s_2f3e745103d1f655">블루투스 HFP</string>
+    <string name="s_b0ca5f9591312c27">블루투스 A2DP</string>
+    <string name="s_14dfd9f9e3391d51">블루투스 오디오 모드</string>
+    <string name="s_4fc33334f6b82402">통화 HFP</string>
+    <string name="s_c11cb435a0b3c24e">일반 A2DP</string>
+    <string name="s_56538f9fbd987705">백그라운드에서 오디오 세션 유지</string>
+    <string name="s_55a89f84e8408c21">재생 믹스</string>
+    <string name="s_8cec32705d612378">녹음 재생</string>
+    <string name="s_277baf810536dbd7">사용 가능한 기기</string>
+    <string name="s_a4584ae50373af8a">Vosk %1$s · 약 %2$d MB</string>
+    <string name="s_d5c5906ec34f16e0">다운로드 중 %1$d%%</string>
+    <string name="s_e4f79903767acc4c">블루투스 프로토콜: %1$s</string>
+</resources>

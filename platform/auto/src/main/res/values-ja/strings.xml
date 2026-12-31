@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="auto_talk">話す</string>
+    <string name="auto_end">終了</string>
+    <string name="auto_rooms">ルーム</string>
+    <string name="auto_recent_rooms">最近のルーム</string>
+    <string name="auto_all_rooms">すべてのルーム</string>
+    <string name="auto_all">すべて</string>
+    <string name="auto_recent">最近</string>
+    <string name="auto_next">次へ</string>
+    <string name="auto_online_speaker">オンライン %1$d · %2$s</string>
+</resources>

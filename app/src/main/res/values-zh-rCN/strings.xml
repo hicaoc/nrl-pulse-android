@@ -1530,4 +1530,9 @@ NRL21 协议 © BH4RPN</string>
     <string name="login_mac_hamid_password">HAM ID 密码</string>
     <string name="login_mac_bind_action">绑定本机 MAC 并登录</string>
     <string name="login_oidc_direct_hint">通过原生接口直接使用 HAM ID 账号登录，无需打开浏览器。</string>
+    <string name="settings_check_update">检查更新</string>
+    <string name="settings_checking_update">正在检查 GitHub 新版本…</string>
+    <string name="settings_downloading_update">正在下载 v%1$s…</string>
+    <string name="settings_new_version_found">发现新版本 v%1$s（点击更新）</string>
+    <string name="settings_current_version_footer">当前版本 v%1$s · GitHub Releases</string>
 </resources>
