@@ -123,6 +123,8 @@ sealed interface AppAction {
     data class YaesuCommand(val operation: String, val value: String = "", val secondaryValue: String = "") : AppAction
     data class SetRigMode(val active: Boolean) : AppAction
     data class SelectRigProfile(val profileId: String) : AppAction
+    data class SelectRigSkin(val skin: com.nrlptt.pttapp.rig.model.RigUiSkin) : AppAction
+    data class SetRigDemoMode(val enabled: Boolean) : AppAction
     data class UpdateRigConfig(val config: com.nrlptt.pttapp.rig.model.RigUserConfig) : AppAction
     data class RigCommand(val operation: String, val value: String = "", val secondaryValue: String = "") : AppAction
     data object ClearRigSerialLog : AppAction
@@ -372,7 +374,7 @@ object AppStateReducer {
             rigModeActive = action.active,
             selectedTab = if (action.active) AppTab.VOICE else state.selectedTab,
         )
-        is AppAction.SelectRigProfile, is AppAction.UpdateRigConfig, is AppAction.RigCommand, AppAction.ClearRigSerialLog -> state
+        is AppAction.SelectRigProfile, is AppAction.SelectRigSkin, is AppAction.SetRigDemoMode, is AppAction.UpdateRigConfig, is AppAction.RigCommand, AppAction.ClearRigSerialLog -> state
         AppAction.DismissError, AppAction.StartOidc -> if (action is AppAction.DismissError) state.copy(errorMessage = null) else state
         is AppAction.CompleteOidcToken -> state.copy(isLoggingIn = true, errorMessage = null)
         is AppAction.OidcError -> state.copy(isLoggingIn = false, errorMessage = action.message)

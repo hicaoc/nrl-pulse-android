@@ -472,7 +472,11 @@ class IcomCivDriver(
             val ok = sendImmediate(item.bytes)
             if (!ok) {
                 pendingWait = null
-                mutableState.value = mutableState.value.copy(lastError = "串口透传发送失败")
+                if (mutableState.value.connection == RigConnectionState.CONNECTED) {
+                    mutableState.value = mutableState.value.copy(lastError = "串口透传发送失败")
+                } else if (!item.isPoll) {
+                    appendLog("SYS", "NRL 未连接，当前为本地预览")
+                }
                 return
             }
             val reply = withTimeoutOrNull(responseTimeoutMs) { deferred.await() }

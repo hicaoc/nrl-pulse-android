@@ -637,6 +637,7 @@ private fun ModeHeader(
 ) {
     BoxWithConstraints(Modifier.background(NrlBackground).padding(horizontal = 12.dp, vertical = 5.dp)) {
         val layout = layoutPolicy ?: AdaptiveLayoutPolicy.forSize(maxWidth.value.toInt(), maxHeight.value.toInt())
+        val hideStatusBar = state.selectedTab == AppTab.VOICE && state.rigModeActive
         if (layout.singleRowStatus) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val switcherWidth = if (layout.hasVerticalSplitBounds) {
@@ -647,12 +648,14 @@ private fun ModeHeader(
                 NetworkSwitcher(
                     selected = state.selectedNetwork,
                     onSelected = { dispatch(AppAction.SelectNetwork(it)) },
-                    modifier = Modifier.width(switcherWidth),
+                    modifier = if (hideStatusBar) Modifier.fillMaxWidth() else Modifier.width(switcherWidth),
                     rigModeActive = state.rigModeActive,
                     onSelectRig = { dispatch(AppAction.SetRigMode(true)) },
                 )
-                Spacer(Modifier.width(if (layout.hasVerticalSplitBounds) layout.hingeGapDp.dp else 12.dp))
-                SpeakingStatusBar(state, Modifier.weight(1f))
+                if (!hideStatusBar) {
+                    Spacer(Modifier.width(if (layout.hasVerticalSplitBounds) layout.hingeGapDp.dp else 12.dp))
+                    SpeakingStatusBar(state, Modifier.weight(1f))
+                }
             }
         } else {
             Column {
@@ -662,9 +665,11 @@ private fun ModeHeader(
                     rigModeActive = state.rigModeActive,
                     onSelectRig = { dispatch(AppAction.SetRigMode(true)) },
                 )
-                Spacer(Modifier.height(6.dp))
-                SpeakingStatusBar(state)
-                Spacer(Modifier.height(2.dp))
+                if (!hideStatusBar) {
+                    Spacer(Modifier.height(6.dp))
+                    SpeakingStatusBar(state)
+                    Spacer(Modifier.height(2.dp))
+                }
             }
         }
     }

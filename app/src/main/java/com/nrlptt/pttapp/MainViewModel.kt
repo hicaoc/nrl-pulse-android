@@ -1328,6 +1328,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (action.active) rigManager.attach() else rigManager.detach()
             }
             is AppAction.SelectRigProfile -> rigManager.selectProfile(action.profileId)
+            is AppAction.SelectRigSkin -> rigManager.selectSkin(action.skin)
+            is AppAction.SetRigDemoMode -> rigManager.setDemoMode(action.enabled)
             is AppAction.UpdateRigConfig -> rigManager.updateConfig(action.config)
             is AppAction.RigCommand -> rigManager.dispatchCommand(action.operation, action.value, action.secondaryValue)
             AppAction.ClearRigSerialLog -> rigManager.clearSerialLog()

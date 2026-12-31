@@ -1,5 +1,6 @@
 package com.nrlptt.pttapp.rig
 
+import com.nrlptt.pttapp.rig.driver.DemoRigDriver
 import com.nrlptt.pttapp.rig.driver.RigProtocolDriver
 import com.nrlptt.pttapp.rig.driver.civ.IcomCivDriver
 import com.nrlptt.pttapp.rig.model.RigCatalog
@@ -9,6 +10,7 @@ import com.nrlptt.pttapp.rig.model.RigPttPolicy
 import com.nrlptt.pttapp.rig.model.RigSliderKind
 import com.nrlptt.pttapp.rig.model.RigState
 import com.nrlptt.pttapp.rig.model.RigToggleKind
+import com.nrlptt.pttapp.rig.model.RigUiSkin
 import com.nrlptt.pttapp.rig.model.RigUserConfig
 import com.nrlptt.pttapp.yaesu.YaesuConnection
 import com.nrlptt.pttapp.yaesu.YaesuController
@@ -56,16 +58,17 @@ class RigManager(
 
     fun attach() {
         attached = true
-        when (activeProfile.protocol) {
-            RigProtocolFamily.ICOM_CIV -> activeDriver?.attach()
-            RigProtocolFamily.YAESU_JSON_GATEWAY -> yaesu.attach()
+        if (_config.value.demoMode || activeProfile.protocol == RigProtocolFamily.ICOM_CIV) {
+            activeDriver?.attach()
+        } else {
+            yaesu.attach()
         }
     }
 
     fun detach() {
         attached = false
         activeDriver?.detach()
-        if (activeProfile.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
+        if (!_config.value.demoMode && activeProfile.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
             yaesu.detach()
         }
     }
@@ -87,7 +90,23 @@ class RigManager(
         applyConfigChange(nextConfig, wasAttached)
     }
 
+    fun selectSkin(skin: RigUiSkin) {
+        val current = _config.value
+        if (current.uiSkin == skin) return
+        val next = current.copy(uiSkin = skin)
+        _config.value = next
+        onPersistConfig(next)
+    }
+
+    fun setDemoMode(enabled: Boolean) {
+        val current = _config.value
+        if (current.demoMode == enabled) return
+        val next = current.copy(demoMode = enabled)
+        applyConfigChange(next, attached)
+    }
+
     fun updateConfig(config: RigUserConfig) {
+        val prev = _config.value
         val profile = RigCatalog.byId(config.selectedProfileId)
         val sanitized = config.copy(
             civAddress = config.civAddress.and(0xFF),
@@ -95,22 +114,25 @@ class RigManager(
             pttPolicy = if (profile.capabilities.supportsSoftPtt) config.pttPolicy else RigPttPolicy.HARDWARE_ONLY,
             pollIntervalMs = config.pollIntervalMs.coerceAtLeast(0L),
         )
+        if (sanitized.copy(uiSkin = prev.uiSkin) == prev) {
+            if (sanitized.uiSkin != prev.uiSkin) selectSkin(sanitized.uiSkin)
+            return
+        }
         applyConfigChange(sanitized, attached)
     }
 
     fun handleIncomingCom(bytes: ByteArray) {
-        if (activeProfile.protocol == RigProtocolFamily.ICOM_CIV) {
+        if (!_config.value.demoMode && activeProfile.protocol == RigProtocolFamily.ICOM_CIV) {
             activeDriver?.onIncomingBytes(bytes)
         }
     }
 
     fun onVoiceTransmittingChanged(tx: Boolean) {
-        when (activeProfile.protocol) {
-            RigProtocolFamily.ICOM_CIV -> activeDriver?.setVoiceTransmitting(tx)
-            RigProtocolFamily.YAESU_JSON_GATEWAY -> {
-                _state.value = _state.value.copy(isVoiceTransmitting = tx)
-                yaesu.setManualPtt(tx)
-            }
+        if (_config.value.demoMode || activeProfile.protocol == RigProtocolFamily.ICOM_CIV) {
+            activeDriver?.setVoiceTransmitting(tx)
+        } else {
+            _state.value = _state.value.copy(isVoiceTransmitting = tx)
+            yaesu.setManualPtt(tx)
         }
     }
 
@@ -120,7 +142,7 @@ class RigManager(
 
     fun dispatchCommand(operation: String, value: String = "", secondaryValue: String = "") {
         val profile = activeProfile
-        if (profile.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
+        if (!_config.value.demoMode && profile.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY) {
             dispatchYaesuCommand(operation, value, secondaryValue)
             return
         }
@@ -225,7 +247,19 @@ class RigManager(
         activeDriver = null
 
         val profile = activeProfile
-        if (profile.protocol == RigProtocolFamily.ICOM_CIV) {
+        if (_config.value.demoMode) {
+            yaesu.detach()
+            val driver = DemoRigDriver(
+                profile = profile,
+                config = _config.value,
+            )
+            activeDriver = driver
+            _state.value = RigState.forProfile(profile)
+            driverStateJob = scope.launch {
+                driver.state.collect { _state.value = it }
+            }
+            if (reattach) driver.attach()
+        } else if (profile.protocol == RigProtocolFamily.ICOM_CIV) {
             val driver = IcomCivDriver(
                 profile = profile,
                 config = _config.value,

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
@@ -91,6 +92,7 @@ import com.nrlptt.pttapp.rig.model.RigSliderKind
 import com.nrlptt.pttapp.rig.model.RigState
 import com.nrlptt.pttapp.rig.model.RigToggleKind
 import com.nrlptt.pttapp.rig.model.RigTransportKind
+import com.nrlptt.pttapp.rig.model.RigUiSkin
 import com.nrlptt.pttapp.rig.model.RigUserConfig
 import com.nrlptt.pttapp.ui.components.NrlCard
 import com.nrlptt.pttapp.ui.theme.NrlBlue
@@ -122,6 +124,7 @@ fun RigControlScreen(
     val rig = state.rig
     val config = state.rigConfig
     var showProfileSheet by remember { mutableStateOf(false) }
+    var showSkinSheet by remember { mutableStateOf(false) }
     var showFavoritesSheet by remember { mutableStateOf(false) }
     var showKeypad by remember { mutableStateOf(false) }
     var showSerialLog by remember { mutableStateOf(false) }
@@ -130,136 +133,179 @@ fun RigControlScreen(
     var pttLocked by remember { mutableStateOf(false) }
 
     val isPrivateRoom = (state.currentGroup?.id ?: 0) in 1..3
-    val needsPrivateRoom = rig.transport == RigTransportKind.NRL_COM && !isPrivateRoom
+    val needsPrivateRoom = !config.demoMode && rig.transport == RigTransportKind.NRL_COM && !isPrivateRoom
 
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (needsPrivateRoom) {
-                PrivateRoomWarningBanner(
-                    groupName = state.currentGroup?.name,
-                    groupId = state.currentGroup?.id,
-                    connected = state.connectionStatus == ConnectionStatus.CONNECTED,
-                    onSwitchRoom = onOpenRooms,
-                )
-            }
+    val handleToggleLock = {
+        val next = !pttLocked
+        pttLocked = next
+        if (config.demoMode) {
+            onAction(AppAction.RigCommand("softPtt", next.toString()))
+        } else if (next && !state.isTransmitting) {
+            onAction(AppAction.PttDown)
+        } else if (!next && state.isTransmitting) {
+            onAction(AppAction.PttUp)
+        }
+    }
+    val handlePttDown = {
+        if (!pttLocked) {
+            if (config.demoMode) onAction(AppAction.RigCommand("softPtt", "true"))
+            else onAction(AppAction.PttDown)
+        }
+    }
+    val handlePttUp = {
+        if (!pttLocked) {
+            if (config.demoMode) onAction(AppAction.RigCommand("softPtt", "false"))
+            else onAction(AppAction.PttUp)
+        }
+    }
 
-            RigHeaderCard(
+    when (config.uiSkin) {
+        RigUiSkin.REALISTIC_PANEL -> {
+            RealisticRigPanelScreen(
+                state = state,
                 rig = rig,
                 config = config,
+                needsPrivateRoom = needsPrivateRoom,
                 showSerialLog = showSerialLog,
+                rawInput = rawInput,
+                pttLocked = pttLocked,
+                onAction = onAction,
+                onOpenRooms = onOpenRooms,
                 onOpenPicker = { showProfileSheet = true },
+                onOpenSkinPicker = { showSkinSheet = true },
                 onOpenFavorites = { showFavoritesSheet = true },
-                onToggleLog = { showSerialLog = !showSerialLog },
-                onSync = { onAction(AppAction.RigCommand("sync")) },
-            )
-
-            rig.lastError?.takeIf { it.isNotBlank() }?.let { err ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = NrlRed.copy(alpha = 0.14f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        err,
-                        color = NrlRed,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            }
-
-            RigFrequencyCard(
-                rig = rig,
-                tuningSegment = tuningSegment,
-                onSelectSegment = { tuningSegment = it },
-                onTune = { seg, steps ->
-                    onAction(AppAction.RigCommand("tune", seg, steps.toString()))
-                },
                 onOpenKeypad = { showKeypad = true },
-                onVfo = { cmd -> onAction(AppAction.RigCommand("vfo", cmd)) },
-                onToggleSplit = {
-                    onAction(AppAction.RigCommand("split", (!rig.splitOn).toString()))
-                },
+                onToggleLog = { showSerialLog = !showSerialLog },
+                onRawInputChange = { rawInput = it },
+                onToggleLock = handleToggleLock,
+                onPttDown = handlePttDown,
+                onPttUp = handlePttUp,
             )
-
-            RigMetersCard(rig = rig)
-
-            RigBandAndModeCard(
-                rig = rig,
-                onSelectBand = { band ->
-                    onAction(AppAction.RigCommand("frequency", band.frequencyHz.toString()))
-                    if (rig.modes.any { it.equals(band.defaultMode, ignoreCase = true) }) {
-                        onAction(AppAction.RigCommand("mode", band.defaultMode))
-                    }
-                },
-                onSelectMode = { mode -> onAction(AppAction.RigCommand("mode", mode)) },
-                onSelectFilter = { fil -> onAction(AppAction.RigCommand("mode", rig.mode, fil.toString())) },
-                onToggleData = {
-                    onAction(AppAction.RigCommand("toggle", RigToggleKind.DATA.name, if (rig.dataMode) "0" else "1"))
-                },
-            )
-
-            RigFunctionsCard(
-                rig = rig,
-                onToggle = { kind, value ->
-                    onAction(AppAction.RigCommand("toggle", kind.name, value.toString()))
-                },
-                onPower = { on -> onAction(AppAction.RigCommand("power", on.toString())) },
-            )
-
-            if (rig.capabilities.sliders.isNotEmpty()) {
-                RigSlidersCard(
-                    rig = rig,
-                    onSliderChange = { kind, pct ->
-                        onAction(AppAction.RigCommand("slider", kind.name, pct.toString()))
-                    },
-                )
-            }
-
-            AnimatedVisibility(visible = showSerialLog) {
-                RigSerialConsoleCard(
-                    rig = rig,
-                    rawInput = rawInput,
-                    onRawInputChange = { rawInput = it },
-                    onSendRaw = {
-                        if (rawInput.isNotBlank()) {
-                            onAction(AppAction.RigCommand("raw", rawInput.trim()))
-                        }
-                    },
-                    onClear = { onAction(AppAction.ClearRigSerialLog) },
-                )
-            }
-
-            Spacer(Modifier.height(4.dp))
         }
+        RigUiSkin.MODERN_CARD -> {
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (config.demoMode) {
+                        RigDemoModeBanner(onExitDemo = { onAction(AppAction.SetRigDemoMode(false)) })
+                    } else if (needsPrivateRoom) {
+                        PrivateRoomWarningBanner(
+                            groupName = state.currentGroup?.name,
+                            groupId = state.currentGroup?.id,
+                            connected = state.connectionStatus == ConnectionStatus.CONNECTED,
+                            onSwitchRoom = onOpenRooms,
+                            onStartDemo = { onAction(AppAction.SetRigDemoMode(true)) },
+                        )
+                    }
 
-        RigBottomPttBar(
-            state = state,
-            rig = rig,
-            config = config,
-            pttLocked = pttLocked,
-            onToggleLock = {
-                val next = !pttLocked
-                pttLocked = next
-                if (next && !state.isTransmitting) {
-                    onAction(AppAction.PttDown)
-                } else if (!next && state.isTransmitting) {
-                    onAction(AppAction.PttUp)
+                    RigHeaderCard(
+                        rig = rig,
+                        config = config,
+                        showSerialLog = showSerialLog,
+                        onOpenPicker = { showProfileSheet = true },
+                        onOpenSkinPicker = { showSkinSheet = true },
+                        onToggleDemo = { onAction(AppAction.SetRigDemoMode(!config.demoMode)) },
+                        onOpenFavorites = { showFavoritesSheet = true },
+                        onToggleLog = { showSerialLog = !showSerialLog },
+                        onSync = { onAction(AppAction.RigCommand("sync")) },
+                    )
+
+                    rig.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = NrlRed.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                err,
+                                color = NrlRed,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+
+                    RigFrequencyCard(
+                        rig = rig,
+                        tuningSegment = tuningSegment,
+                        onSelectSegment = { tuningSegment = it },
+                        onTune = { seg, steps ->
+                            onAction(AppAction.RigCommand("tune", seg, steps.toString()))
+                        },
+                        onOpenKeypad = { showKeypad = true },
+                        onVfo = { cmd -> onAction(AppAction.RigCommand("vfo", cmd)) },
+                        onToggleSplit = {
+                            onAction(AppAction.RigCommand("split", (!rig.splitOn).toString()))
+                        },
+                    )
+
+                    RigMetersCard(rig = rig)
+
+                    RigBandAndModeCard(
+                        rig = rig,
+                        onSelectBand = { band ->
+                            onAction(AppAction.RigCommand("frequency", band.frequencyHz.toString()))
+                            if (rig.modes.any { it.equals(band.defaultMode, ignoreCase = true) }) {
+                                onAction(AppAction.RigCommand("mode", band.defaultMode))
+                            }
+                        },
+                        onSelectMode = { mode -> onAction(AppAction.RigCommand("mode", mode)) },
+                        onSelectFilter = { fil -> onAction(AppAction.RigCommand("mode", rig.mode, fil.toString())) },
+                        onToggleData = {
+                            onAction(AppAction.RigCommand("toggle", RigToggleKind.DATA.name, if (rig.dataMode) "0" else "1"))
+                        },
+                    )
+
+                    RigFunctionsCard(
+                        rig = rig,
+                        onToggle = { kind, value ->
+                            onAction(AppAction.RigCommand("toggle", kind.name, value.toString()))
+                        },
+                        onPower = { on -> onAction(AppAction.RigCommand("power", on.toString())) },
+                    )
+
+                    if (rig.capabilities.sliders.isNotEmpty()) {
+                        RigSlidersCard(
+                            rig = rig,
+                            onSliderChange = { kind, pct ->
+                                onAction(AppAction.RigCommand("slider", kind.name, pct.toString()))
+                            },
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showSerialLog) {
+                        RigSerialConsoleCard(
+                            rig = rig,
+                            rawInput = rawInput,
+                            onRawInputChange = { rawInput = it },
+                            onSendRaw = {
+                                if (rawInput.isNotBlank()) {
+                                    onAction(AppAction.RigCommand("raw", rawInput.trim()))
+                                }
+                            },
+                            onClear = { onAction(AppAction.ClearRigSerialLog) },
+                        )
+                    }
+
+                    Spacer(Modifier.height(4.dp))
                 }
-            },
-            onPttDown = {
-                if (!pttLocked) onAction(AppAction.PttDown)
-            },
-            onPttUp = {
-                if (!pttLocked) onAction(AppAction.PttUp)
-            },
-        )
+
+                RigBottomPttBar(
+                    state = state,
+                    rig = rig,
+                    config = config,
+                    pttLocked = pttLocked,
+                    onToggleLock = handleToggleLock,
+                    onPttDown = handlePttDown,
+                    onPttUp = handlePttUp,
+                )
+            }
+        }
     }
 
     if (showKeypad) {
@@ -293,6 +339,22 @@ fun RigControlScreen(
         }
     }
 
+    if (showSkinSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSkinSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF14181F),
+        ) {
+            RigSkinPickerSheet(
+                currentSkin = config.uiSkin,
+                onSelectSkin = { skin ->
+                    onAction(AppAction.SelectRigSkin(skin))
+                    showSkinSheet = false
+                },
+            )
+        }
+    }
+
     if (showProfileSheet) {
         ModalBottomSheet(
             onDismissRequest = { showProfileSheet = false },
@@ -302,6 +364,8 @@ fun RigControlScreen(
             RigProfileAndConfigSheet(
                 config = config,
                 onSelectProfile = { profileId -> onAction(AppAction.SelectRigProfile(profileId)) },
+                onSelectSkin = { skin -> onAction(AppAction.SelectRigSkin(skin)) },
+                onToggleDemo = { enabled -> onAction(AppAction.SetRigDemoMode(enabled)) },
                 onSaveConfig = { updated ->
                     onAction(AppAction.UpdateRigConfig(updated))
                     showProfileSheet = false
@@ -312,11 +376,47 @@ fun RigControlScreen(
 }
 
 @Composable
-private fun PrivateRoomWarningBanner(
+internal fun RigDemoModeBanner(onExitDemo: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = NrlTeal.copy(alpha = 0.14f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, NrlTeal.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "DEMO",
+                color = Color(0xFF0A0D10),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(NrlTeal)
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text("演示模式 · 离线模拟电台信号与表头响应", color = NrlTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("可旋动 VFO 调到 7.050 / 14.270 / 21.270 MHz 观察 S 表摆动", color = NrlSecondary, fontSize = 10.sp)
+            }
+            TextButton(onClick = onExitDemo) {
+                Text("退出演示", color = NrlTeal, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PrivateRoomWarningBanner(
     groupName: String?,
     groupId: Int?,
     connected: Boolean,
     onSwitchRoom: () -> Unit,
+    onStartDemo: (() -> Unit)? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -327,7 +427,7 @@ private fun PrivateRoomWarningBanner(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Rounded.Warning, contentDescription = null, tint = NrlOrange, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
@@ -344,6 +444,11 @@ private fun PrivateRoomWarningBanner(
                 }
                 Text(desc, color = NrlSecondary, fontSize = 11.sp)
             }
+            if (onStartDemo != null) {
+                TextButton(onClick = onStartDemo) {
+                    Text("演示", color = NrlTeal, fontWeight = FontWeight.SemiBold)
+                }
+            }
             TextButton(onClick = onSwitchRoom) {
                 Text("切换", color = NrlOrange, fontWeight = FontWeight.SemiBold)
             }
@@ -357,6 +462,8 @@ private fun RigHeaderCard(
     config: RigUserConfig,
     showSerialLog: Boolean,
     onOpenPicker: () -> Unit,
+    onOpenSkinPicker: () -> Unit,
+    onToggleDemo: () -> Unit,
     onOpenFavorites: () -> Unit,
     onToggleLog: () -> Unit,
     onSync: () -> Unit,
@@ -425,7 +532,26 @@ private fun RigHeaderCard(
                     }
                 }
             }
-            IconButton(onClick = onOpenFavorites, modifier = Modifier.size(36.dp)) {
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = if (config.demoMode) NrlTeal.copy(alpha = 0.2f) else NrlElevated,
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (config.demoMode) NrlTeal else NrlBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .clickable(onClick = onToggleDemo),
+            ) {
+                Text(
+                    "演示",
+                    color = if (config.demoMode) NrlTeal else NrlSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                )
+            }
+            IconButton(onClick = onOpenSkinPicker, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.Palette, contentDescription = "切换皮肤", tint = NrlOrange, modifier = Modifier.size(19.dp))
+            }
+            IconButton(onClick = onOpenFavorites, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Rounded.Bookmark, contentDescription = "频率收藏", tint = NrlBlue, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onToggleLog, modifier = Modifier.size(36.dp)) {
@@ -944,7 +1070,7 @@ private fun RigSlidersCard(
 }
 
 @Composable
-private fun RigSerialConsoleCard(
+internal fun RigSerialConsoleCard(
     rig: RigState,
     rawInput: String,
     onRawInputChange: (String) -> Unit,
@@ -1021,8 +1147,9 @@ private fun RigBottomPttBar(
     onPttDown: () -> Unit,
     onPttUp: () -> Unit,
 ) {
-    val tx = state.isTransmitting
+    val tx = if (config.demoMode) rig.isTransmitting else state.isTransmitting
     val pttModeHint = when {
+        config.demoMode -> "离线演示模拟发射"
         rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY -> "NRL 语音 + 网关软 PTT"
         rig.capabilities.supportsSoftPtt && config.pttPolicy == RigPttPolicy.CIV_AND_NRL -> "NRL 语音 + CI-V 软 PTT (1C 00)"
         else -> "NRL 语音（盒子硬件 PTT）"
@@ -1215,6 +1342,8 @@ private fun RigFavoritesSheet(
 private fun RigProfileAndConfigSheet(
     config: RigUserConfig,
     onSelectProfile: (String) -> Unit,
+    onSelectSkin: (RigUiSkin) -> Unit,
+    onToggleDemo: (Boolean) -> Unit,
     onSaveConfig: (RigUserConfig) -> Unit,
 ) {
     val activeProfile = RigCatalog.byId(config.selectedProfileId)
@@ -1236,6 +1365,24 @@ private fun RigProfileAndConfigSheet(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("选择电台机型与参数", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = NrlText)
+        Text("界面皮肤", fontSize = 12.sp, color = NrlSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RigUiSkin.entries.forEach { skin ->
+                FilterChip(
+                    selected = config.uiSkin == skin,
+                    onClick = { onSelectSkin(skin) },
+                    label = { Text(skin.displayName) },
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("离线演示模式（无需连接电台）", fontSize = 13.sp, color = NrlText)
+            Switch(checked = config.demoMode, onCheckedChange = onToggleDemo)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = brandFilter == null, onClick = { brandFilter = null }, label = { Text("全部") })
             FilterChip(selected = brandFilter == RigBrand.ICOM, onClick = { brandFilter = RigBrand.ICOM }, label = { Text("Icom (CI-V)") })

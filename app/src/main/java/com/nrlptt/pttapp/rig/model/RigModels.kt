@@ -22,6 +22,11 @@ enum class RigPttPolicy(val label: String) {
     CIV_AND_NRL("NRL + CI-V 软 PTT"),
 }
 
+enum class RigUiSkin(val displayName: String, val subtitle: String) {
+    REALISTIC_PANEL("仿真仪表", "拟真电台前面板 · 指针S表 · 物理VFO旋钮"),
+    MODERN_CARD("现代卡片", "简洁信息卡片 · 高密度参数一览"),
+}
+
 enum class RigConnectionState(val label: String) {
     DETACHED("未启动"),
     CONNECTING("连接中"),
@@ -133,6 +138,8 @@ data class RigUserConfig(
     val pttPolicy: RigPttPolicy = RigPttPolicy.HARDWARE_ONLY,
     val pollIntervalMs: Long = 1000L,
     val filterEcho: Boolean = true,
+    val uiSkin: RigUiSkin = RigUiSkin.REALISTIC_PANEL,
+    val demoMode: Boolean = false,
 ) {
     val civAddressHex: String get() = civAddress.and(0xFF).toString(16).uppercase().padStart(2, '0')
     val controllerAddressHex: String get() = controllerAddress.and(0xFF).toString(16).uppercase().padStart(2, '0')

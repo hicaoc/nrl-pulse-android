@@ -3,6 +3,7 @@ package com.nrlptt.pttapp.rig
 import android.content.Context
 import com.nrlptt.pttapp.rig.model.RigCatalog
 import com.nrlptt.pttapp.rig.model.RigPttPolicy
+import com.nrlptt.pttapp.rig.model.RigUiSkin
 import com.nrlptt.pttapp.rig.model.RigUserConfig
 
 class RigStore(context: Context) {
@@ -21,6 +22,10 @@ class RigStore(context: Context) {
         val effectivePolicy = if (profile.capabilities.supportsSoftPtt) parsedPolicy else RigPttPolicy.HARDWARE_ONLY
         val pollIntervalMs = preferences.getLong(KEY_POLL_MS, 1000L).coerceAtLeast(0L)
         val filterEcho = preferences.getBoolean(KEY_FILTER_ECHO, true)
+        val rawSkin = preferences.getString(KEY_UI_SKIN, RigUiSkin.REALISTIC_PANEL.name)
+            ?: RigUiSkin.REALISTIC_PANEL.name
+        val uiSkin = runCatching { RigUiSkin.valueOf(rawSkin) }.getOrDefault(RigUiSkin.REALISTIC_PANEL)
+        val demoMode = preferences.getBoolean(KEY_DEMO_MODE, false)
         return RigUserConfig(
             selectedProfileId = profile.id,
             civAddress = civAddress,
@@ -29,6 +34,8 @@ class RigStore(context: Context) {
             pttPolicy = effectivePolicy,
             pollIntervalMs = pollIntervalMs,
             filterEcho = filterEcho,
+            uiSkin = uiSkin,
+            demoMode = demoMode,
         )
     }
 
@@ -41,6 +48,8 @@ class RigStore(context: Context) {
             .putString(KEY_PTT_POLICY, config.pttPolicy.name)
             .putLong(KEY_POLL_MS, config.pollIntervalMs.coerceAtLeast(0L))
             .putBoolean(KEY_FILTER_ECHO, config.filterEcho)
+            .putString(KEY_UI_SKIN, config.uiSkin.name)
+            .putBoolean(KEY_DEMO_MODE, config.demoMode)
             .apply()
     }
 
@@ -52,5 +61,7 @@ class RigStore(context: Context) {
         const val KEY_PTT_POLICY = "ptt_policy"
         const val KEY_POLL_MS = "poll_ms"
         const val KEY_FILTER_ECHO = "filter_echo"
+        const val KEY_UI_SKIN = "ui_skin"
+        const val KEY_DEMO_MODE = "demo_mode"
     }
 }
