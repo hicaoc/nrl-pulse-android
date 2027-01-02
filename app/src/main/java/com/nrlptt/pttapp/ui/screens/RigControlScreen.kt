@@ -1,6 +1,7 @@
 package com.nrlptt.pttapp.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,10 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dialpad
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -49,6 +50,8 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -65,15 +68,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +92,6 @@ import androidx.compose.ui.unit.sp
 import com.nrlptt.pttapp.model.AppAction
 import com.nrlptt.pttapp.model.AppUiState
 import com.nrlptt.pttapp.model.ConnectionStatus
-import com.nrlptt.pttapp.rig.model.RigBrand
 import com.nrlptt.pttapp.rig.model.RigCatalog
 import com.nrlptt.pttapp.rig.model.RigConnectionState
 import com.nrlptt.pttapp.rig.model.RigMeterKind
@@ -116,6 +125,48 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+internal const val RIG_PTT_HOLD_THRESHOLD_MS = 400L
+
+internal fun rigShortPttTag(rig: RigState, config: RigUserConfig): String = when {
+    config.demoMode -> "模拟PTT"
+    rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY -> "网关PTT"
+    rig.capabilities.supportsSoftPtt && config.pttPolicy == RigPttPolicy.CIV_AND_NRL -> "CI-V软PTT"
+    else -> "硬件PTT"
+}
+
+@Composable
+internal fun Modifier.rigHybridPttGesture(
+    isTx: Boolean,
+    onPttDown: () -> Unit,
+    onPttUp: () -> Unit,
+): Modifier {
+    val currentIsTx by rememberUpdatedState(isTx)
+    val currentOnPttDown by rememberUpdatedState(onPttDown)
+    val currentOnPttUp by rememberUpdatedState(onPttUp)
+    val haptic = LocalHapticFeedback.current
+    return this.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            down.consume()
+            val downAt = android.os.SystemClock.uptimeMillis()
+            if (currentIsTx) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                currentOnPttUp()
+                waitForUpOrCancellation()
+            } else {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                currentOnPttDown()
+                val up = waitForUpOrCancellation()
+                val elapsed = android.os.SystemClock.uptimeMillis() - downAt
+                if (up == null || elapsed >= RIG_PTT_HOLD_THRESHOLD_MS) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    currentOnPttUp()
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun RigControlScreen(
@@ -132,33 +183,46 @@ fun RigControlScreen(
     var showSerialLog by remember { mutableStateOf(false) }
     var tuningSegment by remember { mutableStateOf("kHz") }
     var rawInput by remember { mutableStateOf("") }
-    var pttLocked by remember { mutableStateOf(false) }
+
+    val realTx = if (config.demoMode) rig.isTransmitting else state.isTransmitting
+    var optimisticTx by remember { mutableStateOf(false) }
+    var optimisticStop by remember { mutableStateOf(false) }
+    val visualTx = !optimisticStop && (realTx || optimisticTx)
+
+    LaunchedEffect(realTx) {
+        if (realTx) optimisticTx = false else optimisticStop = false
+    }
+    LaunchedEffect(config.demoMode) {
+        optimisticTx = false
+        optimisticStop = false
+    }
+    LaunchedEffect(optimisticTx) {
+        if (optimisticTx) {
+            delay(450L)
+            if (!realTx) optimisticTx = false
+        }
+    }
+    LaunchedEffect(optimisticStop) {
+        if (optimisticStop) {
+            delay(450L)
+            if (realTx) optimisticStop = false
+        }
+    }
 
     val isPrivateRoom = (state.currentGroup?.id ?: 0) in 1..3
     val needsPrivateRoom = !config.demoMode && rig.transport == RigTransportKind.NRL_COM && !isPrivateRoom
 
-    val handleToggleLock = {
-        val next = !pttLocked
-        pttLocked = next
-        if (config.demoMode) {
-            onAction(AppAction.RigCommand("softPtt", next.toString()))
-        } else if (next && !state.isTransmitting) {
-            onAction(AppAction.PttDown)
-        } else if (!next && state.isTransmitting) {
-            onAction(AppAction.PttUp)
-        }
-    }
     val handlePttDown = {
-        if (!pttLocked) {
-            if (config.demoMode) onAction(AppAction.RigCommand("softPtt", "true"))
-            else onAction(AppAction.PttDown)
-        }
+        optimisticStop = false
+        optimisticTx = true
+        if (config.demoMode) onAction(AppAction.RigCommand("softPtt", "true"))
+        else onAction(AppAction.PttDown)
     }
     val handlePttUp = {
-        if (!pttLocked) {
-            if (config.demoMode) onAction(AppAction.RigCommand("softPtt", "false"))
-            else onAction(AppAction.PttUp)
-        }
+        optimisticTx = false
+        optimisticStop = true
+        if (config.demoMode) onAction(AppAction.RigCommand("softPtt", "false"))
+        else onAction(AppAction.PttUp)
     }
 
     when (config.uiSkin) {
@@ -170,7 +234,7 @@ fun RigControlScreen(
                 needsPrivateRoom = needsPrivateRoom,
                 showSerialLog = showSerialLog,
                 rawInput = rawInput,
-                pttLocked = pttLocked,
+                isTx = visualTx,
                 onAction = onAction,
                 onOpenRooms = onOpenRooms,
                 onOpenPicker = { showProfileSheet = true },
@@ -179,7 +243,6 @@ fun RigControlScreen(
                 onOpenKeypad = { showKeypad = true },
                 onToggleLog = { showSerialLog = !showSerialLog },
                 onRawInputChange = { rawInput = it },
-                onToggleLock = handleToggleLock,
                 onPttDown = handlePttDown,
                 onPttUp = handlePttUp,
             )
@@ -206,6 +269,8 @@ fun RigControlScreen(
                     RigHeaderCard(
                         rig = rig,
                         config = config,
+                        isTx = visualTx,
+                        activeSpeaker = state.activeSpeaker,
                         showSerialLog = showSerialLog,
                         onOpenPicker = { showProfileSheet = true },
                         onOpenSkinPicker = { showSkinSheet = true },
@@ -303,11 +368,7 @@ fun RigControlScreen(
                 }
 
                 RigBottomPttBar(
-                    state = state,
-                    rig = rig,
-                    config = config,
-                    pttLocked = pttLocked,
-                    onToggleLock = handleToggleLock,
+                    isTx = visualTx,
                     onPttDown = handlePttDown,
                     onPttUp = handlePttUp,
                 )
@@ -432,6 +493,8 @@ internal fun PrivateRoomWarningBanner(
 private fun RigHeaderCard(
     rig: RigState,
     config: RigUserConfig,
+    isTx: Boolean,
+    activeSpeaker: String?,
     showSerialLog: Boolean,
     onOpenPicker: () -> Unit,
     onOpenSkinPicker: () -> Unit,
@@ -455,8 +518,6 @@ private fun RigHeaderCard(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onOpenPicker)
                     .padding(vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -500,7 +561,36 @@ private fun RigHeaderCard(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                        val effectiveDotColor = when {
+                            isTx -> NrlRed
+                            activeSpeaker != null -> NrlGreen
+                            else -> dotColor
+                        }
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(effectiveDotColor))
+                        Text(
+                            if (isTx) "TX" else "RX",
+                            color = when {
+                                isTx -> NrlRed
+                                activeSpeaker != null -> NrlGreen
+                                else -> NrlSecondary
+                            },
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    when {
+                                        isTx -> NrlRed.copy(alpha = 0.16f)
+                                        activeSpeaker != null -> NrlGreen.copy(alpha = 0.16f)
+                                        else -> NrlElevated
+                                    },
+                                )
+                                .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                        )
                         if (config.demoMode) {
                             Text(
                                 "DEMO",
@@ -517,9 +607,19 @@ private fun RigHeaderCard(
                                     .padding(horizontal = 4.dp, vertical = 0.5.dp),
                             )
                         }
+                        val statusText = when {
+                            isTx -> "发射中 · ${rigShortPttTag(rig, config)}"
+                            activeSpeaker != null -> "来话 $activeSpeaker"
+                            else -> "${rig.connection.label} · ${rigShortPttTag(rig, config)}"
+                        }
+                        val statusColor = when {
+                            isTx -> NrlRed
+                            activeSpeaker != null -> NrlGreen
+                            else -> NrlSecondary
+                        }
                         Text(
-                            "${rig.connection.label} · ${if (rig.protocol == RigProtocolFamily.ICOM_CIV) "CI-V ${config.baudRate}" else "JSON 网关"}",
-                            color = NrlSecondary,
+                            statusText,
+                            color = statusColor,
                             fontSize = 10.sp,
                             lineHeight = 13.sp,
                             maxLines = 1,
@@ -562,7 +662,7 @@ private fun RigHeaderCard(
                     onToggleLog,
                 )
                 HeaderCompactIconBtn(Icons.Rounded.Refresh, "同步电台状态", NrlTeal, onSync)
-                HeaderCompactIconBtn(Icons.Rounded.Tune, "切换电台与参数", NrlText, onOpenPicker)
+                HeaderCompactIconBtn(Icons.Rounded.Tune, "电台设置", NrlText, onOpenPicker)
             }
         }
     }
@@ -1189,87 +1289,52 @@ internal fun RigSerialConsoleCard(
 
 @Composable
 private fun RigBottomPttBar(
-    state: AppUiState,
-    rig: RigState,
-    config: RigUserConfig,
-    pttLocked: Boolean,
-    onToggleLock: () -> Unit,
+    isTx: Boolean,
     onPttDown: () -> Unit,
     onPttUp: () -> Unit,
 ) {
-    val tx = if (config.demoMode) rig.isTransmitting else state.isTransmitting
-    val pttModeHint = when {
-        config.demoMode -> "离线演示模拟发射"
-        rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY -> "NRL 语音 + 网关软 PTT"
-        rig.capabilities.supportsSoftPtt && config.pttPolicy == RigPttPolicy.CIV_AND_NRL -> "NRL 语音 + CI-V 软 PTT (1C 00)"
-        else -> "NRL 语音（盒子硬件 PTT）"
-    }
+    val scale by animateFloatAsState(if (isTx) 0.985f else 1f, label = "rigPttScale")
     Surface(
         color = NrlCard,
         shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .height(50.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.verticalGradient(
+                        if (isTx) listOf(Color(0xFFEF4444), Color(0xFFDC2626))
+                        else listOf(NrlBlue, Color(0xFF1D4ED8)),
+                    ),
+                )
+                .border(
+                    1.dp,
+                    if (isTx) Color(0xFFFFA39E) else Color(0xFF60A5FA).copy(alpha = 0.65f),
+                    RoundedCornerShape(14.dp),
+                )
+                .rigHybridPttGesture(
+                    isTx = isTx,
+                    onPttDown = onPttDown,
+                    onPttUp = onPttUp,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(Modifier.width(126.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Text(
-                    if (tx) "正在发射 (TX)" else if (state.activeSpeaker != null) "来话: ${state.activeSpeaker}" else "待机守候 (RX)",
-                    color = if (tx) NrlRed else if (state.activeSpeaker != null) NrlGreen else NrlText,
-                    fontSize = 12.sp,
+                    if (isTx) "正在发射 · 轻按结束" else "按住发射 / 轻按锁定",
+                    color = Color.White,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    pttModeHint,
-                    color = NrlSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (tx) NrlRed else NrlBlue)
-                    .pointerInput(pttLocked) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            onPttDown()
-                            waitForUpOrCancellation()
-                            onPttUp()
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Text(
-                        if (pttLocked && tx) "锁定发射中" else if (tx) "松开发射" else "按住发射 PTT",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            IconButton(
-                onClick = onToggleLock,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (pttLocked) NrlRed.copy(alpha = 0.16f) else NrlElevated),
-            ) {
-                Icon(
-                    if (pttLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                    contentDescription = "锁定发射",
-                    tint = if (pttLocked) NrlRed else NrlSecondary,
                 )
             }
         }
@@ -1397,15 +1462,13 @@ private fun RigProfileAndConfigSheet(
     onSaveConfig: (RigUserConfig) -> Unit,
 ) {
     val activeProfile = RigCatalog.byId(config.selectedProfileId)
-    var brandFilter by remember { mutableStateOf<RigBrand?>(null) }
+    var modelDropdownExpanded by remember { mutableStateOf(false) }
     var civAddrText by remember(config.civAddress, config.selectedProfileId) { mutableStateOf(config.civAddressHex) }
     var ctrlAddrText by remember(config.controllerAddress) { mutableStateOf(config.controllerAddressHex) }
     var baudRate by remember(config.baudRate, config.selectedProfileId) { mutableStateOf(config.baudRate) }
     var pttPolicy by remember(config.pttPolicy, config.selectedProfileId) { mutableStateOf(config.pttPolicy) }
     var pollMs by remember(config.pollIntervalMs) { mutableStateOf(config.pollIntervalMs) }
     var filterEcho by remember(config.filterEcho) { mutableStateOf(config.filterEcho) }
-
-    val filtered = RigCatalog.allProfiles.filter { brandFilter == null || it.brand == brandFilter }
 
     Column(
         modifier = Modifier
@@ -1414,7 +1477,7 @@ private fun RigProfileAndConfigSheet(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("选择电台机型与参数", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = NrlText)
+        Text("电台设置", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = NrlText)
         Text("界面皮肤", fontSize = 12.sp, color = NrlSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RigUiSkin.entries.forEach { skin ->
@@ -1433,45 +1496,111 @@ private fun RigProfileAndConfigSheet(
             Text("离线演示模式（无需连接电台）", fontSize = 13.sp, color = NrlText)
             Switch(checked = config.demoMode, onCheckedChange = onToggleDemo)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = brandFilter == null, onClick = { brandFilter = null }, label = { Text("全部") })
-            FilterChip(selected = brandFilter == RigBrand.ICOM, onClick = { brandFilter = RigBrand.ICOM }, label = { Text("Icom (CI-V)") })
-            FilterChip(selected = brandFilter == RigBrand.YAESU, onClick = { brandFilter = RigBrand.YAESU }, label = { Text("Yaesu (网关)") })
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            filtered.forEach { profile ->
-                val selected = profile.id == config.selectedProfileId
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) NrlBlue.copy(alpha = 0.12f) else NrlElevated,
-                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, NrlBlue) else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectProfile(profile.id) },
+        Text("电台型号", fontSize = 12.sp, color = NrlSecondary)
+        Box(Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = NrlElevated,
+                border = androidx.compose.foundation.BorderStroke(1.dp, NrlBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { modelDropdownExpanded = true },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "${profile.brand.displayName} ${profile.modelName}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) NrlBlue else NrlText,
-                            )
-                            Text(profile.subtitle, fontSize = 11.sp, color = NrlSecondary)
-                        }
-                        if (profile.protocol == RigProtocolFamily.ICOM_CIV) {
-                            Text(
-                                "0x${profile.defaultCivAddress.toString(16).uppercase().padStart(2, '0')}",
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = NrlSecondary,
-                            )
-                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${activeProfile.brand.displayName} ${activeProfile.modelName}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NrlText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            activeProfile.subtitle,
+                            fontSize = 11.sp,
+                            color = NrlSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                    if (activeProfile.protocol == RigProtocolFamily.ICOM_CIV) {
+                        Text(
+                            "0x${activeProfile.defaultCivAddress.toString(16).uppercase().padStart(2, '0')}",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = NrlBlue,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(NrlBlue.copy(alpha = 0.12f))
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "选择电台型号",
+                        tint = NrlSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = modelDropdownExpanded,
+                onDismissRequest = { modelDropdownExpanded = false },
+                modifier = Modifier.heightIn(max = 360.dp),
+            ) {
+                RigCatalog.allProfiles.forEach { profile ->
+                    val selected = profile.id == config.selectedProfileId
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    "${profile.brand.displayName} ${profile.modelName}",
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) NrlBlue else NrlText,
+                                )
+                                Text(
+                                    profile.subtitle,
+                                    fontSize = 11.sp,
+                                    color = NrlSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        trailingIcon = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (profile.protocol == RigProtocolFamily.ICOM_CIV) {
+                                    Text(
+                                        "0x${profile.defaultCivAddress.toString(16).uppercase().padStart(2, '0')}",
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = NrlSecondary,
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = NrlBlue,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            onSelectProfile(profile.id)
+                            modelDropdownExpanded = false
+                        },
+                    )
                 }
             }
         }

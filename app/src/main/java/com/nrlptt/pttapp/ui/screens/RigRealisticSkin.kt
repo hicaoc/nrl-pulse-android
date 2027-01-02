@@ -35,8 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dialpad
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -68,6 +66,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -153,7 +152,7 @@ internal fun RealisticRigPanelScreen(
     needsPrivateRoom: Boolean,
     showSerialLog: Boolean,
     rawInput: String,
-    pttLocked: Boolean,
+    isTx: Boolean,
     onAction: (AppAction) -> Unit,
     onOpenRooms: () -> Unit,
     onOpenPicker: () -> Unit,
@@ -162,7 +161,6 @@ internal fun RealisticRigPanelScreen(
     onOpenKeypad: () -> Unit,
     onToggleLog: () -> Unit,
     onRawInputChange: (String) -> Unit,
-    onToggleLock: () -> Unit,
     onPttDown: () -> Unit,
     onPttUp: () -> Unit,
 ) {
@@ -172,7 +170,6 @@ internal fun RealisticRigPanelScreen(
     var dialPreviewHz by remember { mutableStateOf<Long?>(null) }
     val dialThrottle = remember { DialThrottleState() }
     val currentStep = vfoStepPresets[stepIndex.coerceIn(0, vfoStepPresets.lastIndex)]
-    val isTx = if (config.demoMode) rig.isTransmitting else (state.isTransmitting || rig.isTransmitting)
     val displayedFrequencyHz = dialPreviewHz ?: rig.frequencyHz
 
     Column(
@@ -201,6 +198,7 @@ internal fun RealisticRigPanelScreen(
                 rig = rig,
                 config = config,
                 isTx = isTx,
+                activeSpeaker = state.activeSpeaker,
                 showSerialLog = showSerialLog,
                 onOpenPicker = onOpenPicker,
                 onOpenSkinPicker = onOpenSkinPicker,
@@ -357,11 +355,7 @@ internal fun RealisticRigPanelScreen(
         }
 
         RealisticBottomPttDock(
-            state = state,
-            rig = rig,
-            config = config,
-            pttLocked = pttLocked,
-            onToggleLock = onToggleLock,
+            isTx = isTx,
             onPttDown = onPttDown,
             onPttUp = onPttUp,
         )
@@ -401,6 +395,7 @@ private fun RealisticFaceplateHeader(
     rig: RigState,
     config: RigUserConfig,
     isTx: Boolean,
+    activeSpeaker: String?,
     showSerialLog: Boolean,
     onOpenPicker: () -> Unit,
     onOpenSkinPicker: () -> Unit,
@@ -425,9 +420,7 @@ private fun RealisticFaceplateHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(onClick = onOpenPicker),
+            modifier = Modifier.weight(1f),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
@@ -451,14 +444,6 @@ private fun RealisticFaceplateHeader(
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Spacer(Modifier.height(1.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                LedDot("LINK", linkColor, lit = rig.connection == RigConnectionState.CONNECTED || rig.connection == RigConnectionState.CONNECTING)
-                LedDot(if (isTx) "TX" else "RX", if (isTx) PanelPalette.red else PanelPalette.green, lit = true)
-                if (config.demoMode) {
-                    LedDot("DEMO", PanelPalette.cyan, lit = true)
-                }
                 if (rig.protocol == RigProtocolFamily.ICOM_CIV) {
                     Text(
                         "0x${config.civAddressHex}",
@@ -470,6 +455,34 @@ private fun RealisticFaceplateHeader(
                         softWrap = false,
                     )
                 }
+            }
+            Spacer(Modifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                LedDot("LINK", linkColor, lit = rig.connection == RigConnectionState.CONNECTED || rig.connection == RigConnectionState.CONNECTING)
+                LedDot(if (isTx) "TX" else "RX", if (isTx) PanelPalette.red else PanelPalette.green, lit = isTx || activeSpeaker != null)
+                if (config.demoMode) {
+                    LedDot("DEMO", PanelPalette.cyan, lit = true)
+                }
+                val statusText = when {
+                    isTx -> "发射中 · ${rigShortPttTag(rig, config)}"
+                    activeSpeaker != null -> "来话 $activeSpeaker"
+                    else -> rigShortPttTag(rig, config)
+                }
+                val statusColor = when {
+                    isTx -> PanelPalette.red
+                    activeSpeaker != null -> PanelPalette.green
+                    else -> PanelPalette.silkscreenDim
+                }
+                Text(
+                    statusText,
+                    color = statusColor,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1787,100 +1800,53 @@ private fun HardwareKey(
 
 @Composable
 private fun RealisticBottomPttDock(
-    state: AppUiState,
-    rig: RigState,
-    config: RigUserConfig,
-    pttLocked: Boolean,
-    onToggleLock: () -> Unit,
+    isTx: Boolean,
     onPttDown: () -> Unit,
     onPttUp: () -> Unit,
 ) {
-    val tx = if (config.demoMode) rig.isTransmitting else state.isTransmitting
-    val pttModeHint = when {
-        config.demoMode -> "离线演示模拟发射"
-        rig.protocol == RigProtocolFamily.YAESU_JSON_GATEWAY -> "NRL 语音 + 网关软 PTT"
-        rig.capabilities.supportsSoftPtt && config.pttPolicy == RigPttPolicy.CIV_AND_NRL -> "NRL + CI-V 1C 00"
-        else -> "NRL 硬件 PTT"
-    }
-    Row(
+    val scale by animateFloatAsState(if (isTx) 0.985f else 1f, label = "realisticPttScale")
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color(0xFF20252E), Color(0xFF0E1116))))
             .border(1.dp, PanelPalette.bezelBorder)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column(Modifier.width(116.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                LedDot("TX", PanelPalette.red, lit = tx)
-                LedDot("RX", PanelPalette.green, lit = !tx && state.activeSpeaker != null)
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                if (tx) "TRANSMITTING" else state.activeSpeaker ?: "STANDBY",
-                color = if (tx) PanelPalette.red else if (state.activeSpeaker != null) PanelPalette.green else PanelPalette.silkscreen,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(pttModeHint, color = PanelPalette.silkscreenDim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
         Box(
             modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .shadow(if (tx) 2.dp else 6.dp, RoundedCornerShape(12.dp))
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .height(50.dp)
+                .shadow(if (isTx) 2.dp else 6.dp, RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     Brush.verticalGradient(
-                        if (tx) listOf(Color(0xFFEF4444), Color(0xFF991B1B))
+                        if (isTx) listOf(Color(0xFFEF4444), Color(0xFF991B1B))
                         else listOf(Color(0xFF3E4756), Color(0xFF1D222B)),
                     ),
                 )
-                .border(1.5.dp, if (tx) Color(0xFFFF8A80) else Color(0xFF5A6577), RoundedCornerShape(12.dp))
-                .pointerInput(pttLocked) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        onPttDown()
-                        waitForUpOrCancellation()
-                        onPttUp()
-                    }
-                },
+                .border(1.5.dp, if (isTx) Color(0xFFFF8A80) else Color(0xFF5A6577), RoundedCornerShape(12.dp))
+                .rigHybridPttGesture(
+                    isTx = isTx,
+                    onPttDown = onPttDown,
+                    onPttUp = onPttUp,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
                 Text(
-                    if (pttLocked && tx) "TX LOCKED · 锁定中" else if (tx) "TRANSMIT · 发射中" else "TRANSMIT · 按住发射",
+                    if (isTx) "TX ON AIR · 轻按结束" else "TRANSMIT · 按住 / 轻按",
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
                 )
             }
-        }
-
-        Column(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Brush.verticalGradient(if (pttLocked) listOf(Color(0xFF471F21), Color(0xFF261012)) else listOf(PanelPalette.buttonTop, PanelPalette.buttonBottom)))
-                .border(1.dp, if (pttLocked) PanelPalette.red else PanelPalette.bezelBorder, RoundedCornerShape(10.dp))
-                .clickable(onClick = onToggleLock),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                if (pttLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                contentDescription = "锁定发射",
-                tint = if (pttLocked) PanelPalette.red else PanelPalette.silkscreen,
-                modifier = Modifier.size(18.dp),
-            )
-            Text("LOCK", color = if (pttLocked) PanelPalette.red else PanelPalette.silkscreenDim, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
     }
 }
